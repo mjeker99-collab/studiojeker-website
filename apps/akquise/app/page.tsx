@@ -236,8 +236,27 @@ export default function App() {
       ? "Interner SMTP-Testmodus"
       : "Produktionsversand aktiv"
     : "Versand deaktiviert";
-  const [mailContactIds, setMailContactIds] = useState<string[]>([]);
-  const [mailDraftIds, setMailDraftIds] = useState<string[]>([]);
+  const [managedSelection, setManagedSelection] = useState<{
+    contacts: string[];
+    drafts: string[];
+  }>({ contacts: [], drafts: [] });
+  function openMailSelection(selected: string[], draftIds: string[] = []) {
+    if (!data) return;
+    if (!acquisitionWizard) {
+      setManagedSelection({ contacts: selected, drafts: draftIds });
+      setTab("Mail-Studio");
+      return;
+    }
+    const step = draftIds.length ? 3 : 1;
+    localStorage.setItem(
+      `acquisition-wizard:${data.user.id}`,
+      JSON.stringify({ step, selected, draftIds }),
+    );
+    const url = new URL(window.location.href);
+    url.searchParams.set("akquiseStep", String(step));
+    window.history.replaceState({ akquiseStep: step }, "", url);
+    navigate({ section: "Mail-Studio" });
+  }
   async function refresh() {
     const r = await fetch("/api/state", { cache: "no-store" });
     if (r.status === 401) {
@@ -360,7 +379,6 @@ export default function App() {
         });
         setShowContact(false);
         setSelected((ids) => ids.filter((id) => id !== c.id));
-        setMailContactIds((ids) => ids.filter((id) => id !== c.id));
       },
       archived
         ? "Kontakt archiviert. Verlauf bleibt erhalten."
@@ -381,7 +399,6 @@ export default function App() {
       });
       setShowContact(false);
       setSelected((ids) => ids.filter((id) => id !== c.id));
-      setMailContactIds((ids) => ids.filter((id) => id !== c.id));
     }, "Kontakt und ungesendete Entwürfe gelöscht.");
   }
   function openContact(c: C | null) {
@@ -783,51 +800,41 @@ export default function App() {
                   onOpenContacts={() => setTab("Kontakte")}
                 />
               </div>
-              {tab === "Mail-Studio" && (
-                <>
-                  <button
-                    className="secondary"
-                    onClick={() => setAcquisitionWizard(!acquisitionWizard)}
-                  >
-                    {acquisitionWizard
-                      ? "Erweiterte Mail-Werkzeuge"
-                      : "Zum geführten Ablauf"}
-                  </button>
-                  {acquisitionWizard && (
-                    <AcquisitionWizard
-                      persistenceKey={`acquisition-wizard:${data.user.id}`}
-                      contacts={data.contacts}
-                      refresh={refresh}
-                      onOpenHistory={() => setTab("Versandhistorie")}
-                    />
-                  )}
-                </>
-              )}
-              <div hidden={tab !== "Mail-Studio" || acquisitionWizard}>
-                <MailStudio
-                  onOpenShipping={() => setTab("Versandhistorie")}
-                  persistenceKey={`mail-work:${data.user.id}`}
-                  filters={contactFilters}
-                  onFiltersChange={(value) => {
-                    setContactFilters(value);
-                    setSelected([]);
-                  }}
-                  initialDraftIds={mailDraftIds}
-                  initialContactIds={mailContactIds}
-                  drafts={data.drafts}
+              {tab === "Mail-Studio" && acquisitionWizard && (
+                <AcquisitionWizard
+                  persistenceKey={`acquisition-wizard:${data.user.id}`}
                   contacts={data.contacts}
                   refresh={refresh}
-                  onBusyChange={setBusy}
-                  openContact={(id) => {
-                    const c = data.contacts.find((c) => c.id === id);
-                    if (c) openContact(c);
-                  }}
-                  openDraft={(id) => {
-                    const d = data.drafts.find((d) => d.id === id);
-                    if (d) openDraft(d);
-                  }}
+                  onOpenHistory={() => setTab("Versandhistorie")}
                 />
-              </div>
+              )}
+              {!acquisitionWizard && (
+                <div hidden={tab !== "Mail-Studio"}>
+                  <MailStudio
+                    initialContactIds={managedSelection.contacts}
+                    initialDraftIds={managedSelection.drafts}
+                    onOpenShipping={() => setTab("Versandhistorie")}
+                    persistenceKey={`mail-work:${data.user.id}`}
+                    filters={contactFilters}
+                    onFiltersChange={(value) => {
+                      setContactFilters(value);
+                      setSelected([]);
+                    }}
+                    drafts={data.drafts}
+                    contacts={data.contacts}
+                    refresh={refresh}
+                    onBusyChange={setBusy}
+                    openContact={(id) => {
+                      const c = data.contacts.find((c) => c.id === id);
+                      if (c) openContact(c);
+                    }}
+                    openDraft={(id) => {
+                      const d = data.drafts.find((d) => d.id === id);
+                      if (d) openDraft(d);
+                    }}
+                  />
+                </div>
+              )}
             </>
           )}
           {tab === "Kontakte" && (
@@ -861,7 +868,7 @@ export default function App() {
                           body.set("file", f);
                           action(async () => {
                             const r = await post("contacts/import", body);
-                            return `${r.imported} importiert, ${r.duplicates} bereits vorhandene Personen übersprungen. Kontakte ohne E-Mail werden ebenfalls übernommen.`;
+                            return `${r.imported} ${r.imported === 1 ? "Kontakt" : "Kontakte"} importiert, ${r.duplicates} ${r.duplicates === 1 ? "Dublette" : "Dubletten"} oder bereits vorhandene Personen übersprungen. Kontakte ohne E-Mail werden ebenfalls übernommen.`;
                           }, "Import abgeschlossen.");
                         }
                         e.target.value = "";
@@ -948,9 +955,7 @@ export default function App() {
                   <button
                     disabled={busy || selected.length > 200}
                     onClick={() => {
-                      setMailDraftIds([]);
-                      setMailContactIds([...selected]);
-                      setTab("Mail-Studio");
+                      openMailSelection(selected);
                     }}
                   >
                     {selected.length} Mails erstellen →
@@ -1006,12 +1011,52 @@ export default function App() {
               </section>
             </details>
           )}
+          {tab === "Versandhistorie" &&
+            (() => {
+              // Erfolgskontrolle: Wie viele der angeschriebenen Kontakte haben
+              // geantwortet? Antworten werden beim Kontakt erfasst.
+              const contacted = data.contacts.filter(
+                (c) =>
+                  !c.archivedAt &&
+                  (["SENT", "REPLIED", "DO_NOT_CONTACT"].includes(c.status) ||
+                    Boolean(c.replyOutcome)),
+              );
+              const replied = contacted.filter(
+                (c) => c.replyOutcome || c.status === "REPLIED",
+              ).length;
+              const stopped = contacted.filter(
+                (c) => c.status === "DO_NOT_CONTACT",
+              ).length;
+              const rate = contacted.length
+                ? Math.round((replied / contacted.length) * 100)
+                : 0;
+              return (
+                <section className="panel" aria-label="Antworten">
+                  <h2>Antworten</h2>
+                  <p role="status">
+                    {contacted.length === 0
+                      ? "Noch kein Kontakt angeschrieben."
+                      : `${replied} von ${contacted.length} angeschriebenen Kontakten haben geantwortet (${rate} %). ${stopped} möchten nicht mehr kontaktiert werden.`}
+                  </p>
+                  <p className="panel-note">
+                    Trage jede Antwort beim Kontakt ein, auch ein «Kein
+                    Interesse». So siehst du, was die Akquise bringt, und
+                    niemand wird ungewollt nochmals angeschrieben.
+                  </p>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setTab("Kontakte")}
+                  >
+                    Antwort bei einem Kontakt erfassen
+                  </button>
+                </section>
+              );
+            })()}
           {tab === "Versandhistorie" && (
             <MailSchedule
               onReviewApproved={(ids) => {
-                setMailContactIds([]);
-                setMailDraftIds(ids);
-                setTab("Mail-Studio");
+                openMailSelection(data.drafts.filter((d) => ids.includes(d.id)).map((d) => d.contactId), ids);
               }}
               drafts={data.drafts}
               openDraft={(id) => {
@@ -1069,6 +1114,13 @@ export default function App() {
               <div className="settings-grid">
                 <section className="panel padded">
                   <h2>Verbindungen & Sicherheit</h2>
+                  <button className="secondary" onClick={() => {
+                    navigate({ section: "Mail-Studio" });
+                    setManagedSelection({ contacts: [], drafts: [] });
+                    setAcquisitionWizard(false);
+                  }}>
+                    Mail-Studio verwalten
+                  </button>
                   <dl>
                     <dt>Metanet SMTP</dt>
                     <dd>jovinus.metanet.ch</dd>
@@ -1315,18 +1367,84 @@ export default function App() {
               <div className="form-grid">
                 {(
                   [
-                    ["organisation", "Organisation"],
-                    ["industry", "Branche"],
-                    ["region", "Ort / Region"],
+                    ["organisation", "Firma / Organisation"],
                     ["firstName", "Vorname"],
                     ["lastName", "Nachname"],
-                    ["position", "Aktuelle Funktion"],
                     ["email", "Geschäftliche E-Mail-Adresse"],
+                  ] as [
+                    (
+                      | "organisation"
+                      | "industry"
+                      | "region"
+                      | "firstName"
+                      | "lastName"
+                      | "position"
+                      | "email"
+                      | "website"
+                      | "sourceUrl"
+                      | "verifiedAt"
+                      | "service"
+                    ),
+                    string,
+                  ][]
+                ).map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      type={
+                        key === "email"
+                          ? "email"
+                          : key === "verifiedAt"
+                            ? "date"
+                            : ["website", "sourceUrl"].includes(key)
+                              ? "url"
+                              : "text"
+                      }
+                      value={form[key]}
+                      required={[
+                        "organisation",
+                        "firstName",
+                        "lastName",
+                      ].includes(key)}
+                      onChange={(e) =>
+                        setForm({ ...form, [key]: e.target.value })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              {/* Für den ersten Kontakt genügen vier Angaben. Recherche- und
+                  Rechtsfelder bleiben vollständig erhalten, aber eingeklappt. */}
+              <details className="panel" open={Boolean(contact)}>
+                <summary>
+                  Weitere Angaben: Branche, Quelle und rechtliche Einordnung
+                </summary>
+              <div className="form-grid">
+                {(
+                  [
+                    ["industry", "Branche"],
+                    ["region", "Ort / Region"],
+                    ["position", "Aktuelle Funktion"],
                     ["website", "Website"],
                     ["sourceUrl", "Quellen-URL"],
                     ["verifiedAt", "Letzte Verifikation"],
                     ["service", "Empfohlene Dienstleistung"],
-                  ] as const
+                  ] as [
+                    (
+                      | "organisation"
+                      | "industry"
+                      | "region"
+                      | "firstName"
+                      | "lastName"
+                      | "position"
+                      | "email"
+                      | "website"
+                      | "sourceUrl"
+                      | "verifiedAt"
+                      | "service"
+                    ),
+                    string,
+                  ][]
                 ).map(([key, label]) => (
                   <label key={key}>
                     {label}
@@ -1452,6 +1570,7 @@ export default function App() {
                   }
                 />
               </label>
+              </details>
               <p className="warning">
                 Jede Kontaktänderung macht bestehende Freigaben und die
                 rechtliche Prüfung ungültig.
@@ -1465,11 +1584,9 @@ export default function App() {
                     disabled={busy}
                     onClick={() =>
                       action(async () => {
-                        await post("drafts", { contactId: contact.id });
+                        const created = await post("drafts", { contactId: contact.id });
                         setShowContact(false);
-                        setMailContactIds([contact.id]);
-                        setMailDraftIds([]);
-                        setTab("Mail-Studio");
+                        openMailSelection([contact.id], [created.id]);
                       }, "Lokaler Entwurf erstellt.")
                     }
                   >
@@ -1884,6 +2001,10 @@ function ContactTable({
                 {c.replyOutcome && (
                   <small>{replyLabels[c.replyOutcome] || c.replyOutcome}</small>
                 )}
+                {contactStage(c) === "NEW" &&
+                  (c as C & { deliveryBlocked?: boolean }).deliveryBlocked && (
+                    <small>Mail eingeplant oder in Bearbeitung</small>
+                  )}
                 {c.followUpOn && (
                   <small>
                     Wiedervorlage: {c.followUpOn.split("-").reverse().join(".")}
@@ -1902,6 +2023,15 @@ function ContactTable({
                   >
                     Bearbeiten
                   </button>
+                  {["SENT", "REPLIED"].includes(c.status) && (
+                    <button
+                      className="quiet"
+                      disabled={busy}
+                      onClick={() => open(c)}
+                    >
+                      Antwort erfassen
+                    </button>
+                  )}
                   <button
                     className="quiet"
                     disabled={busy}
