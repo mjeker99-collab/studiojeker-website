@@ -28,6 +28,7 @@ const SINGLETON_DOCS = {
     title: "KI / AI",
     id: "ai",
   },
+  kmuVideos: { type: "kmuVideos", title: "KMU-Videos", id: "kmuVideos" },
   contact: {
     type: "contact",
     title: "Contact",
@@ -108,6 +109,7 @@ export const structure: StructureResolver = (S) =>
       singletonListItem(S, SINGLETON_DOCS.homepage),
       singletonListItem(S, SINGLETON_DOCS.about),
       singletonListItem(S, SINGLETON_DOCS.abo),
+      singletonListItem(S, SINGLETON_DOCS.kmuVideos),
       singletonListItem(S, SINGLETON_DOCS.contact),
       workStructure(S),
       S.documentTypeListItem("service").title("Services"),

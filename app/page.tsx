@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { SiteChrome } from "@/components/layout/SiteChrome";
+import { KmuVideoOfferList } from "@/components/kmu-videos/KmuVideoOfferList";
+import { fetchKmuVideos } from "@/lib/sanity/kmu-videos";
 import { KmuVideosTeaser } from "@/components/kmu-videos/KmuVideosTeaser";
 import { HomePage } from "@/components/home/HomePage";
 import { getResolvedHomepageContent } from "@/lib/content/homepage-sanity";
@@ -18,12 +20,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function GermanHomePage() {
-  const content = await getResolvedHomepageContent("de");
+  const [content, kmuVideos] = await Promise.all([getResolvedHomepageContent("de"), fetchKmuVideos()]);
 
   return (
     <SiteChrome locale="de">
       <HomePage locale="de" content={content} />
-      <KmuVideosTeaser showOffers />
+      <KmuVideosTeaser><KmuVideoOfferList initial={kmuVideos} /></KmuVideosTeaser>
     </SiteChrome>
   );
 }

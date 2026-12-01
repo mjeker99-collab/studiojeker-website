@@ -17,10 +17,16 @@ export default defineConfig({
     structureTool({ structure }),
     visionTool(),
   ],
+  document: {
+    newDocumentOptions: (options) => options.filter(({ templateId }) => templateId !== "kmuVideos"),
+    actions: (actions, { schemaType }) => schemaType === "kmuVideos"
+      ? actions.filter(({ action }) => action !== "duplicate")
+      : actions,
+  },
   schema: {
     types: schemaTypes,
-    // Prevent creating multiple Homepage / About / Global Settings docs.
+    // Keep the KMU singleton template available to prefill its first draft.
     templates: (templates) =>
-      templates.filter(({ schemaType }) => !singletonTypes.has(schemaType)),
+      templates.filter(({ schemaType }) => schemaType === "kmuVideos" || !singletonTypes.has(schemaType)),
   },
 });
