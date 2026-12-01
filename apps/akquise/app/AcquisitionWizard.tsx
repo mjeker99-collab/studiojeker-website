@@ -36,6 +36,36 @@ type Summary = {
   whenLabel?: string | null;
   nextAt?: string | null;
 };
+type Pace = {
+  gapMin: number;
+  gapMax: number;
+  windowLabel: string;
+  limit: number;
+  first: string;
+  finish: string | null;
+  days: number | null;
+  production: boolean;
+};
+function paceTime(iso: string) {
+  return new Intl.DateTimeFormat("de-CH", {
+    timeZone: "Europe/Zurich",
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+}
+function nextQuarterHour() {
+  const now = zurichNow(new Date(Date.now() + 15 * 60000));
+  const [hour, minute] = now.time.split(":").map(Number);
+  const rounded = Math.ceil(minute / 15) * 15;
+  const h = rounded === 60 ? hour + 1 : hour;
+  if (h < 8) return "09:00";
+  if (h >= 17) return "09:00";
+  return `${String(h).padStart(2, "0")}:${String(rounded % 60).padStart(2, "0")}`;
+}
 const steps: { id: Step; label: string }[] = [
   { id: 1, label: "1 Kontakte auswählen" },
   { id: 2, label: "2 Personalisierte Mails erstellen" },
@@ -152,6 +182,7 @@ export default function AcquisitionWizard({
   const [rationale, setRationale] = useState("");
   const [procurement, setProcurement] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [pace, setPace] = useState<Pace | null>(null);
   const [restored, setRestored] = useState(false);
   const visible = visibleAcquisitionContacts(contacts, search);
   const selectableIds = new Set(
@@ -338,8 +369,7 @@ export default function AcquisitionWizard({
         if (saved?.mode) setMode(saved.mode);
         if (saved?.localDate) setLocalDate(saved.localDate);
         if (saved?.localTime) setLocalTime(saved.localTime);
-        if (typeof saved?.rationale === "string")
-          setRationale(saved.rationale);
+        if (typeof saved?.rationale === "string") setRationale(saved.rationale);
         let hasDrafts = false;
         if (saved?.draftIds?.length) {
           const data = await batchPost(
@@ -357,7 +387,8 @@ export default function AcquisitionWizard({
           !hasDrafts || nextStep === 1 ? 1 : nextStep === 2 ? 2 : 3;
         setStep(resume);
         const url = new URL(window.location.href);
-        if (url.searchParams.has("akquiseStep")) url.searchParams.set("akquiseStep", String(resume));
+        if (url.searchParams.has("akquiseStep"))
+          url.searchParams.set("akquiseStep", String(resume));
         window.history.replaceState({ akquiseStep: resume }, "", url);
         if (activeLoad) setRestored(true);
       })
@@ -405,10 +436,33 @@ export default function AcquisitionWizard({
     rationale,
   ]);
 
+  const paceCount = sendRows.length;
+  useEffect(() => {
+    if (step !== 4 || !mode || !paceCount) return;
+    if (mode === "scheduled" && (!localDate || !localTime)) return;
+    const query = new URLSearchParams({ count: String(paceCount) });
+    if (mode === "scheduled") {
+      query.set("date", localDate);
+      query.set("time", localTime);
+    }
+    let alive = true;
+    fetch(`/api/mail-schedule/pace?${query}`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: Pace | null) => {
+        if (alive) setPace(data);
+      })
+      .catch(() => {
+        if (alive) setPace(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [step, mode, localDate, localTime, paceCount]);
+
   const planLabel =
     mode === "scheduled"
       ? `${sendRows.length} Mails für ${localDate ? localDate.split("-").reverse().join(".") : "…"} um ${localTime || "…"} Uhr einplanen`
-      : `${sendRows.length} Mails sofort senden`;
+      : `${sendRows.length} Mails ab sofort gestaffelt senden`;
   const planDisabled =
     busy ||
     !reviewed ||
@@ -957,7 +1011,7 @@ export default function AcquisitionWizard({
                 setConfirmed(false);
               }}
             />
-            Sofort senden
+            Ab sofort senden (gestaffelt)
           </label>
           <label className="choice">
             <input
@@ -968,6 +1022,7 @@ export default function AcquisitionWizard({
                 setMode("scheduled");
                 setConfirmed(false);
                 if (!localDate) setLocalDate(zurichNow().date);
+                if (!localTime) setLocalTime(nextQuarterHour());
               }}
             />
             Versand planen
@@ -996,6 +1051,23 @@ export default function AcquisitionWizard({
                   }}
                 />
               </label>
+            </div>
+          )}
+          {mode && pace && (
+            <div className="wizard-pace" role="status" aria-live="polite">
+              <strong>Gestaffelter Versand</strong>
+              <p>
+                Die {sendRows.length} Mails gehen einzeln hinaus, nicht
+                gleichzeitig: im wechselnden Abstand von {pace.gapMin}–
+                {pace.gapMax} Minuten, nur {pace.windowLabel} und höchstens{" "}
+                {pace.limit} pro Tag.
+              </p>
+              <p>
+                Erste Mail: {paceTime(pace.first)} Uhr.
+                {pace.finish
+                  ? ` Letzte Mail voraussichtlich: ${paceTime(pace.finish)} Uhr${pace.days && pace.days > 1 ? ` (verteilt auf ${pace.days} Tage)` : ""}.`
+                  : ""}
+              </p>
             </div>
           )}
           <label className="choice">

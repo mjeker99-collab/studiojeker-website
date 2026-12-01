@@ -11,7 +11,7 @@ import {
 import { smtpSender, type SmtpSender } from "./mail";
 import { assertNoraMailText } from "./generation";
 import { audit } from "./workflow";
-import { insideMailWindow, mailDayStart } from "./mail-clock";
+import { insideMailWindow, mailDayStart, mailGapElapsed } from "./mail-clock";
 type Tx = Prisma.TransactionClient;
 async function locks(tx: Tx, contactId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('delivery-global'))`;
@@ -89,17 +89,17 @@ export async function dispatchApproved(
             "Geplanter Zeitpunkt ist noch nicht erreicht.",
             409,
           );
+        // Planned mails also respect the business window: leftovers after the
+        // daily limit continue the next working morning, never at midnight.
         if (
-          (!explicit &&
-            (!schedule.enabled || !insideMailWindow(schedule, now))) ||
+          (!explicit && !schedule.enabled) ||
+          !insideMailWindow(schedule, now) ||
           mode !== "PRODUCTION" ||
           item.status !== "QUEUED" ||
           item.draftId !== draftId ||
           item.version !== version ||
           item.userId !== userId ||
-          (schedule.lastClaimAt &&
-            now.getTime() - schedule.lastClaimAt.getTime() <
-              schedule.intervalMinutes * 60000)
+          !mailGapElapsed(schedule, now)
         )
           throw new PolicyError(
             "Zeitplan pausiert, ausserhalb Versandzeit oder bereits bearbeitet.",

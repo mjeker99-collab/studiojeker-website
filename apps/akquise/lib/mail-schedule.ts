@@ -5,10 +5,14 @@ import { PolicyError } from "./policy";
 import { audit } from "./workflow";
 import { checked, dispatchApproved } from "./delivery";
 import {
+  estimateMailFinish,
   formatZurich,
   insideMailWindow,
+  localMailTime,
   mailDayStart,
-  nextZurichMidnight,
+  mailGapElapsed,
+  mailGapRange,
+  nextMailSlot,
 } from "./mail-clock";
 import type { SmtpSender } from "./mail";
 
@@ -28,6 +32,38 @@ export const scheduleInput = z
     (v) => v.startHour < v.endHour,
     "Endzeit muss nach Startzeit liegen.",
   );
+export function mailWindowLabel(schedule: {
+  weekdaysOnly: boolean;
+  startHour: number;
+  endHour: number;
+}) {
+  const hh = (h: number) => String(h).padStart(2, "0");
+  return `${schedule.weekdaysOnly ? "Mo–Fr " : "täglich "}${hh(schedule.startHour)}–${hh(schedule.endHour)} Uhr`;
+}
+// Step 4 preview: how the selected mails will be spread out.
+export async function mailPacePreview(count: number, start: Date) {
+  const outlook = await explicitDispatchOutlook();
+  const schedule = await ensureSchedule();
+  const begin = new Date(Math.max(start.getTime(), outlook.next.getTime()));
+  const first = nextMailSlot(schedule, false, begin) ?? begin;
+  const estimate = estimateMailFinish(
+    count,
+    schedule,
+    outlook.limit,
+    localMailTime(first).date === localMailTime().date ? outlook.todayCount : 0,
+    first,
+  );
+  return {
+    gapMin: outlook.gapMin,
+    gapMax: outlook.gapMax,
+    windowLabel: outlook.windowLabel,
+    limit: outlook.limit,
+    first: first.toISOString(),
+    finish: estimate?.finish.toISOString() ?? null,
+    days: estimate?.days ?? null,
+    production: outlook.production,
+  };
+}
 async function ensureSchedule() {
   // ON CONFLICT DO NOTHING also handles simultaneous first browser/worker requests.
   await db.mailSchedule.createMany({
@@ -165,7 +201,11 @@ export async function mailScheduleMutation(
         return { ok: true };
       }
       if (action === "enqueue") {
-        const { items, confirmDispatch, sendAfter: sendAfterRaw } = z
+        const {
+          items,
+          confirmDispatch,
+          sendAfter: sendAfterRaw,
+        } = z
           .object({
             items: z
               .array(
@@ -313,19 +353,17 @@ export async function explicitDispatchOutlook(now = new Date()) {
     where: { mode: "PRODUCTION", createdAt: { gte: mailDayStart(now) } },
   });
   const capped = todayCount >= limit;
-  const intervalAt = schedule.lastClaimAt
-    ? new Date(
-        schedule.lastClaimAt.getTime() + schedule.intervalMinutes * 60000,
-      )
-    : now;
-  let next = new Date(Math.max(now.getTime(), intervalAt.getTime()));
-  if (capped) next = new Date(Math.max(next.getTime(), nextZurichMidnight(now).getTime()));
+  const next = nextMailSlot(schedule, capped, now) ?? now;
+  const gap = mailGapRange(schedule.intervalMinutes);
   return {
     next,
     capped,
     limit,
     todayCount,
     intervalMinutes: schedule.intervalMinutes,
+    gapMin: gap.min,
+    gapMax: gap.max,
+    windowLabel: mailWindowLabel(schedule),
     production: config.smtpAllowed && config.mode === "production",
   };
 }
@@ -343,12 +381,12 @@ export function explicitPlanMessage(input: {
   if (input.mode === "scheduled" && when)
     return input.outlook.capped
       ? `${input.queued} Mails sind für ${when} Uhr (Europe/Zurich) gespeichert. Das Tageslimit von ${input.outlook.limit} ist erreicht. Nächster Versand frühestens ${formatZurich(input.outlook.next)} Uhr.`
-      : `${input.queued} Mails sind für ${when} Uhr (Europe/Zurich) eingeplant. Der Versand startet zu diesem Zeitpunkt, im Abstand von ${input.outlook.intervalMinutes} Minuten und höchstens ${input.outlook.limit} pro Tag.`;
+      : `${input.queued} Mails sind für ${when} Uhr (Europe/Zurich) eingeplant. Sie gehen einzeln hinaus, im wechselnden Abstand von ${input.outlook.gapMin}–${input.outlook.gapMax} Minuten, nur ${input.outlook.windowLabel} und höchstens ${input.outlook.limit} pro Tag.`;
   if (input.outlook.capped)
     return `${input.queued} Mails warten in der Warteschlange. Das Tageslimit von ${input.outlook.limit} ist erreicht. Nächster Versand frühestens ${formatZurich(input.outlook.next)} Uhr (Europe/Zurich).`;
   if (input.started > 0)
-    return `${input.started} ${input.started === 1 ? "Mail ist" : "Mails sind"} in den Versand gegangen. ${Math.max(input.queued - input.started, 0)} weitere warten. Nächste Mail frühestens ${formatZurich(input.outlook.next)} Uhr.`;
-  return `${input.queued} Mails sind für den sofortigen Versand eingeplant. Die nächste Mail geht frühestens ${formatZurich(input.outlook.next)} Uhr in die Warteschlange.`;
+    return `${input.started} ${input.started === 1 ? "Mail ist" : "Mails sind"} in den Versand gegangen. ${Math.max(input.queued - input.started, 0)} weitere folgen einzeln im Abstand von ${input.outlook.gapMin}–${input.outlook.gapMax} Minuten, nur ${input.outlook.windowLabel}. Nächste Mail frühestens ${formatZurich(input.outlook.next)} Uhr.`;
+  return `${input.queued} Mails sind für den Versand eingeplant. Sie gehen einzeln im Abstand von ${input.outlook.gapMin}–${input.outlook.gapMax} Minuten hinaus, nur ${input.outlook.windowLabel}. Nächste Mail frühestens ${formatZurich(input.outlook.next)} Uhr.`;
 }
 // One item per tick. The durable claim + global delivery lock enforce spacing/limits
 // even if multiple server instances tick concurrently. Never replay a claim.
@@ -421,18 +459,13 @@ export async function runMailSchedule(
   }
   if (!config.smtpAllowed || config.mode !== "production") return;
   const now = new Date();
-  const legacyOpen =
-    !scope.explicitOnly && schedule.enabled && insideMailWindow(schedule, now);
+  if (!insideMailWindow(schedule, now)) return;
+  const legacyOpen = !scope.explicitOnly && schedule.enabled;
   const explicitDue = await db.mailQueueItem.count({
     where: { status: "QUEUED", sendAfter: { lte: now } },
   });
   if (!legacyOpen && !explicitDue) return;
-  if (
-    schedule.lastClaimAt &&
-    Date.now() - schedule.lastClaimAt.getTime() <
-      schedule.intervalMinutes * 60000
-  )
-    return;
+  if (!mailGapElapsed(schedule, now)) return;
   const count = await db.delivery.count({
     where: { mode: "PRODUCTION", createdAt: { gte: mailDayStart() } },
   });
