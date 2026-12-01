@@ -82,6 +82,7 @@ model Contact {
   region             String             @default("")
   firstName          String
   lastName           String
+  salutation         String             @default("")
   position           String             @default("")
   email              String             @default("")
   personKey          String             @unique

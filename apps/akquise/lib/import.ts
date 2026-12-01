@@ -23,6 +23,23 @@ export const contactInput = z
     region: text,
     firstName: z.string().trim().min(1).max(100),
     lastName: z.string().trim().min(1).max(100),
+    // Anrede ohne Vornamen: «Herr»/«Frau» oder leer (dann Vorschlag/«Guten Tag»).
+    salutation: z.preprocess(
+      (value) => {
+        const v = String(value ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/\.$/, "");
+        if (["herr", "hr", "mr", "monsieur", "signor"].includes(v))
+          return "HERR";
+        if (["frau", "fr", "mrs", "ms", "madame", "signora"].includes(v))
+          return "FRAU";
+        return v.toUpperCase() === "HERR" || v.toUpperCase() === "FRAU"
+          ? v.toUpperCase()
+          : "";
+      },
+      z.enum(["", "HERR", "FRAU"]).optional(),
+    ),
     position: text,
     email: z
       .union([z.literal(""), z.string().trim().email().max(254)])
@@ -200,7 +217,9 @@ export async function parseImport(buffer: Buffer, filename: string) {
   let rows: Record<string, unknown>[];
   if (filename.toLowerCase().endsWith(".csv")) {
     rows = parse(buffer, {
-      delimiter: buffer.toString("utf8").split(/\r?\n/, 1)[0].includes(";") ? ";" : ",",
+      delimiter: buffer.toString("utf8").split(/\r?\n/, 1)[0].includes(";")
+        ? ";"
+        : ",",
       columns: (headers: string[]) => {
         if (new Set(headers).size !== headers.length)
           throw new PolicyError("Doppelte Spaltennamen.");
@@ -211,9 +230,18 @@ export async function parseImport(buffer: Buffer, filename: string) {
       max_record_size: 32768,
       trim: true,
     });
-    if (rows.length && Object.keys(rows[0])[0] === "Person" && "E-Mail" in rows[0]) {
+    if (
+      rows.length &&
+      Object.keys(rows[0])[0] === "Person" &&
+      "E-Mail" in rows[0]
+    ) {
       const headers = Object.keys(rows[0]);
-      return validateRows(mapMasterSheet([headers, ...rows.map(row => headers.map(h => String(row[h] ?? "")))]));
+      return validateRows(
+        mapMasterSheet([
+          headers,
+          ...rows.map((row) => headers.map((h) => String(row[h] ?? ""))),
+        ]),
+      );
     }
   } else if (filename.toLowerCase().endsWith(".xlsx")) {
     // Bound declared ZIP expansion before ExcelJS decompresses untrusted input.
@@ -240,19 +268,28 @@ export async function parseImport(buffer: Buffer, filename: string) {
     );
     if (master?.name === "Kontakte") {
       if (master.rowCount > MAX_IMPORT_CONTACTS + 1 || master.columnCount > 30)
-        throw new PolicyError(`Maximal ${MAX_IMPORT_CONTACTS} Kontakte und 30 Spalten.`);
+        throw new PolicyError(
+          `Maximal ${MAX_IMPORT_CONTACTS} Kontakte und 30 Spalten.`,
+        );
       const values = Array.from({ length: master.rowCount }, (_, i) =>
         Array.from({ length: 15 }, (_, col) => {
           const cell = master.getRow(i + 1).getCell(col + 1);
           if (cell.type === ExcelJS.ValueType.Formula)
-            throw new PolicyError("Formeln sind im Kontaktimport nicht erlaubt.");
-          return cell.value instanceof Date ? cell.value.toISOString().slice(0, 10) : cell.text.trim();
-        }));
+            throw new PolicyError(
+              "Formeln sind im Kontaktimport nicht erlaubt.",
+            );
+          return cell.value instanceof Date
+            ? cell.value.toISOString().slice(0, 10)
+            : cell.text.trim();
+        }),
+      );
       return validateRows(mapMasterSheet(values));
     }
     if (master) {
       if (master.rowCount > MAX_IMPORT_CONTACTS + 1 || master.columnCount > 30)
-        throw new PolicyError(`Maximal ${MAX_IMPORT_CONTACTS} Kontakte und 30 Spalten.`);
+        throw new PolicyError(
+          `Maximal ${MAX_IMPORT_CONTACTS} Kontakte und 30 Spalten.`,
+        );
       rows = masterRows(master);
       return validateRows(rows);
     }
@@ -260,7 +297,9 @@ export async function parseImport(buffer: Buffer, filename: string) {
       throw new PolicyError("XLSX muss genau ein Tabellenblatt enthalten.");
     const sheet = book.worksheets[0];
     if (sheet.rowCount > MAX_IMPORT_CONTACTS + 1 || sheet.columnCount > 30)
-      throw new PolicyError(`Maximal ${MAX_IMPORT_CONTACTS} Kontakte und 30 Spalten.`);
+      throw new PolicyError(
+        `Maximal ${MAX_IMPORT_CONTACTS} Kontakte und 30 Spalten.`,
+      );
     const headers: string[] = [];
     sheet.getRow(1).eachCell((cell, col) => {
       if (cell.type !== ExcelJS.ValueType.String)
@@ -297,6 +336,8 @@ const columnAliases: Record<string, string> = {
   unternehmen: "organisation",
   firstname: "firstName",
   vorname: "firstName",
+  anrede: "salutation",
+  salutation: "salutation",
   lastname: "lastName",
   nachname: "lastName",
   email: "email",
@@ -328,6 +369,7 @@ const columnAliases: Record<string, string> = {
 };
 const columnLabels: Record<string, string> = {
   organisation: "Firma",
+  salutation: "Anrede",
   firstName: "Vorname",
   lastName: "Nachname",
   email: "E-Mail",
@@ -343,7 +385,7 @@ const columnLabels: Record<string, string> = {
   legalCategory: "legalCategory",
 };
 const allowedColumnNames =
-  "Firma, Vorname, Nachname, E-Mail, Branche, Ort, Funktion, Website, Quelle, Anknüpfungspunkt, Dienstleistung, Verantwortlich, Notizen";
+  "Firma, Anrede, Vorname, Nachname, E-Mail, Branche, Ort, Funktion, Website, Quelle, Anknüpfungspunkt, Dienstleistung, Verantwortlich, Notizen";
 function canonicalRow(row: Record<string, unknown>, line: number) {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
@@ -364,7 +406,9 @@ function canonicalRow(row: Record<string, unknown>, line: number) {
 }
 export function validateRows(rows: Record<string, unknown>[]) {
   if (!rows.length || rows.length > MAX_IMPORT_CONTACTS)
-    throw new PolicyError(`Import benötigt 1 bis ${MAX_IMPORT_CONTACTS} Kontakte.`);
+    throw new PolicyError(
+      `Import benötigt 1 bis ${MAX_IMPORT_CONTACTS} Kontakte.`,
+    );
   // Dubletten innerhalb der Datei brechen den Import nicht mehr ab: jede
   // Person wird einmal übernommen, importContacts zählt den Rest als übersprungen.
   return rows.map((raw, index) => {

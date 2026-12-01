@@ -1,0 +1,1 @@
+ALTER TABLE "Contact" ADD COLUMN "salutation" TEXT NOT NULL DEFAULT '';

@@ -773,7 +773,11 @@ test("Team-Mailvorlage nennt keine erfundene Kontaktperson und Archivierte bleib
   const namedTeam = await generateDraft({ ...team, firstName: "Anna", lastName: "Muster" });
   assert.match(namedTeam.body, /^Guten Tag\n\n/);
   const named = await generateDraft({ ...team, email: "anna@example.test", firstName: "Anna", lastName: "Muster" });
-  assert.match(named.body, /^Guten Tag Anna Muster\n\n/);
+  assert.match(named.body, /^Guten Tag Frau Muster\n\n/);
+  const male = await generateDraft({ ...team, email: "peter@example.test", firstName: "Peter", lastName: "Muster" });
+  assert.match(male.body, /^Guten Tag Herr Muster\n\n/);
+  const unknown = await generateDraft({ ...team, email: "andrea@example.test", firstName: "Andrea", lastName: "Muster" });
+  assert.match(unknown.body, /^Guten Tag\n\n/);
   await assert.rejects(generateDraft({ ...team, archivedAt: new Date("2026-10-10") }));
   await assert.rejects(generateDraft({ ...team, email: "info@example.test" }));
 });

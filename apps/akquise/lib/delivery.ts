@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { greetingHasFirstName } from "./salutation";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { allowedAccount, readMailConfig } from "./config.mjs";
@@ -41,6 +42,10 @@ export async function checked(
   )
     throw new PolicyError("Kontakt oder Nachrichtenversion geändert.", 409);
   assertNoraMailText(v.body);
+  if (greetingHasFirstName(v.body, d.contact.firstName))
+    throw new PolicyError(
+      "Die Anrede enthält den Vornamen. Bitte «Guten Tag Herr/Frau Nachname» verwenden.",
+    );
   verifiedContact(d.contact);
   if (await tx.suppression.findUnique({ where: { email: v.recipient } }))
     throw new PolicyError("Adresse auf Sperrliste.");
