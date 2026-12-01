@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { ANTHROPIC_DEFAULT_TEXT_MODEL, textProvider } from "../ai/anthropic";
 export const logoBytes = () =>
   readFileSync(resolve(process.cwd(), "brand/studiojeker-original.svg"));
 export const logoHash = () =>
@@ -13,7 +14,11 @@ function number(name: string, fallback: number, max: number) {
   return n;
 }
 export function studioConfig() {
+  // OPENAI_API_KEY bleibt für Bilder nötig; Texte laufen je nach AI_TEXT_PROVIDER über Claude.
   const key = process.env.OPENAI_API_KEY || "";
+  const provider = textProvider();
+  const anthropicKey = process.env.ANTHROPIC_API_KEY || "";
+  const textKey = provider === "anthropic" ? anthropicKey : key;
   const enabled = process.env.CONTENT_AI_ENABLED === "true";
   const s3 = !!(
     process.env.STUDIO_S3_ENDPOINT &&
@@ -23,8 +28,13 @@ export function studioConfig() {
   );
   return {
     key,
+    anthropicKey,
+    textProvider: provider,
     enabled,
-    textModel: process.env.CONTENT_TEXT_MODEL || "gpt-4.1-mini",
+    textModel:
+      provider === "anthropic"
+        ? process.env.ANTHROPIC_TEXT_MODEL || ANTHROPIC_DEFAULT_TEXT_MODEL
+        : process.env.CONTENT_TEXT_MODEL || "gpt-4.1-mini",
     imageModel: process.env.CONTENT_IMAGE_MODEL || "gpt-image-1.5",
     dailyRequests: number("CONTENT_DAILY_REQUEST_LIMIT", 20, 1000),
     dailyBudget: number("CONTENT_DAILY_BUDGET_USD", 5, 1000),
@@ -36,13 +46,16 @@ export function studioConfig() {
           process.env.STUDIO_LOCAL_ASSETS === "true"
         ? "LOCAL"
         : "DISCONNECTED",
-    connected: enabled && !!key,
+    connected: enabled && !!textKey,
+    imageConnected: enabled && !!key,
   };
 }
 export function publicConfig() {
   const c = studioConfig();
   return {
     connected: c.connected,
+    imageConnected: c.imageConnected,
+    textProvider: c.textProvider,
     storage: c.storage,
     missingStorage: [
       "STUDIO_S3_ENDPOINT",
@@ -58,6 +71,8 @@ export function publicConfig() {
     imageReserve: c.imageReserve,
     logoSha256: logoHash(),
     costNote:
-      "Budgetreservierung, kein garantierter API-Preis. Bild: Standardmodell 1024×1024, medium ca. USD 0.034 Bildausgabe plus variable Eingabe. Text: ca. USD 0.40/M Eingabe- und 1.60/M Ausgabetokens beim Standardmodell. Andere Modelle separat prüfen.",
+      c.textProvider === "anthropic"
+        ? "Budgetreservierung, kein garantierter API-Preis. Text über Claude: Standardmodell Claude Sonnet 5.5 ca. USD 2/M Eingabe- und 10/M Ausgabetokens; Websuche zusätzlich pro Suche. Bild weiterhin über OpenAI: 1024×1024, medium ca. USD 0.034 plus variable Eingabe. Andere Modelle separat prüfen."
+        : "Budgetreservierung, kein garantierter API-Preis. Bild: Standardmodell 1024×1024, medium ca. USD 0.034 Bildausgabe plus variable Eingabe. Text: ca. USD 0.40/M Eingabe- und 1.60/M Ausgabetokens beim Standardmodell. Andere Modelle separat prüfen.",
   };
 }

@@ -55,6 +55,8 @@ services:
         value: "3"
       - key: CONTENT_AI_ENABLED
         value: "false"
+      - key: ANTHROPIC_API_KEY
+        sync: false
       - key: STUDIO_LOCAL_ASSETS
         value: "false"
       - key: DAILY_SEND_LIMIT
