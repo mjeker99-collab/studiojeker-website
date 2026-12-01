@@ -9,10 +9,10 @@ export type ContentWorkspace = (typeof contentWorkspaces)[number];
 export const workspaceLabels: Record<ContentWorkspace, string> = {
   SOCIAL_POST: "Social Post",
   CONTENT_DRAFT: "Content-Entwurf",
-  GPT_DIALOG: "GPT-Dialog",
+  GPT_DIALOG: "Claude-Dialog",
 };
 
-/** Social Media publishing list: only real posts, never GPT dialogs or studio drafts. */
+/** Social Media publishing list: only real posts, never Claude dialogs or studio drafts. */
 export function isSocialPublishingPost(content: {
   kind: string;
   workspace?: string | null;
@@ -24,7 +24,7 @@ export function isSocialPublishingPost(content: {
 }
 
 /**
- * GPT dialog stubs and Content Studio drafts managed in «Zur Übernahme».
+ * Claude dialog stubs and Content Studio drafts managed in «Zur Übernahme».
  * Never includes Social publishing posts.
  */
 export function isManagedDialog(content: {
@@ -50,7 +50,7 @@ export function canPromoteToSocial(content: {
 
 /**
  * Classify a studio briefing for new series creation.
- * Conversation stubs from GPT entry points use the shared placeholders.
+ * Conversation stubs from Claude entry points use the shared placeholders.
  */
 export function workspaceForBriefing(brief: {
   goal: string;

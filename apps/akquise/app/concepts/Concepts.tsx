@@ -143,13 +143,13 @@ export default function Concepts({
       return;
     }
     if (!consent) {
-      setError("Bitte bestätige zuerst die Weitergabe der Angaben an GPT.");
+      setError("Bitte bestätige zuerst die Weitergabe der Angaben an Claude.");
       document.getElementById("concept-consent")?.focus();
       return;
     }
     await action(async () => {
       // Workspace snapshots are not native concepts. New concepts need a
-      // title even if the user started in the GPT chat, not the editor.
+      // title even if the user started in the Claude chat, not the editor.
       const conceptData = {
         ...form,
         title: form.title.trim() ||
@@ -190,7 +190,7 @@ export default function Concepts({
         await api(`studio/run/${job.id}`, { confirmedCosts: true });
       } catch (e) {
         throw new Error(
-          (e instanceof Error ? e.message : "GPT-Anfrage fehlgeschlagen.") +
+          (e instanceof Error ? e.message : "Claude-Anfrage fehlgeschlagen.") +
             (queued
               ? " Auftrag gespeichert. Status prüfen, bevor du eine neue Nachricht sendest."
               : ""),
@@ -199,7 +199,7 @@ export default function Concepts({
         // Preserve the saved editor state; fetching the complete conversation also recovers after a network timeout.
         const next: Document = await api(`concepts/${active.id}`);
         setDoc(next);
-        // Index refresh is informational and must never prevent GPT requests.
+        // Index refresh is informational and must never prevent Claude requests.
         void api("concepts").then(setIndex).catch(() => {});
       }
     });
@@ -209,7 +209,7 @@ export default function Concepts({
   const oldVersion = doc?.versions.find((v) => v.version === history);
   return (
     <section className="concepts" aria-label="Konzeptentwicklung">
-      <p>Thema eingeben, mit GPT entwickeln und Ergebnisse ins Konzept übernehmen.</p>
+      <p>Thema eingeben, mit Claude entwickeln und Ergebnisse ins Konzept übernehmen.</p>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -244,9 +244,9 @@ export default function Concepts({
               disabled={
                 busy || !index.config.connected || pending
               }
-              aria-label="Mit GPT entwickeln"
+              aria-label="Mit Claude entwickeln"
             >
-              {busy ? "Konzept wird bearbeitet …" : "✦ Mit GPT entwickeln"}
+              {busy ? "Konzept wird bearbeitet …" : "✦ Mit Claude entwickeln"}
             </button>
             <label>
               Konzept auswählen
@@ -309,7 +309,7 @@ export default function Concepts({
               aria-labelledby="concept-chat-title"
             >
               <h2 id="concept-chat-title">1. Thema und Auftrag</h2>
-              <p className="muted">Beschreibe dein Vorhaben oder wähle einen Einstieg. GPT legt das Konzept automatisch an.</p>
+              <p className="muted">Beschreibe dein Vorhaben oder wähle einen Einstieg. Claude legt das Konzept automatisch an.</p>
               <div
                 className="studio-chat-controls"
                 aria-label="Einstieg in die Konzeptarbeit"
@@ -361,7 +361,7 @@ export default function Concepts({
                       {job.input.request?.message}
                     </p>
                     <p>
-                      <strong>GPT</strong>
+                      <strong>Claude</strong>
                     </p>
                     <p className="studio-chat-message">
                       {job.result?.reply ||
@@ -399,7 +399,7 @@ export default function Concepts({
                     )}
                     {job.result?.reply && job.result.reply.length > 4000 && (
                       <p>
-                        Antwort zu lang für ein Kapitel. GPT um eine kürzere
+                        Antwort zu lang für ein Kapitel. Claude um eine kürzere
                         Fassung bitten oder einen Ausschnitt kopieren.
                       </p>
                     )}
@@ -477,24 +477,24 @@ export default function Concepts({
                     onChange={(e) => setConsent(e.target.checked)}
                   />
                   Ich bin einverstanden, dass mein Konzept und die benötigten
-                  Kundenangaben an GPT übermittelt werden. Kostenlimit pro
+                  Kundenangaben an Claude übermittelt werden. Kostenlimit pro
                   Anfrage: USD {index.config.textReserve.toFixed(2)}.
                 </label>
                 {(!doc || dirty) && (
                   <p className="muted">
-                    Beim GPT-Start wird dein Konzept automatisch angelegt und gespeichert.
+                    Beim Claude-Start wird dein Konzept automatisch angelegt und gespeichert.
                   </p>
                 )}
                 {!index.config.connected && (
                   <p>
-                    GPT ist noch nicht verbunden. Der bestehende OpenAI-Zugang
-                    muss aktiviert sein.
+                    Claude ist noch nicht verbunden. Der Claude-Zugang muss serverseitig
+                    aktiviert sein.
                   </p>
                 )}
-                {/* The primary GPT action is in the header, linked to this form. */}
+                {/* The primary Claude action is in the header, linked to this form. */}
               </form>
               <p className="muted">
-                GPT-Vorschläge werden erst nach deiner Prüfung in die Kapitel übernommen.
+                Claude-Vorschläge werden erst nach deiner Prüfung in die Kapitel übernommen.
               </p>
             </section>
             <section
@@ -506,7 +506,7 @@ export default function Concepts({
               </h2>
               <p role="status">
                 {dirty
-                  ? "Entwurf – Änderungen werden beim GPT-Start automatisch gespeichert"
+                  ? "Entwurf – Änderungen werden beim Claude-Start automatisch gespeichert"
                   : current?.approvedAt
                     ? `Freigegeben von ${name(current.approvedBy)}`
                     : "Entwurf"}
@@ -524,7 +524,7 @@ export default function Concepts({
                       doc ? { version: doc.version, data: payload } : payload,
                     );
                     await load(saved.id);
-                    setNotice("Konzept gespeichert. Du kannst mit GPT weiterarbeiten.");
+                    setNotice("Konzept gespeichert. Du kannst mit Claude weiterarbeiten.");
                   });
                 }}
               >
@@ -535,7 +535,7 @@ export default function Concepts({
                     <input
                       required
                       maxLength={200}
-                      placeholder="Wird beim GPT-Start automatisch ergänzt"
+                      placeholder="Wird beim Claude-Start automatisch ergänzt"
                       value={form.title}
                       onChange={(e) =>
                         setForm({ ...form, title: e.target.value })
@@ -685,7 +685,7 @@ export default function Concepts({
                       ) : (
                         <>
                           <p>
-                            Erstellt eine neue Kampagne. GPT verwendet das
+                            Erstellt eine neue Kampagne. Claude verwendet das
                             vollständige freigegebene Konzept für ihre
                             Content-Serien.
                           </p>

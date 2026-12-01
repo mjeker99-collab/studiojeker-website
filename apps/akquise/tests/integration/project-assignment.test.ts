@@ -91,7 +91,7 @@ const assignment = {
   expectedCampaignId: null,
 };
 
-test("assignment preserves GPT history and old content versions, and survives reload", async () => {
+test("assignment preserves Claude history and old content versions, and survives reload", async () => {
   const series = await fixture();
   const old = await db.marketingContent.findFirstOrThrow({
     where: { studioSeriesId: series.id },

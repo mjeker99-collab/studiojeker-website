@@ -224,7 +224,7 @@ export default function WebsiteBuilder({
       <div className="assistant-entry-intro">
         <div>
           <p className="eyebrow">WEBSITE-STUDIO</p>
-          <h2>Webseiten mit GPT bauen</h2>
+          <h2>Webseiten mit Claude bauen</h2>
           <p>Idee beschreiben. Entwurf prüfen. Gemeinsam weiterentwickeln.</p>
         </div>
         <button
@@ -292,7 +292,7 @@ export default function WebsiteBuilder({
             );
             setConsent(false);
             setStatus(
-              "Vorlage geladen. Kunde und Briefing ergänzen, Projekt speichern und anschliessend GPT beauftragen.",
+              "Vorlage geladen. Kunde und Briefing ergänzen, Projekt speichern und anschliessend Claude beauftragen.",
             );
           }}
         />
@@ -390,8 +390,8 @@ export default function WebsiteBuilder({
           )}
         </div>
       </fieldset>
-      <section className="website-assistant" aria-label="GPT Website-Assistent">
-        <h3>Mit GPT zusammenarbeiten</h3>
+      <section className="website-assistant" aria-label="Claude Website-Assistent">
+        <h3>Mit Claude zusammenarbeiten</h3>
         <p className="muted">
           Beschreibe die Website oder eine Änderung, zum Beispiel: «Erstelle
           Startseite, Leistungen und Kontakt» oder «Kürze nur den Einstieg auf
@@ -405,7 +405,7 @@ export default function WebsiteBuilder({
             {j.result ? (
               <>
                 <p className="copy">
-                  <strong>GPT:</strong> {j.result.reply}
+                  <strong>Claude:</strong> {j.result.reply}
                 </p>
                 {j.result.document && (
                   <div className="actions">
@@ -432,7 +432,7 @@ export default function WebsiteBuilder({
                           await load(project.id);
                           await reloadList();
                           setStatus(
-                            "GPT-Vorschlag als neue Version übernommen.",
+                            "Claude-Vorschlag als neue Version übernommen.",
                           );
                         })
                       }
@@ -451,15 +451,15 @@ export default function WebsiteBuilder({
             ) : (
               <p role="status">
                 {j.error ||
-                  "GPT-Auftrag läuft. Über «Dialog aktualisieren» den Stand prüfen."}
+                  "Claude-Auftrag läuft. Über «Dialog aktualisieren» den Stand prüfen."}
               </p>
             )}
           </article>
         ))}
         <label>
-          Dein Auftrag an GPT
+          Dein Auftrag an Claude
           <textarea
-            aria-label="Dein Auftrag an GPT"
+            aria-label="Dein Auftrag an Claude"
             rows={3}
             maxLength={6000}
             value={message}
@@ -474,7 +474,7 @@ export default function WebsiteBuilder({
             disabled={busy}
             onChange={(e) => setConsent(e.target.checked)}
           />
-          Website, Kundenwissen und Dialog an GPT übermitteln. Kostenpflichtiger
+          Website, Kundenwissen und Dialog an Claude übermitteln. Kostenpflichtiger
           KI-Auftrag mit USD {list?.config?.reserveUsd?.toFixed(2) || "–"}{" "}
           Budgetreservierung.
         </label>
@@ -504,12 +504,12 @@ export default function WebsiteBuilder({
                 setProject(await api<Project>(`/${project.id}`));
                 setMessage("");
                 setStatus(
-                  "GPT-Antwort ist bereit. Prüfe den Vorschlag vor dem Übernehmen.",
+                  "Claude-Antwort ist bereit. Prüfe den Vorschlag vor dem Übernehmen.",
                 );
               })
             }
           >
-            {busy ? "Bitte warten …" : "✦ GPT beauftragen"}
+            {busy ? "Bitte warten …" : "✦ Claude beauftragen"}
           </button>
           {project && (
             <button
@@ -533,13 +533,13 @@ export default function WebsiteBuilder({
         </div>
         {(!project || dirty) && (
           <p className="muted">
-            Zuerst den aktuellen Website-Stand speichern, damit GPT damit
+            Zuerst den aktuellen Website-Stand speichern, damit Claude damit
             arbeitet.
           </p>
         )}
         {list && !list.config?.connected && (
           <p className="muted">
-            GPT ist derzeit nicht verbunden. Manuelle Bearbeitung und Export
+            Claude ist derzeit nicht verbunden. Manuelle Bearbeitung und Export
             sind verfügbar.
           </p>
         )}
@@ -934,7 +934,7 @@ export default function WebsiteBuilder({
           <div className="actions">
             <h3>
               {proposal
-                ? "GPT-Vorschlag · noch nicht übernommen"
+                ? "Claude-Vorschlag · noch nicht übernommen"
                 : "Vorschau des Entwurfs"}
             </h3>
             <button

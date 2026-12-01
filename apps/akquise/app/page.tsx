@@ -709,7 +709,7 @@ export default function App() {
                           ".assistant-entry .studio-chat",
                         ) &&
                         !window.confirm(
-                          "Kampagne im GPT-Arbeitsbereich wechseln? Ungesendete Eingaben werden verworfen. Gespeicherte Gespräche bleiben erhalten.",
+                          "Kampagne im Claude-Arbeitsbereich wechseln? Ungesendete Eingaben werden verworfen. Gespeicherte Gespräche bleiben erhalten.",
                         )
                       )
                         return;

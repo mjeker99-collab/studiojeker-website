@@ -2,7 +2,7 @@ import { PolicyError } from "../policy";
 import type { ContentInput } from "./input";
 import { getNewsletterTemplate } from "./newsletter-template";
 
-// A GPT edit must never accept a guessed image URL merely because it is HTTPS.
+// A Claude edit must never accept a guessed image URL merely because it is HTTPS.
 // Restrict server-side checks to established asset hosts to prevent SSRF.
 function supportedImageUrl(value: string) {
   let url: URL;

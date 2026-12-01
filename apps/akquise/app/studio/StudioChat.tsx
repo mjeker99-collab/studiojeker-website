@@ -251,7 +251,7 @@ export default function StudioChat({
         (replace || switchingProject) &&
         (message.trim() || referenceCount > 0) &&
         !window.confirm(
-          "Neue GPT-Aufgabe öffnen? Die noch nicht gesendete Nachricht und Bildauswahl werden ersetzt. Gespeicherte Gespräche bleiben erhalten.",
+          "Neue Claude-Aufgabe öffnen? Die noch nicht gesendete Nachricht und Bildauswahl werden ersetzt. Gespeicherte Gespräche bleiben erhalten.",
         )
       )
         return false;
@@ -483,7 +483,7 @@ export default function StudioChat({
       setError("");
     } catch {
       setError(
-        "Kopieren fehlgeschlagen. Bitte den Auftrag und die GPT-Antwort manuell übernehmen.",
+        "Kopieren fehlgeschlagen. Bitte den Auftrag und die Claude-Antwort manuell übernehmen.",
       );
     }
   }
@@ -502,7 +502,7 @@ export default function StudioChat({
             <>
               Ich bestätige die Nutzungsrechte, die Übermittlung des
               ausgewählten Bildes, meiner Anweisung
-              {replyToJobId ? " und des ausgewählten GPT-Vorschlags" : ""} an
+              {replyToJobId ? " und des ausgewählten Claude-Vorschlags" : ""} an
               OpenAI sowie die kostenpflichtige Bearbeitung. Budgetreservierung:
               USD {state.config.imageReserve.toFixed(2)}, kein garantierter
               Preis.
@@ -533,21 +533,21 @@ export default function StudioChat({
         {busy
           ? editingImage
             ? "Bild wird bearbeitet …"
-            : "GPT antwortet …"
+            : "Claude antwortet …"
           : editingImage
             ? replyToJobId
               ? "Vorschlag jetzt am Bild ausführen"
               : "Bild jetzt bearbeiten"
             : mediaIntent === "TEXT"
-              ? "An GPT senden"
-              : "Auftrag mit GPT vorbereiten"}
+              ? "An Claude senden"
+              : "Auftrag mit Claude vorbereiten"}
       </button>
     </>
   );
   return (
     <section className="studio-chat" aria-labelledby="studio-chat-heading">
       <h2 id="studio-chat-heading">Was möchtest du machen?</h2>
-      <p>Beschreibe dein Vorhaben. GPT hilft dir Schritt für Schritt.</p>
+      <p>Beschreibe dein Vorhaben. Claude hilft dir Schritt für Schritt.</p>
       <SaveContainer className="studio-project-options">
         {projectArea === "Content-Studio" && (
           <summary>
@@ -601,8 +601,8 @@ export default function StudioChat({
           busy={busy}
           canManage
           heading="Dialoge dieses Projekts"
-          regionLabel="Dialogverwaltung im GPT-Projekt"
-          description="GPT-Dialoge und Content-Entwürfe erscheinen nicht automatisch unter Social Media. Explizit übernehmen, archivieren oder löschen."
+          regionLabel="Dialogverwaltung im Claude-Projekt"
+          description="Claude-Dialoge und Content-Entwürfe erscheinen nicht automatisch unter Social Media. Explizit übernehmen, archivieren oder löschen."
           emptyLabel="Keine aktiven Dialoge in diesem Projekt."
           campaignName={(id) =>
             state.campaigns.find((c) => c.id === id)?.title || "Ohne Kampagne"
@@ -715,7 +715,7 @@ export default function StudioChat({
         className="studio-chat-transcript"
         hidden={!jobs.length}
         role="log"
-        aria-label="Gespräch mit GPT"
+        aria-label="Gespräch mit Claude"
         aria-live="polite"
       >
         {!jobs.length && (
@@ -787,7 +787,7 @@ export default function StudioChat({
               )}
               {input.replyTo && (
                 <details>
-                  <summary>Bezug: ausgewählter GPT-Vorschlag</summary>
+                  <summary>Bezug: ausgewählter Claude-Vorschlag</summary>
                   <p className="studio-chat-message">
                     {readableReply(input.replyTo.reply)}
                   </p>
@@ -820,7 +820,7 @@ export default function StudioChat({
                 </p>
               )}
               <p>
-                <strong>GPT</strong>
+                <strong>Claude</strong>
               </p>
               <p className="studio-chat-message">
                 {result?.assetId
@@ -954,7 +954,7 @@ export default function StudioChat({
       </div>
       {!state.config.connected && (
         <p>
-          GPT ist noch nicht verbunden. API-Schlüssel und KI-Aktivierung müssen
+          Claude ist noch nicht verbunden. API-Schlüssel und KI-Aktivierung müssen
           in der Serverkonfiguration eingerichtet werden.
         </p>
       )}
@@ -969,7 +969,7 @@ export default function StudioChat({
           <div
             role="group"
             className="studio-chat-reply"
-            aria-label="Ausgewählter GPT-Vorschlag"
+            aria-label="Ausgewählter Claude-Vorschlag"
           >
             <p>
               <strong>
@@ -1212,7 +1212,7 @@ export default function StudioChat({
         }}
       />
       <details className="muted">
-        <summary>So arbeitet GPT mit Bildern und Gesprächsverlauf</summary>
+        <summary>So arbeitet Claude mit Bildern und Gesprächsverlauf</summary>
         <p>
           «Bild bearbeiten» führt deine Anweisung direkt am ausgewählten Bild
           aus. Das Ergebnis bleibt als separate Datei erhalten. Bildideen und

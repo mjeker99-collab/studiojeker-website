@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("Dashboard keeps the original Content Studio and Newsletter requests in GPT without submitting", async ({
+test("Dashboard keeps the original Content Studio and Newsletter requests in Claude without submitting", async ({
   page,
 }) => {
   const writes: string[] = [];
@@ -91,7 +91,7 @@ test("Dashboard keeps the original Content Studio and Newsletter requests in GPT
     .getByLabel("Deine Aufgabe", { exact: true })
     .fill(newsletterPrompt);
   await page.getByRole("button", { name: /Aufgabe beginnen/ }).click();
-  const entry = page.getByRole("region", { name: "GPT für Newsletter" });
+  const entry = page.getByRole("region", { name: "Claude für Newsletter" });
   await expect(
     entry.getByLabel("Deine Nachricht", { exact: true }),
   ).toHaveValue(newsletterPrompt);

@@ -29,7 +29,7 @@ export function applyNewsletterEdit(source: ContentInput, raw: unknown) {
   const seen = new Set<string>();
   for (const change of edit.changes) {
     if (!allowed.has(change.key) || seen.has(change.key))
-      throw new Error("GPT hat ein unbekanntes oder doppeltes Newsletter-Feld geliefert.");
+      throw new Error("Claude hat ein unbekanntes oder doppeltes Newsletter-Feld geliefert.");
     seen.add(change.key);
     fields[change.key] = change.value;
   }

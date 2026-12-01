@@ -9,7 +9,7 @@ import {
 } from "../lib/hub/workspace";
 import { dialogManageInput } from "../lib/hub/dialog-input";
 
-test("Social publishing list excludes GPT dialogs and content drafts", () => {
+test("Social publishing list excludes Claude dialogs and content drafts", () => {
   assert.equal(
     isSocialPublishingPost({ kind: "SOCIAL", workspace: "SOCIAL_POST" }),
     true,
@@ -32,7 +32,7 @@ test("Social publishing list excludes GPT dialogs and content drafts", () => {
   );
 });
 
-test("Only drafts and GPT dialogs can be promoted into Social Media", () => {
+test("Only drafts and Claude dialogs can be promoted into Social Media", () => {
   assert.equal(
     canPromoteToSocial({ kind: "SOCIAL", workspace: "GPT_DIALOG" }),
     true,
@@ -88,7 +88,7 @@ test("Dialog manage input accepts archive restore and delete batches", () => {
   );
 });
 
-test("Conversation placeholders classify as GPT dialogs", () => {
+test("Conversation placeholders classify as Claude dialogs", () => {
   assert.equal(
     workspaceForBriefing({
       goal: "Im Gespräch klären",
@@ -111,5 +111,5 @@ test("Conversation placeholders classify as GPT dialogs", () => {
     }),
     "CONTENT_DRAFT",
   );
-  assert.equal(workspaceLabels.GPT_DIALOG, "GPT-Dialog");
+  assert.equal(workspaceLabels.GPT_DIALOG, "Claude-Dialog");
 });

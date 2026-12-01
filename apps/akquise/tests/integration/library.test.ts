@@ -473,7 +473,7 @@ test("Drive chat works without S3 and enforces consent, owner, connection and fi
     );
     await assert.rejects(
       queueJob(martin, { ...request, kind: "TEXT" }),
-      /nur im GPT-Chat/,
+      /nur im KI-Chat/,
     );
     await assert.rejects(
       queueJob(nora, request),

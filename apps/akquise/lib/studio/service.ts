@@ -339,7 +339,7 @@ export async function queueJob(actor: string, raw: unknown) {
       "Bildbearbeitung benötigt einen Bildauftrag, eine Anweisung und genau ein Ausgangsbild.",
     );
   if (data.kind !== "CHAT" && data.mediaIntent)
-    throw new PolicyError("Bild- und Videoaufträge gehören in den GPT-Dialog.");
+    throw new PolicyError("Bild- und Videoaufträge gehören in den Claude-Dialog.");
   if (!config.connected)
     throw new PolicyError(
       "KI: Nicht verbunden. API-Schlüssel und CONTENT_AI_ENABLED serverseitig konfigurieren.",
@@ -347,8 +347,13 @@ export async function queueJob(actor: string, raw: unknown) {
     );
   if (data.kind === "IMAGE" && config.storage === "DISCONNECTED")
     throw new PolicyError("Privater Bildspeicher: Nicht verbunden.", 503);
+  if (data.kind === "IMAGE" && !config.imageConnected)
+    throw new PolicyError(
+      "Bilder erzeugen: Nicht verbunden. Claude erstellt keine Bilder; dafür bleibt OPENAI_API_KEY serverseitig nötig.",
+      503,
+    );
   if (data.driveReferenceIds.length && data.kind !== "CHAT" && !data.photoEdit)
-    throw new PolicyError("Drive-Bilder sind nur im GPT-Chat verfügbar.");
+    throw new PolicyError("Drive-Bilder sind nur im KI-Chat verfügbar.");
   if (
     data.referenceIds.length + data.driveReferenceIds.length > 4 ||
     new Set(data.driveReferenceIds).size !== data.driveReferenceIds.length
@@ -453,7 +458,7 @@ export async function queueJob(actor: string, raw: unknown) {
         !answer.reply.trim()
       )
         throw new PolicyError(
-          "GPT-Vorschlag nicht zugänglich oder noch nicht fertig.",
+          "Claude-Vorschlag nicht zugänglich oder noch nicht fertig.",
           403,
         );
       if (data.photoEdit && original?.request?.mediaIntent === "VIDEO")
@@ -773,7 +778,7 @@ export async function runJob(
   };
   let providerStarted = false;
   const currentMessage = input.replyTo
-    ? `Bezug auf diesen ausgewählten GPT-Vorschlag:\nUrsprünglicher Auftrag: ${input.replyTo.message}\nVorschlag: ${input.replyTo.reply}\n\nMeine aktuelle Anweisung: ${input.request.message}`
+    ? `Bezug auf diesen ausgewählten Claude-Vorschlag:\nUrsprünglicher Auftrag: ${input.replyTo.message}\nVorschlag: ${input.replyTo.reply}\n\nMeine aktuelle Anweisung: ${input.request.message}`
     : input.request.message;
   try {
     let result: unknown, usage: unknown, requestId: string | null;

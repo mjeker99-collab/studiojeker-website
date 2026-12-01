@@ -39,7 +39,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
   async function refresh(id = seriesId) {
     const response = await fetch("/api/studio/state" + (id ? "?seriesId=" + encodeURIComponent(id) : ""), { cache: "no-store" });
     const next: State & { error?: string } = await response.json();
-    if (!response.ok) throw new Error(next.error || "GPT-Dialog konnte nicht geladen werden.");
+    if (!response.ok) throw new Error(next.error || "Claude-Dialog konnte nicht geladen werden.");
     setState(next);
     return next;
   }
@@ -49,7 +49,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
       cache: "no-store", signal: controller.signal,
     }).then(async (response) => {
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "GPT-Dialog konnte nicht geladen werden.");
+      if (!response.ok) throw new Error(result.error || "Claude-Dialog konnte nicht geladen werden.");
       if (!controller.signal.aborted) setState(result);
     }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
@@ -91,7 +91,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
         const latest = await refresh(session.seriesId);
         const completed = latest.jobs.find((item) => item.id === job.id);
         if (completed?.status !== "SUCCEEDED")
-          throw new Error(completed?.error || "GPT-Auftrag noch nicht abgeschlossen. Status aktualisieren.");
+          throw new Error(completed?.error || "Claude-Auftrag noch nicht abgeschlossen. Status aktualisieren.");
         await apply(job.id, current.id, session.seriesId);
       } catch (e) {
         await refresh(session.seriesId);
@@ -105,7 +105,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
     return job.seriesId === seriesId && input.request?.newsletterEdit?.id === saved?.id;
   }).slice().reverse();
   return (
-    <section className="newsletter-dialog-workspace" aria-label="Newsletter mit GPT bearbeiten">
+    <section className="newsletter-dialog-workspace" aria-label="Newsletter mit Claude bearbeiten">
       <div>
         <h3>Dein Newsletter</h3>
         {value.newsletter && <NewsletterLinkTester
@@ -114,8 +114,8 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
         <NewsletterPreview content={value} />
       </div>
       <div className="newsletter-dialog-panel">
-        <h3>Mit GPT bearbeiten</h3>
-        <p>Beschreibe deine Änderung. GPT passt den geöffneten Newsletter an und speichert den Entwurf automatisch.</p>
+        <h3>Mit Claude bearbeiten</h3>
+        <p>Beschreibe deine Änderung. Claude passt den geöffneten Newsletter an und speichert den Entwurf automatisch.</p>
         <div className="newsletter-dialog-history" role="log" aria-label="Newsletter-Gespräch">
           {jobs.map((job) => {
             const input = job.input as { request?: { message?: string } };
@@ -125,7 +125,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
             })();
             return <article key={job.id}>
               <p><strong>Du</strong><br />{input.request?.message}</p>
-              <p className="preserve-lines"><strong>GPT</strong><br />{parsed?.reply || job.error || "Auftrag wartet oder wird bearbeitet …"}</p>
+              <p className="preserve-lines"><strong>Claude</strong><br />{parsed?.reply || job.error || "Auftrag wartet oder wird bearbeitet …"}</p>
               {job.status === "APPLIED" && <small>Im Entwurf berücksichtigt</small>}
               {job.status === "SUCCEEDED" && saved && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => {
                 setBefore(value);
@@ -145,21 +145,21 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
             onChange={(event) => setMessage(event.target.value)} />
         </label>
         <label className="check"><input type="checkbox" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)} />
-          GPT für diesen Dialog nutzen (API-Kosten gemäss eingerichtetem Budget).
+          Claude für diesen Dialog nutzen (API-Kosten gemäss eingerichtetem Budget).
         </label>
         <div className="actions">
           <button type="button" disabled={busy || !state?.config.connected || !confirmed || !message.trim()} onClick={send}>
-            {busy ? "Wird bearbeitet …" : "Mit GPT ändern"}
+            {busy ? "Wird bearbeitet …" : "Mit Claude ändern"}
           </button>
           <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => { await refresh(); })}>Status aktualisieren</button>
           {before && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => {
             await save(before); setBefore(null); setNotice("Vorheriger Entwurf wiederhergestellt und gespeichert.");
           })}>Letzte Änderung rückgängig</button>}
         </div>
-        {state && !state.config.connected && <p role="alert">GPT ist derzeit nicht verbunden. Die Vorschau und manuelle Bearbeitung sind verfügbar.</p>}
+        {state && !state.config.connected && <p role="alert">Claude ist derzeit nicht verbunden. Die Vorschau und manuelle Bearbeitung sind verfügbar.</p>}
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
-        <p className="muted">Texte, Bilder und Links lassen sich gezielt ändern. Für Bilder benötigt GPT eine öffentliche Bildadresse. Gestaltung und Schriften folgen der Vorlage.</p>
+        <p className="muted">Texte, Bilder und Links lassen sich gezielt ändern. Für Bilder benötigt Claude eine öffentliche Bildadresse. Gestaltung und Schriften folgen der Vorlage.</p>
       </div>
     </section>
   );

@@ -2,7 +2,7 @@ import { openWorkspace } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { browserCredentials } from "./credentials";
-test("customer master selection survives filtering and GPT is reachable from the overview", async ({
+test("customer master selection survives filtering and Claude is reachable from the overview", async ({
   page,
 }) => {
   const credentials = browserCredentials();
@@ -93,14 +93,14 @@ test("customer master selection survives filtering and GPT is reachable from the
   expect(writes).toBe(1);
   await expect(panel).toHaveCount(0);
   await page
-    .getByRole("button", { name: "GPT-Assistent", exact: true })
+    .getByRole("button", { name: "Claude-Assistent", exact: true })
     .click();
   await expect(
-    page.getByRole("region", { name: "GPT-Unterstützung" }),
+    page.getByRole("region", { name: "Claude-Unterstützung" }),
   ).toBeVisible();
   await page.getByLabel("Firma / Kundenname").fill("My draft");
   await page
-    .getByRole("button", { name: "GPT-Assistent", exact: true })
+    .getByRole("button", { name: "Claude-Assistent", exact: true })
     .click();
   await expect(page.getByLabel("Firma / Kundenname")).toHaveValue("My draft");
 });

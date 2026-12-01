@@ -63,7 +63,7 @@ test("newsletter dialogue persists, applies once, and keeps old versions without
   assert.equal(contentInput.parse(current.versions[1].payload).subject, "Alt");
 });
 
-test("a late GPT reply cannot overwrite a newer newsletter version", async () => {
+test("a late Claude reply cannot overwrite a newer newsletter version", async () => {
   const { content, payload, job } = await fixture();
   await saveContent(actor, { ...payload, subject: "Manuell geändert" }, content.id, 1);
   await assert.rejects(() => applyNewsletterJob(actor, job.id), /inzwischen geändert/);
