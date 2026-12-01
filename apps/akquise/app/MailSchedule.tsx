@@ -1,6 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
-import { insideMailWindow, nextMailSlot } from "../lib/mail-clock";
+import {
+  insideMailWindow,
+  mailGapRange,
+  minimumMailGapMinutes,
+  nextMailSlot,
+} from "../lib/mail-clock";
 type Schedule = {
   lastClaimAt?: string | null;
   revision: number;
@@ -239,7 +244,7 @@ export default function MailSchedule({
               ? "Keine weiteren Mails eingeplant."
               : !insideMailWindow(data.schedule)
                 ? "Wartet auf das nächste Versandfenster."
-                : `Versand läuft im Abstand von ${data.schedule.intervalMinutes === 1 ? "1 Minute" : `${data.schedule.intervalMinutes} Minuten`}. Der Status wird alle 30 Sekunden aktualisiert.`;
+                : `Versand läuft einzeln im wechselnden Abstand von ${mailGapRange(data.schedule.intervalMinutes).min}–${mailGapRange(data.schedule.intervalMinutes).max} Minuten. Der Status wird alle 30 Sekunden aktualisiert.`;
   const nextSlot =
     data &&
     data.schedule.enabled &&
@@ -268,7 +273,9 @@ export default function MailSchedule({
   const capacity = settings
     ? Math.ceil(
         ((settings.endHour - settings.startHour) * 60) /
-          settings.intervalMinutes,
+          ((mailGapRange(settings.intervalMinutes).min +
+            mailGapRange(settings.intervalMinutes).max) /
+            2),
       )
     : 0;
   if (observerOnly) return null;
@@ -351,9 +358,7 @@ export default function MailSchedule({
             {data.schedule.weekdaysOnly ? "Montag bis Freitag" : "Jeden Tag"},{" "}
             {String(data.schedule.startHour).padStart(2, "0")}:00–
             {String(data.schedule.endHour).padStart(2, "0")}:00 Uhr ·{" "}
-            {data.schedule.intervalMinutes === 1
-              ? "jede Minute eine Mail"
-              : `alle ${data.schedule.intervalMinutes} Minuten eine Mail`}
+            {`alle ${mailGapRange(data.schedule.intervalMinutes).min}–${mailGapRange(data.schedule.intervalMinutes).max} Minuten eine Mail`}
             .
           </p>
           <p className="panel-note">
@@ -572,10 +577,12 @@ export default function MailSchedule({
                 <details>
                   <summary>Erweitert</summary>
                   <label>
-                    Abstand in Minuten
+                    Mindestabstand in Minuten (mindestens{" "}
+                    {minimumMailGapMinutes}; jede Mail wartet zufällig etwas
+                    länger)
                     <input
                       type="number"
-                      min="1"
+                      min={minimumMailGapMinutes}
                       max="120"
                       value={settings.intervalMinutes}
                       onChange={(e) =>

@@ -317,7 +317,7 @@ for (const [width, height] of [
     await expect(
       page.getByRole("checkbox", { name: /gebe genau diesen Versand frei/ }),
     ).not.toBeChecked();
-    await page.getByLabel("Sofort senden").check();
+    await page.getByLabel("Ab sofort senden (gestaffelt)").check();
     await page.getByLabel("Versand planen").check();
     await page.getByLabel("Datum (Europe/Zurich)").fill("2026-12-01");
     await page.getByLabel("Uhrzeit (Europe/Zurich)").fill("10:30");
@@ -329,7 +329,7 @@ for (const [width, height] of [
     });
     await expect(scheduleLabel).toBeEnabled();
     if (width !== 1024) {
-      await page.getByLabel("Sofort senden").check();
+      await page.getByLabel("Ab sofort senden (gestaffelt)").check();
       await page.screenshot({
         path: `.local/acquisition-previews/akquise-step4-${width}.png`,
         fullPage: true,
@@ -478,7 +478,11 @@ test.describe("Akquise auf dem Touchscreen", () => {
         .tap();
       await page.getByRole("button", { name: "Weiter zum Versand" }).tap();
       await page
-        .getByLabel(mode === "immediate" ? "Sofort senden" : "Versand planen")
+        .getByLabel(
+          mode === "immediate"
+            ? "Ab sofort senden (gestaffelt)"
+            : "Versand planen",
+        )
         .tap();
       if (mode === "scheduled") {
         await page.getByLabel("Datum (Europe/Zurich)").fill("2032-12-01");

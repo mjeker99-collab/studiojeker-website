@@ -669,13 +669,58 @@ async function planItem(entry: {
   };
 }
 
-test("Versand planen speichert die Zürcher Uhrzeit und wartet nicht auf das Tagesfenster", async () => {
+test("Geplante Mails warten ausserhalb der Geschäftszeiten, auch wenn ihr Zeitpunkt erreicht ist", async () => {
+  const { mailReview } = await import("../../lib/mail-review");
+  const { insideMailWindow, localMailTime } =
+    await import("../../lib/mail-clock");
+  const entry = await prepared();
+  const now = new Date();
+  // A one-hour window that is certainly closed right now (Zurich time).
+  const zurichHour = Math.floor(localMailTime(now).minute / 60);
+  const closed = {
+    enabled: false,
+    weekdaysOnly: false,
+    startHour: zurichHour < 12 ? 20 : 2,
+    endHour: zurichHour < 12 ? 21 : 3,
+  };
+  assert.equal(insideMailWindow(closed, now), false);
+  await db.mailSchedule.update({ where: { id: "studiojeker" }, data: closed });
+  await mailReview(
+    user,
+    "approve-and-plan",
+    {
+      items: [await planItem(entry)],
+      read: true,
+      confirmDispatch: true,
+      mode: "immediate",
+    },
+    sender,
+  );
+  await runMailSchedule(sender);
+  assert.equal(calls, 0);
+  assert.equal(
+    (
+      await db.mailQueueItem.findFirstOrThrow({
+        where: { draftId: entry.d.id },
+      })
+    ).status,
+    "QUEUED",
+  );
+  await db.mailSchedule.update({
+    where: { id: "studiojeker" },
+    data: { startHour: 0, endHour: 24 },
+  });
+  await runMailSchedule(sender);
+  assert.equal(calls, 1);
+});
+
+test("Versand planen speichert die Zürcher Uhrzeit und sendet ab diesem Zeitpunkt im Versandfenster", async () => {
   const { mailReview } = await import("../../lib/mail-review");
   const { zurichFields } = await import("../../lib/mail-clock");
   const entry = await prepared();
   await db.mailSchedule.update({
     where: { id: "studiojeker" },
-    data: { enabled: false, weekdaysOnly: true, startHour: 9, endHour: 10 },
+    data: { enabled: false, weekdaysOnly: false, startHour: 0, endHour: 24 },
   });
   const fields = zurichFields(new Date(Date.now() + 3 * 86400000));
   const planned = asPlan(
@@ -751,9 +796,9 @@ test("Sofort senden startet eine Mail und ein fehlerhafter Kontakt blockiert die
     where: { id: "studiojeker" },
     data: {
       enabled: false,
-      weekdaysOnly: true,
-      startHour: 9,
-      endHour: 10,
+      weekdaysOnly: false,
+      startHour: 0,
+      endHour: 24,
       dailyLimit: 25,
     },
   });
