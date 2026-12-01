@@ -153,7 +153,9 @@ export default function AcquisitionWizard({
   const [proposals, setProposals] = useState<ContactPreparation[]>([]);
   const [editorDirty, setEditorDirty] = useState(false);
   const [addition, setAddition] = useState("");
-  const [editMode, setEditMode] = useState<"append" | "replace">("append");
+  const [editMode, setEditMode] = useState<"append" | "replace" | "greeting">(
+    "append",
+  );
   const [reviewed, setReviewed] = useState(false);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -704,7 +706,9 @@ export default function AcquisitionWizard({
               <select
                 value={editMode}
                 onChange={(e) => {
-                  setEditMode(e.target.value as "append" | "replace");
+                  setEditMode(
+                    e.target.value as "append" | "replace" | "greeting",
+                  );
                   setGlobalPreview([]);
                 }}
               >
@@ -712,8 +716,18 @@ export default function AcquisitionWizard({
                   Text vor der Grussformel ergänzen
                 </option>
                 <option value="replace">Text suchen und ersetzen</option>
+                <option value="greeting">
+                  Anrede ohne Vornamen setzen (Herr/Frau Nachname)
+                </option>
               </select>
             </label>
+            {editMode === "greeting" && (
+              <p>
+                Ersetzt die erste Zeile jeder ausgewählten Mail durch «Guten Tag
+                Herr/Frau Nachname». Ist Herr/Frau unbekannt, steht nur «Guten
+                Tag». Der übrige Text bleibt unverändert.
+              </p>
+            )}
             {editMode === "append" && (
               <label>
                 Ergänzung für alle
@@ -758,7 +772,11 @@ export default function AcquisitionWizard({
                 disabled={
                   busy ||
                   editorDirty ||
-                  (editMode === "append" ? !addition.trim() : !find.trim()) ||
+                  (editMode === "append"
+                    ? !addition.trim()
+                    : editMode === "replace"
+                      ? !find.trim()
+                      : false) ||
                   !rows.some(
                     (row) => !locked(row) && !excluded.includes(row.id),
                   )
@@ -775,8 +793,9 @@ export default function AcquisitionWizard({
                         .map((row) => ({ id: row.id, version: row.version })),
                       {
                         ...(editMode === "append" ? { append: addition } : {}),
-                        find,
-                        replace,
+                        ...(editMode === "greeting" ? { greeting: true } : {}),
+                        find: editMode === "replace" ? find : "",
+                        replace: editMode === "replace" ? replace : "",
                         confirmed: false,
                       },
                     );
@@ -804,8 +823,9 @@ export default function AcquisitionWizard({
                         .map((row) => ({ id: row.id, version: row.version })),
                       {
                         ...(editMode === "append" ? { append: addition } : {}),
-                        find,
-                        replace,
+                        ...(editMode === "greeting" ? { greeting: true } : {}),
+                        find: editMode === "replace" ? find : "",
+                        replace: editMode === "replace" ? replace : "",
                         confirmed: true,
                       },
                     );

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { greetingFor, greetingHasFirstName, withGreeting } from "./salutation";
+import { isTeamMailbox } from "./contact-identity";
 import type { SmtpSender } from "./mail";
 import { dispatchApproved } from "./delivery";
 import {
@@ -173,6 +175,10 @@ export async function mailReview(
         issues.push("Signatur geändert. Nachricht als neue Version speichern.");
       if (await db.suppression.findUnique({ where: { email: v.recipient } }))
         issues.push("Adresse auf Sperrliste.");
+      if (greetingHasFirstName(v.body, d.contact.firstName))
+        issues.push(
+          "Anrede enthält den Vornamen. Mit «Anrede ohne Vornamen setzen» korrigieren.",
+        );
       const existingDelivery = await db.delivery.findFirst({
         where: {
           recipient: v.recipient,
@@ -238,12 +244,17 @@ export async function mailReview(
           .max(200),
         find: z.string().max(500),
         append: z.string().trim().min(1).max(2000).optional(),
+        greeting: z.literal(true).optional(),
         replace: z.string().max(2000),
         confirmed: z.boolean(),
       })
       .strict()
       .parse(raw);
-    if (!input.append && (!input.find || input.find === input.replace))
+    if (
+      !input.greeting &&
+      !input.append &&
+      (!input.find || input.find === input.replace)
+    )
       throw new PolicyError("Der neue Text unterscheidet sich nicht.");
     const results = [];
     for (const entry of input.items) {
@@ -278,7 +289,22 @@ export async function mailReview(
               ? "Bereits versandt oder in Bearbeitung. Diese Mail wird nicht verändert."
               : "Bereits eingeplant. Diese Mail wird nicht als neues Versandziel verändert.",
           );
+        const greetingBody = input.greeting
+          ? withGreeting(
+              v.body,
+              isTeamMailbox(draft.contact.email)
+                ? "Guten Tag"
+                : greetingFor(draft.contact),
+            )
+          : null;
+        if (greetingBody !== null && greetingBody === v.body)
+          throw new PolicyError(
+            /^Guten Tag\b/.test(v.body)
+              ? "Anrede ist bereits korrekt."
+              : "Keine Anredezeile gefunden. Bitte einzeln bearbeiten.",
+          );
         if (
+          greetingBody === null &&
           !input.append &&
           !v.body.includes(input.find) &&
           !v.subject.includes(input.find)
@@ -286,12 +312,16 @@ export async function mailReview(
           throw new PolicyError(
             "Der gesuchte Text steht in dieser Mail nicht.",
           );
-        const subject = input.append
-          ? v.subject
-          : v.subject.split(input.find).join(input.replace);
-        const body = input.append
-          ? appendMailContent(v.body, input.append)
-          : v.body.split(input.find).join(input.replace);
+        const subject =
+          input.append || greetingBody !== null
+            ? v.subject
+            : v.subject.split(input.find).join(input.replace);
+        const body =
+          greetingBody !== null
+            ? greetingBody
+            : input.append
+              ? appendMailContent(v.body, input.append)
+              : v.body.split(input.find).join(input.replace);
         if (
           !subject.trim() ||
           subject.length > 250 ||

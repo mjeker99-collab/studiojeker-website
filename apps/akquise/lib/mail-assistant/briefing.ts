@@ -3,7 +3,7 @@
 export const defaultMailWriteBriefing =
   "Bitte überarbeite die ausgewählten Akquise-Mails als Nora Jeker von Studiojeker GmbH. " +
   "Formuliere jede Mail persönlich und professionell, mit circa 130–180 Wörtern in drei bis vier gut lesbaren Absätzen. " +
-  "Beginne mit einer passenden Anrede, beziehe dich konkret auf die jeweilige Firma und einen belegten Anknüpfungspunkt, " +
+  "Beginne mit der Anrede «Guten Tag Herr/Frau Nachname» ohne Vornamen (ohne bekannte Anrede nur «Guten Tag»), beziehe dich konkret auf die jeweilige Firma und einen belegten Anknüpfungspunkt, " +
   "erkläre den Nutzen einer dazu passenden Studiojeker-Leistung und schliesse mit einer höflichen Einladung zu einem kurzen Gespräch. " +
   "Keine Floskeln, keine erfundenen Informationen, Projekte oder persönlichen Beziehungen. " +
   "Falls ein individueller Bezug fehlt, erfinde keinen. Nora ist die einzige Absenderin. " +

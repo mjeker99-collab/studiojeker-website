@@ -1,5 +1,6 @@
 "use client";
 import ContactFilters from "./ContactFilters";
+import { suggestSalutation } from "../lib/salutation";
 import {
   workspaceGroups,
   workspaceGroup,
@@ -101,6 +102,7 @@ const empty = {
   organisation: "",
   industry: "",
   region: "",
+  salutation: "",
   firstName: "",
   lastName: "",
   position: "",
@@ -410,7 +412,7 @@ export default function App() {
               k,
               k === "verifiedAt"
                 ? (c.verifiedAt?.slice(0, 10) ?? "")
-                : c[k as keyof C],
+                : (c[k as keyof C] ?? ""),
             ]),
           ) as ContactForm)
         : { ...empty },
@@ -1056,7 +1058,12 @@ export default function App() {
           {tab === "Versandhistorie" && (
             <MailSchedule
               onReviewApproved={(ids) => {
-                openMailSelection(data.drafts.filter((d) => ids.includes(d.id)).map((d) => d.contactId), ids);
+                openMailSelection(
+                  data.drafts
+                    .filter((d) => ids.includes(d.id))
+                    .map((d) => d.contactId),
+                  ids,
+                );
               }}
               drafts={data.drafts}
               openDraft={(id) => {
@@ -1114,11 +1121,14 @@ export default function App() {
               <div className="settings-grid">
                 <section className="panel padded">
                   <h2>Verbindungen & Sicherheit</h2>
-                  <button className="secondary" onClick={() => {
-                    navigate({ section: "Mail-Studio" });
-                    setManagedSelection({ contacts: [], drafts: [] });
-                    setAcquisitionWizard(false);
-                  }}>
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      navigate({ section: "Mail-Studio" });
+                      setManagedSelection({ contacts: [], drafts: [] });
+                      setAcquisitionWizard(false);
+                    }}
+                  >
                     Mail-Studio verwalten
                   </button>
                   <dl>
@@ -1365,6 +1375,25 @@ export default function App() {
             )}
             <form onSubmit={saveContact}>
               <div className="form-grid">
+                <label>
+                  Anrede
+                  <select
+                    value={form.salutation}
+                    onChange={(e) =>
+                      setForm({ ...form, salutation: e.target.value })
+                    }
+                  >
+                    <option value="">
+                      {suggestSalutation(form.firstName) === "FRAU"
+                        ? "Automatisch (Frau)"
+                        : suggestSalutation(form.firstName) === "HERR"
+                          ? "Automatisch (Herr)"
+                          : "Automatisch (nur «Guten Tag»)"}
+                    </option>
+                    <option value="FRAU">Frau</option>
+                    <option value="HERR">Herr</option>
+                  </select>
+                </label>
                 {(
                   [
                     ["organisation", "Firma / Organisation"],
@@ -1419,157 +1448,159 @@ export default function App() {
                 <summary>
                   Weitere Angaben: Branche, Quelle und rechtliche Einordnung
                 </summary>
-              <div className="form-grid">
-                {(
-                  [
-                    ["industry", "Branche"],
-                    ["region", "Ort / Region"],
-                    ["position", "Aktuelle Funktion"],
-                    ["website", "Website"],
-                    ["sourceUrl", "Quellen-URL"],
-                    ["verifiedAt", "Letzte Verifikation"],
-                    ["service", "Empfohlene Dienstleistung"],
-                  ] as [
-                    (
-                      | "organisation"
-                      | "industry"
-                      | "region"
-                      | "firstName"
-                      | "lastName"
-                      | "position"
-                      | "email"
-                      | "website"
-                      | "sourceUrl"
-                      | "verifiedAt"
-                      | "service"
-                    ),
-                    string,
-                  ][]
-                ).map(([key, label]) => (
-                  <label key={key}>
-                    {label}
-                    <input
-                      type={
-                        key === "email"
-                          ? "email"
-                          : key === "verifiedAt"
-                            ? "date"
-                            : ["website", "sourceUrl"].includes(key)
-                              ? "url"
-                              : "text"
-                      }
-                      value={form[key]}
-                      required={[
-                        "organisation",
-                        "firstName",
-                        "lastName",
-                      ].includes(key)}
+                <div className="form-grid">
+                  {(
+                    [
+                      ["industry", "Branche"],
+                      ["region", "Ort / Region"],
+                      ["position", "Aktuelle Funktion"],
+                      ["website", "Website"],
+                      ["sourceUrl", "Quellen-URL"],
+                      ["verifiedAt", "Letzte Verifikation"],
+                      ["service", "Empfohlene Dienstleistung"],
+                    ] as [
+                      (
+                        | "organisation"
+                        | "industry"
+                        | "region"
+                        | "firstName"
+                        | "lastName"
+                        | "position"
+                        | "email"
+                        | "website"
+                        | "sourceUrl"
+                        | "verifiedAt"
+                        | "service"
+                      ),
+                      string,
+                    ][]
+                  ).map(([key, label]) => (
+                    <label key={key}>
+                      {label}
+                      <input
+                        type={
+                          key === "email"
+                            ? "email"
+                            : key === "verifiedAt"
+                              ? "date"
+                              : ["website", "sourceUrl"].includes(key)
+                                ? "url"
+                                : "text"
+                        }
+                        value={form[key]}
+                        required={[
+                          "organisation",
+                          "firstName",
+                          "lastName",
+                        ].includes(key)}
+                        onChange={(e) =>
+                          setForm({ ...form, [key]: e.target.value })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <label>
+                    Vertrauensstatus
+                    <select
+                      value={form.confidence}
                       onChange={(e) =>
-                        setForm({ ...form, [key]: e.target.value })
+                        setForm({ ...form, confidence: e.target.value })
                       }
-                    />
+                    >
+                      <option value="UNCONFIRMED">Unbestätigt</option>
+                      <option value="ESTIMATED">Geschätzt</option>
+                      <option value="GENERAL">Allgemeine Adresse</option>
+                      <option value="VERIFIED">
+                        Persönliche Adresse verifiziert
+                      </option>
+                    </select>
                   </label>
-                ))}
+                  <label>
+                    Rechtliche Kontaktkategorie
+                    <select
+                      value={form.legalCategory}
+                      onChange={(e) =>
+                        setForm({ ...form, legalCategory: e.target.value })
+                      }
+                    >
+                      <option value="UNASSESSED">Ungeprüft</option>
+                      <option value="CONSENT_DOCUMENTED">
+                        Einwilligung dokumentiert
+                      </option>
+                      <option value="EXISTING_RELATIONSHIP">
+                        Bestehende Beziehung
+                      </option>
+                      <option value="OTHER_REVIEW_REQUIRED">
+                        Separate Prüfung erforderlich
+                      </option>
+                      <option value="PUBLIC_AUTHORITY">
+                        Öffentlicher Auftraggeber
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    Verantwortlich
+                    <select
+                      value={form.owner}
+                      onChange={(e) =>
+                        setForm({ ...form, owner: e.target.value })
+                      }
+                    >
+                      <option value="">Nicht zugewiesen</option>
+                      {data.users.map((u) => (
+                        <option key={u.id}>{u.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 <label>
-                  Vertrauensstatus
-                  <select
-                    value={form.confidence}
-                    onChange={(e) =>
-                      setForm({ ...form, confidence: e.target.value })
-                    }
-                  >
-                    <option value="UNCONFIRMED">Unbestätigt</option>
-                    <option value="ESTIMATED">Geschätzt</option>
-                    <option value="GENERAL">Allgemeine Adresse</option>
-                    <option value="VERIFIED">
-                      Persönliche Adresse verifiziert
-                    </option>
-                  </select>
+                  Dokumentierter Anknüpfungspunkt
+                  <textarea
+                    rows={3}
+                    value={form.hook}
+                    onChange={(e) => setForm({ ...form, hook: e.target.value })}
+                  />
                 </label>
                 <label>
-                  Rechtliche Kontaktkategorie
-                  <select
-                    value={form.legalCategory}
+                  Interne Notizen
+                  <textarea
+                    rows={2}
+                    value={form.notes}
                     onChange={(e) =>
-                      setForm({ ...form, legalCategory: e.target.value })
+                      setForm({ ...form, notes: e.target.value })
                     }
-                  >
-                    <option value="UNASSESSED">Ungeprüft</option>
-                    <option value="CONSENT_DOCUMENTED">
-                      Einwilligung dokumentiert
-                    </option>
-                    <option value="EXISTING_RELATIONSHIP">
-                      Bestehende Beziehung
-                    </option>
-                    <option value="OTHER_REVIEW_REQUIRED">
-                      Separate Prüfung erforderlich
-                    </option>
-                    <option value="PUBLIC_AUTHORITY">
-                      Öffentlicher Auftraggeber
-                    </option>
-                  </select>
+                  />
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={form.publicAuthority}
+                    onChange={(e) =>
+                      setForm({ ...form, publicAuthority: e.target.checked })
+                    }
+                  />
+                  Öffentlicher Auftraggeber · beschaffungsrechtliche Prüfung
+                  erforderlich
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={form.newsletterConsent}
+                    onChange={(e) =>
+                      setForm({ ...form, newsletterConsent: e.target.checked })
+                    }
+                  />
+                  Separate Newsletter-Einwilligung dokumentiert
                 </label>
                 <label>
-                  Verantwortlich
-                  <select
-                    value={form.owner}
+                  Nachweis der Newsletter-Einwilligung
+                  <input
+                    value={form.newsletterEvidence}
                     onChange={(e) =>
-                      setForm({ ...form, owner: e.target.value })
+                      setForm({ ...form, newsletterEvidence: e.target.value })
                     }
-                  >
-                    <option value="">Nicht zugewiesen</option>
-                    {data.users.map((u) => (
-                      <option key={u.id}>{u.name}</option>
-                    ))}
-                  </select>
+                  />
                 </label>
-              </div>
-              <label>
-                Dokumentierter Anknüpfungspunkt
-                <textarea
-                  rows={3}
-                  value={form.hook}
-                  onChange={(e) => setForm({ ...form, hook: e.target.value })}
-                />
-              </label>
-              <label>
-                Interne Notizen
-                <textarea
-                  rows={2}
-                  value={form.notes}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                />
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={form.publicAuthority}
-                  onChange={(e) =>
-                    setForm({ ...form, publicAuthority: e.target.checked })
-                  }
-                />
-                Öffentlicher Auftraggeber · beschaffungsrechtliche Prüfung
-                erforderlich
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={form.newsletterConsent}
-                  onChange={(e) =>
-                    setForm({ ...form, newsletterConsent: e.target.checked })
-                  }
-                />
-                Separate Newsletter-Einwilligung dokumentiert
-              </label>
-              <label>
-                Nachweis der Newsletter-Einwilligung
-                <input
-                  value={form.newsletterEvidence}
-                  onChange={(e) =>
-                    setForm({ ...form, newsletterEvidence: e.target.value })
-                  }
-                />
-              </label>
               </details>
               <p className="warning">
                 Jede Kontaktänderung macht bestehende Freigaben und die
@@ -1584,7 +1615,9 @@ export default function App() {
                     disabled={busy}
                     onClick={() =>
                       action(async () => {
-                        const created = await post("drafts", { contactId: contact.id });
+                        const created = await post("drafts", {
+                          contactId: contact.id,
+                        });
                         setShowContact(false);
                         openMailSelection([contact.id], [created.id]);
                       }, "Lokaler Entwurf erstellt.")
