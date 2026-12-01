@@ -26,6 +26,30 @@ const FIELD_LIMITS = [
 
 function respond(int $status, array $payload): void
 {
+    // A submit before hydration (or without JavaScript) is a browser navigation.
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+        && str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html')
+        && !str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
+        $english = ($_POST['locale'] ?? '') === 'en';
+        $contactPath = $english ? '/en/contact/' : '/contact/';
+        $returnPath = ($_POST['returnPath'] ?? '') === '/kmu-videos/' ? '/kmu-videos/' : $contactPath;
+        if ($status === 200 && $payload['ok'] === true) {
+            header('Location: ' . $returnPath . '#contact-received', true, 303);
+            exit;
+        }
+
+        http_response_code($status);
+        header('Content-Type: text/html; charset=utf-8');
+        $lang = $english ? 'en' : 'de';
+        $title = $english ? 'Message could not be sent' : 'Die Nachricht konnte nicht gesendet werden';
+        $hint = $english ? 'Go back in your browser to try again, or email us at'
+            : 'Gehen Sie im Browser zurück, um es erneut zu versuchen, oder schreiben Sie uns an';
+        echo '<!doctype html><html lang="' . $lang . '"><meta charset="utf-8">',
+            '<meta name="viewport" content="width=device-width,initial-scale=1"><title>', $title,
+            '</title><main><h1>', $title, '</h1><p>', $hint,
+            ' <a href="mailto:mail@studiojeker.ch">mail@studiojeker.ch</a>.</p></main></html>';
+        exit;
+    }
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -193,17 +217,19 @@ if (!rate_limit_ok(client_ip(), $rateMax, $rateWindow)) {
 
 $payload = read_payload();
 
-// Honeypot — pretend success so bots do not learn.
+// Give the same generic validation response as for any other invalid field.
 $honeypot = as_string($payload['website'] ?? '');
 if ($honeypot !== '') {
-    respond(200, ['ok' => true]);
+    respond(400, ['ok' => false, 'error' => 'invalid']);
 }
 
 $name = sanitize_header_safe(collapse_whitespace(as_string($payload['name'] ?? '')));
 $company = sanitize_header_safe(collapse_whitespace(as_string($payload['company'] ?? '')));
 $email = strtolower(sanitize_header_safe(collapse_whitespace(as_string($payload['email'] ?? ''))));
 $phone = sanitize_header_safe(collapse_whitespace(as_string($payload['phone'] ?? '')));
-$message = sanitize_header_safe(trim(as_string($payload['message'] ?? '')));
+// The message is body text. Preserve paragraphs and tabs when removing controls.
+$message = str_replace(["\r\n", "\r"], "\n", as_string($payload['message'] ?? ''));
+$message = trim(preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/u', '', $message) ?? '');
 $localeRaw = sanitize_header_safe(as_string($payload['locale'] ?? ''));
 $locale = ($localeRaw === 'en' || $localeRaw === 'de') ? $localeRaw : 'de';
 
