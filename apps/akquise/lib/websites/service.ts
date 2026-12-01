@@ -247,7 +247,7 @@ export async function websiteMutation(
       });
       if (!job || (job.input as { version: number }).version !== input.version)
         throw new PolicyError(
-          "Vorschlag gehört nicht zum aktuellen Website-Stand. Bitte GPT neu beauftragen.",
+          "Vorschlag gehört nicht zum aktuellen Website-Stand. Bitte Claude neu beauftragen.",
           409,
         );
       const result = suggestionSchema.parse(job.result);
@@ -312,7 +312,7 @@ export async function assistWebsite(
     const p = await project(tx, actor, id, input.version);
     if (!config.connected)
       throw new PolicyError(
-        "GPT ist nicht verbunden. KI-Verbindung in den Einstellungen prüfen.",
+        "Claude ist nicht verbunden. KI-Verbindung in den Einstellungen prüfen.",
         503,
       );
     const customer = p.customerId

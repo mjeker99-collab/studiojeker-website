@@ -102,7 +102,7 @@ function ConfirmDialog({
           : `${state.items.length} Dialoge wiederherstellen?`;
   const detail =
     state.action === "delete"
-      ? "Nur der gewählte GPT-Dialog bzw. Content-Entwurf wird gelöscht. Kampagnen, Projekte, Medien und unabhängig gespeicherte Social Posts bleiben erhalten."
+      ? "Nur der gewählte Claude-Dialog bzw. Content-Entwurf wird gelöscht. Kampagnen, Projekte, Medien und unabhängig gespeicherte Social Posts bleiben erhalten."
       : state.action === "archive"
         ? "Archivierte Dialoge verschwinden aus der aktiven Liste und können über den Archiv-Filter wiederhergestellt werden."
         : "Der Dialog erscheint wieder in der aktiven Liste «Zur Übernahme».";
@@ -175,7 +175,7 @@ function ConfirmDialog({
 }
 
 /**
- * Shared GPT dialog / Content draft management for Social Media «Zur Übernahme»,
+ * Shared Claude dialog / Content draft management for Social Media «Zur Übernahme»,
  * StudioChat and related campaign / Content Studio surfaces.
  */
 export default function DialogManager({
@@ -189,7 +189,7 @@ export default function DialogManager({
   onOpen,
   onManage,
   heading = "Zur Übernahme",
-  description = "Content-Entwürfe und GPT-Dialoge bleiben gespeichert. Übernahme verschiebt sie nur in die Publishing-Liste. Archivieren und Löschen betreffen ausschliesslich den gewählten Dialog.",
+  description = "Content-Entwürfe und Claude-Dialoge bleiben gespeichert. Übernahme verschiebt sie nur in die Publishing-Liste. Archivieren und Löschen betreffen ausschliesslich den gewählten Dialog.",
   emptyLabel = "Keine Dialoge in dieser Ansicht.",
   regionLabel = "Zur Übernahme in Social Media",
   compact = false,

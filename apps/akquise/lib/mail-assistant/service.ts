@@ -383,7 +383,7 @@ export async function applyMailAssistant(
         originalUrls.some((url) => !m.body.includes(url))
       )
         throw new PolicyError(
-          "GPT hat vorhandene Bilder oder Links verändert. Der ursprüngliche Entwurf bleibt erhalten.",
+          "Claude hat vorhandene Bilder oder Links verändert. Der ursprüngliche Entwurf bleibt erhalten.",
         );
       await editDraft(actor, m.id, m.version, {
         recipient: d.versions[0].recipient,

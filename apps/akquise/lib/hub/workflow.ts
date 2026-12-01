@@ -174,10 +174,10 @@ export async function saveContentInTx(
 }
 
 /**
- * Move a Content Studio draft or GPT dialog stub into the Social publishing list.
+ * Move a Content Studio draft or Claude dialog stub into the Social publishing list.
  * Does not delete data, bump content versions, or invalidate approvals.
  * Campaign: optional override, else keep content.campaignId, else inherit from
- * StudioSeries briefing — so GPT dialogs land on the intended campaign.
+ * StudioSeries briefing — so Claude dialogs land on the intended campaign.
  */
 export async function promoteToSocialPost(
   actor: string,
@@ -200,7 +200,7 @@ export async function promoteToSocialPost(
       );
     if (!canPromoteToSocial(content))
       throw new PolicyError(
-        "Nur Content-Entwürfe und GPT-Dialoge können in Social Media übernommen werden.",
+        "Nur Content-Entwürfe und Claude-Dialoge können in Social Media übernommen werden.",
         409,
       );
 

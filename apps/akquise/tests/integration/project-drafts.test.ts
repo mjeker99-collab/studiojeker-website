@@ -100,5 +100,5 @@ test("Draft round trip preserves unsent work, scopes users and rejects stale con
       payload: { text: "x".repeat(1000001) },
     }),
   );
-  assert.equal(await db.studioJob.count(), 0, "Saving cannot enqueue GPT jobs");
+  assert.equal(await db.studioJob.count(), 0, "Saving cannot enqueue Claude jobs");
 });

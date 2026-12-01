@@ -34,7 +34,7 @@ test("Content chat is accessible on iPad and phone and disabled without provider
       .getByLabel("Deine Nachricht", { exact: true })
       .fill("Ein animiertes Sujet");
     await expect(
-      page.getByRole("button", { name: "An GPT senden", exact: true }),
+      page.getByRole("button", { name: "An Claude senden", exact: true }),
     ).toBeDisabled();
     expect(
       await page.evaluate(
@@ -43,10 +43,10 @@ test("Content chat is accessible on iPad and phone and disabled without provider
     ).toBe(true);
   }
   await page
-    .getByText("Was GPT über dich und die Firma weiss", { exact: true })
+    .getByText("Was Claude über dich und die Firma weiss", { exact: true })
     .click();
   await page
-    .getByLabel("Was soll GPT über deine Rolle und Arbeitsweise wissen?", {
+    .getByLabel("Was soll Claude über deine Rolle und Arbeitsweise wissen?", {
       exact: true,
     })
     .fill("SYNTHETISCH: Bitte kurze Erklärungen für das interne Testkonto.");
@@ -59,10 +59,10 @@ test("Content chat is accessible on iPad and phone and disabled without provider
   await page.reload();
   await openWorkspace(page, "Content-Studio");
   await page
-    .getByText("Was GPT über dich und die Firma weiss", { exact: true })
+    .getByText("Was Claude über dich und die Firma weiss", { exact: true })
     .click();
   await expect(
-    page.getByLabel("Was soll GPT über deine Rolle und Arbeitsweise wissen?", {
+    page.getByLabel("Was soll Claude über deine Rolle und Arbeitsweise wissen?", {
       exact: true,
     }),
   ).toHaveValue(

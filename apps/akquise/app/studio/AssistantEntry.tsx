@@ -7,7 +7,7 @@ import type { studioState } from "@/lib/studio/service";
 type State = Awaited<ReturnType<typeof studioState>>;
 const sections = {
   "Mail-Studio": {
-    description: "Persönliche Mailtexte und Betreffzeilen mit GPT vorbereiten.",
+    description: "Persönliche Mailtexte und Betreffzeilen mit Claude vorbereiten.",
     message:
       "Ich möchte persönliche Akquise-Mails vorbereiten. Frage zuerst nach Zielgruppe und Angebot. Erfinde keine Kontaktdaten oder Recherchebelege. Erstelle Textvorschläge; versende keine Mails.",
   },
@@ -18,19 +18,19 @@ const sections = {
       "Ich möchte eine Kampagne planen. Bitte hilf mir Schritt für Schritt und frage zuerst nach meinem Vorhaben.",
   },
   Newsletter: {
-    description: "Newsletter-Ideen, Betreffzeilen und Texte mit GPT vorbereiten.",
+    description: "Newsletter-Ideen, Betreffzeilen und Texte mit Claude vorbereiten.",
     message:
       "Ich möchte einen Newsletter vorbereiten. Hilf mir bei Thema, Zielgruppe, Betreff und Text. Verwende nur bestätigte Angebotsangaben. Erstelle einen Entwurf, aber versende und veröffentliche nichts.",
   },
   "Social Media": {
     description:
-      "Beiträge, Bildideen und einen Redaktionsplan mit GPT vorbereiten.",
+      "Beiträge, Bildideen und einen Redaktionsplan mit Claude vorbereiten.",
     message:
       "Ich möchte Inhalte für Social Media vorbereiten. Bitte hilf mir Schritt für Schritt und frage zuerst nach meinem Vorhaben.",
   },
   Website: {
     description:
-      "Website-Texte, Seitenideen und Verbesserungen mit GPT vorbereiten.",
+      "Website-Texte, Seitenideen und Verbesserungen mit Claude vorbereiten.",
     message:
       "Ich möchte Inhalte für meine Website vorbereiten. Bitte hilf mir Schritt für Schritt und frage zuerst nach meinem Vorhaben.",
   },
@@ -69,7 +69,7 @@ export default function AssistantEntry({
     const data = await response.json();
     if (!response.ok)
       throw new Error(
-        data.error || "GPT-Arbeitsbereich konnte nicht geladen werden.",
+        data.error || "Claude-Arbeitsbereich konnte nicht geladen werden.",
       );
     setState(data);
   }
@@ -82,7 +82,7 @@ export default function AssistantEntry({
         const data = await response.json();
         if (!response.ok)
           throw new Error(
-            data.error || "GPT-Arbeitsbereich konnte nicht geladen werden.",
+            data.error || "Claude-Arbeitsbereich konnte nicht geladen werden.",
           );
         if (!controller.signal.aborted) {
           setState(data);
@@ -169,7 +169,7 @@ export default function AssistantEntry({
   return (
     <section
       className="panel assistant-entry"
-      aria-label={`GPT für ${section}`}
+      aria-label={`Claude für ${section}`}
     >
       <div className="assistant-entry-intro">
         <div>
@@ -201,13 +201,13 @@ export default function AssistantEntry({
             <path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4Z" />
             <path d="M20 2v4M18 4h4" />
           </svg>
-          {open ? "GPT-Dialog einklappen" : "GPT beauftragen"}
+          {open ? "Claude-Dialog einklappen" : "Claude beauftragen"}
         </button>
       </div>
       {state && (
         <div className="assistant-project-picker">
           <label>
-            Kampagne für GPT
+            Kampagne für Claude
             <select
               value={campaignId}
               onChange={(e) => {
@@ -242,7 +242,7 @@ export default function AssistantEntry({
             />
           </label>
           <label>
-            Gespeichertes GPT-Projekt
+            Gespeichertes Claude-Projekt
             <select
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
@@ -262,8 +262,8 @@ export default function AssistantEntry({
           </label>
           <button type="button" className="secondary" onClick={openProject}>
             {projectId
-              ? "Projekt und GPT-Verlauf öffnen"
-              : "Neues GPT-Projekt öffnen"}
+              ? "Projekt und Claude-Verlauf öffnen"
+              : "Neues Claude-Projekt öffnen"}
           </button>
           <p className="muted">
             Auch Projekte ohne Kampagnenzuordnung sind auffindbar. Öffne sie und
@@ -287,11 +287,11 @@ export default function AssistantEntry({
             </button>
           </div>
         ) : !state ? (
-          <p role="status">GPT-Arbeitsbereich wird geladen …</p>
+          <p role="status">Claude-Arbeitsbereich wird geladen …</p>
         ) : (
           <>
             <p className="muted">
-              Vorschläge bleiben im GPT-Projekt gespeichert.{" "}
+              Vorschläge bleiben im Claude-Projekt gespeichert.{" "}
               {section === "Website"
                 ? "Freigegebene Texte kannst du anschliessend im Website-Editor übernehmen."
                 : "Übernimm passende Vorschläge anschliessend in deine Planung."}

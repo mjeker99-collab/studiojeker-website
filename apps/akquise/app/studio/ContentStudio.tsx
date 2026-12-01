@@ -32,7 +32,7 @@ const tasks = [
   {
     id: "text",
     label: "Texte erstellen",
-    hint: "Beiträge, Headlines und Kanaltexte mit GPT entwickeln.",
+    hint: "Beiträge, Headlines und Kanaltexte mit Claude entwickeln.",
     prompt:
       "Hilf mir, Texte für einen Social-Media-Beitrag zu erstellen. Frage zuerst nach den noch fehlenden Angaben.",
     intent: "TEXT",
@@ -48,7 +48,7 @@ const tasks = [
   {
     id: "photo",
     label: "Bild bearbeiten",
-    hint: "Ein Bild auswählen und GPT die gewünschte Änderung beschreiben.",
+    hint: "Ein Bild auswählen und Claude die gewünschte Änderung beschreiben.",
     prompt: "",
     intent: "EDIT",
   },
@@ -63,7 +63,7 @@ const tasks = [
   {
     id: "film",
     label: "Video planen",
-    hint: "Drehbuch, Szenen und Schnittplan mit GPT vorbereiten.",
+    hint: "Drehbuch, Szenen und Schnittplan mit Claude vorbereiten.",
     prompt:
       "Hilf mir, ein Video zu planen: Drehbuch, Sprechertext, Szenen und Schnittplan. Frage zuerst nach fehlenden Angaben zu Ziel, Kanal, Länge und Material. Es geht um Planung, nicht um Video-Rendering.",
     intent: "VIDEO",
@@ -403,10 +403,10 @@ export default function ContentStudio({
         </div>
         <p role="status">
           {task?.hint ||
-            "Wähle eine Aufgabe. GPT begleitet dich bei jedem Schritt."}
+            "Wähle eine Aufgabe. Claude begleitet dich bei jedem Schritt."}
         </p>
       </section>
-      <div className="studio-task-toolbar" aria-label="GPT und Beiträge">
+      <div className="studio-task-toolbar" aria-label="Claude und Beiträge">
         <span>
           {task?.label || "Content Studio"}
           {form ? ` · ${form.title}` : ""}
@@ -441,7 +441,7 @@ export default function ContentStudio({
               )
             }
           >
-            Mit GPT arbeiten
+            Mit Claude arbeiten
           </button>
         </div>
       </div>

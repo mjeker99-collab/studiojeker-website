@@ -50,7 +50,7 @@ export async function applyNewsletterJob(actor: string, id: string) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-job:" + id}))`;
     const job = await tx.studioJob.findFirst({ where: { id, organizationId: ORG, kind: "CHAT" } });
     if (!job || !["SUCCEEDED", "APPLIED"].includes(job.status))
-      throw new PolicyError("GPT-Antwort ist noch nicht verfügbar.", 409);
+      throw new PolicyError("Claude-Antwort ist noch nicht verfügbar.", 409);
     const input = job.input as { request?: { newsletterEdit?: unknown } };
     const target = newsletterEditTarget.parse(input.request?.newsletterEdit);
     if (job.status === "APPLIED") return { id: target.id, applied: true };
@@ -59,7 +59,7 @@ export async function applyNewsletterJob(actor: string, id: string) {
       include: { versions: { where: { version: target.version } } },
     });
     if (!content || content.version !== target.version || !content.versions[0])
-      throw new PolicyError("Newsletter wurde inzwischen geändert. GPT-Antwort bleibt gespeichert; bitte neu öffnen.", 409);
+      throw new PolicyError("Newsletter wurde inzwischen geändert. Claude-Antwort bleibt gespeichert; bitte neu öffnen.", 409);
     const source = contentInput.parse(content.versions[0].payload);
     const result = job.result as { reply?: string };
     const next = applyNewsletterEdit(source, JSON.parse(result.reply || ""));

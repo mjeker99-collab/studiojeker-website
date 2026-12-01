@@ -8,7 +8,7 @@ import {
   blankSection,
   type WebsiteDocument,
 } from "../../lib/websites/input";
-test("Create, edit, GPT proposal preview/adoption, restore, reopen, responsive and accessible", async ({
+test("Create, edit, Claude proposal preview/adoption, restore, reopen, responsive and accessible", async ({
   page,
 }) => {
   test.setTimeout(120000);
@@ -234,7 +234,7 @@ test("Create, edit, GPT proposal preview/adoption, restore, reopen, responsive a
   await studio
     .getByRole("button", { name: "Neue Website", exact: true })
     .click();
-  const gpt = studio.getByRole("button", { name: "✦ GPT beauftragen" });
+  const gpt = studio.getByRole("button", { name: "✦ Claude beauftragen" });
   await expect(gpt).toBeDisabled();
   await studio.getByLabel("Projektname", { exact: true }).fill("Testbetrieb");
   await studio
@@ -247,7 +247,7 @@ test("Create, edit, GPT proposal preview/adoption, restore, reopen, responsive a
     studio.getByText("Version 1 gespeichert", { exact: true }),
   ).toBeVisible();
   await studio
-    .getByLabel("Dein Auftrag an GPT")
+    .getByLabel("Dein Auftrag an Claude")
     .fill("Erstelle die beiden Seiten");
   await expect(gpt).toBeDisabled();
   await studio.getByRole("checkbox", { name: /Website, Kundenwissen/ }).check();

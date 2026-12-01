@@ -156,7 +156,7 @@ async function mockHub(page: Page, contents: ReturnType<typeof content>[]) {
   });
 }
 
-test("Social Media list hides GPT dialogs until promote", async ({ page }) => {
+test("Social Media list hides Claude dialogs until promote", async ({ page }) => {
   const items = [
     content("post-1", "Publishing Post", "SOCIAL_POST"),
     content("dialog-1", "KI Dialog Stub", "GPT_DIALOG"),

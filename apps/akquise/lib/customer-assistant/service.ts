@@ -46,7 +46,7 @@ export async function assistCustomer(
     }
     if (!config.connected)
       throw new PolicyError(
-        "GPT ist nicht verbunden. Bitte die KI-Verbindung in den Einstellungen prüfen.",
+        "Claude ist nicht verbunden. Bitte die KI-Verbindung in den Einstellungen prüfen.",
         503,
       );
     await tx.studioJob.updateMany({
