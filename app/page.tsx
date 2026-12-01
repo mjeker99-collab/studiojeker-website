@@ -23,7 +23,7 @@ export default async function GermanHomePage() {
   return (
     <SiteChrome locale="de">
       <HomePage locale="de" content={content} />
-      <KmuVideosTeaser />
+      <KmuVideosTeaser showOffers />
     </SiteChrome>
   );
 }

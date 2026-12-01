@@ -18,9 +18,18 @@
   max-width: 65ch;
 }
 
+.offerList {
+  display: grid;
+  gap: 1rem;
+}
+
+.offerList dd {
+  margin: 0;
+}
+
 .packages {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(1.75rem, 5vw, 5rem);
   margin-block: 2rem;
 }
@@ -53,7 +62,7 @@
   scroll-margin-top: 8rem;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 900px) {
   .packages {
     grid-template-columns: 1fr;
   }
