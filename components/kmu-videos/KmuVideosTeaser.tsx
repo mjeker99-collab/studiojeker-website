@@ -1,9 +1,9 @@
 import { Container } from "@/components/layout/Container";
 import { Button } from "@/components/ui/Button";
-import { kmuVideoOffers } from "@/lib/content/kmu-videos";
+import type { ReactNode } from "react";
 import styles from "./KmuVideos.module.css";
 
-export function KmuVideosTeaser({ showOffers = false }: { showOffers?: boolean }) {
+export function KmuVideosTeaser({ children }: { children?: ReactNode }) {
   return (
     <section
       className={`${styles.section} ${styles.teaser}`}
@@ -12,19 +12,7 @@ export function KmuVideosTeaser({ showOffers = false }: { showOffers?: boolean }
     >
       <Container>
         <h2 id="kmu-videos-teaser" className={styles.heading}>Videos für Gewerbe und KMU</h2>
-        {showOffers ? (
-          <>
-            <dl className={styles.offerList}>
-              {kmuVideoOffers.map(({ name, price, summary }) => (
-                <div key={name}>
-                  <dt><strong>{name} · {price}</strong></dt>
-                  <dd>{summary}</dd>
-                </div>
-              ))}
-            </dl>
-            <p>Alle Preise einmalig, exkl. MWST.</p>
-          </>
-        ) : (
+        {children ?? (
           <p>
             Zeigen Sie, wie Ihr Betrieb arbeitet. Wir drehen einen Unternehmerfilm
             für Ihre Website und liefern eine Kurzfassung für Social Media.

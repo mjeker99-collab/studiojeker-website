@@ -6,6 +6,7 @@ import { client } from "./client";
 import { contact } from "./contact";
 import { globalSettings } from "./globalSettings";
 import { homepage } from "./homepage";
+import { kmuVideos } from "./kmuVideos";
 import { project } from "./project";
 import { service } from "./service";
 import { teamMember } from "./teamMember";
@@ -43,6 +44,7 @@ export const schemaTypes: SchemaTypeDefinition[] = [
   homepage,
   about,
   abo,
+  kmuVideos,
   ai,
   contact,
   work,
