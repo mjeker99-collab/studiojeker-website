@@ -39,6 +39,10 @@ test("Anrede ohne Vornamen: Herr/Frau Nachname oder neutral", () => {
     "Guten Tag Herr Meier",
   );
   assert.equal(suggestSalutation(""), "");
+  assert.equal(suggestSalutation("Rémy"), "HERR");
+  assert.equal(suggestSalutation("Olivier"), "HERR");
+  assert.equal(suggestSalutation("Maya"), "FRAU");
+  assert.equal(suggestSalutation("Joke"), "");
 });
 
 test("Erste Zeile wird ersetzt, der übrige Text bleibt", () => {
