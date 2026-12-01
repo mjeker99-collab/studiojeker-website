@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { VisibilityArticle } from "@/components/visibility/VisibilityArticle";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { KmuVideosTeaser } from "@/components/kmu-videos/KmuVideosTeaser";
 import { HomePage } from "@/components/home/HomePage";
@@ -25,7 +24,6 @@ export default async function GermanHomePage() {
     <SiteChrome locale="de">
       <HomePage locale="de" content={content} />
       <KmuVideosTeaser />
-      <VisibilityArticle teaser />
     </SiteChrome>
   );
 }
