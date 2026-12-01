@@ -63,7 +63,7 @@ export function validateContactPayload(input: unknown): ContactValidationResult 
   const company = sanitizeHeaderSafe(collapseWhitespace(asString(raw.company)));
   const email = sanitizeHeaderSafe(collapseWhitespace(asString(raw.email))).toLowerCase();
   const phone = sanitizeHeaderSafe(collapseWhitespace(asString(raw.phone)));
-  const message = sanitizeHeaderSafe(asString(raw.message).trim());
+  const message = asString(raw.message).trim();
   const turnstileToken = sanitizeHeaderSafe(asString(raw.turnstileToken));
   const localeRaw = asString(raw.locale);
   const locale = localeRaw === "en" || localeRaw === "de" ? localeRaw : undefined;

@@ -73,7 +73,7 @@ export function KmuVideosLanding({ initial, heroImage, reelImage }: Props) {
           <div id="filmidee" className={styles.form}>
             <h2 id="kmu-videos-anfrage" className={styles.heading}>{page.contactTitle}</h2>
             <p>{page.contactText}</p>
-            <ContactForm locale="de" privacyHref={contact.privacyHref} labels={{
+            <ContactForm locale="de" returnPath="/kmu-videos/" privacyHref={contact.privacyHref} labels={{
               ...contact.form, id: "kmu-video-anfrage", message: page.contactMessage, submit: page.contactSubmit,
             }} />
           </div>

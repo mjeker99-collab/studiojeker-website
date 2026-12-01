@@ -141,7 +141,12 @@
   color: var(--color-cyan);
 }
 
-.formStatus {
+.nativeSuccess:not(:target) {
+  display: none;
+}
+
+.formStatus,
+.nativeSuccess {
   margin: 0;
   font-size: 0.875rem;
   line-height: 1.5;

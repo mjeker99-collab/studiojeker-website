@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { Locale } from "@/types/i18n";
+import { studiojekerContact } from "@/lib/content/contact";
 import {
   CONTACT_FIELD_LIMITS,
   validateContactPayload,
@@ -32,6 +33,7 @@ type ContactFormProps = {
   labels: ContactFormLabels;
   privacyHref: string;
   locale: Locale;
+  returnPath?: string;
 };
 
 function resolveContactEndpoint(): string {
@@ -44,7 +46,9 @@ function resolveContactEndpoint(): string {
  * Static Metanet hosting: POST JSON to /api/contact.php (PHP on Apache).
  * Optional NEXT_PUBLIC_CONTACT_FORM_ENDPOINT overrides the path for tests.
  */
-export function ContactForm({ labels, privacyHref, locale }: ContactFormProps) {
+export function ContactForm({
+  labels, privacyHref, locale, returnPath = locale === "en" ? "/en/contact/" : "/contact/",
+}: ContactFormProps) {
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">(
     "idle",
   );
@@ -70,9 +74,9 @@ export function ContactForm({ labels, privacyHref, locale }: ContactFormProps) {
 
     if (!validated.ok) {
       if (validated.code === "honeypot") {
-        setStatus("success");
-        form.reset();
-        return;
+        // Some autofill tools populate the decoy. Keep the enquiry for a retry.
+        const decoy = form.elements.namedItem("website");
+        if (decoy instanceof HTMLInputElement) decoy.value = "";
       }
       setStatus("error");
       return;
@@ -100,7 +104,7 @@ export function ContactForm({ labels, privacyHref, locale }: ContactFormProps) {
         }),
       });
 
-      if (!response.ok) {
+      if (!response.ok || (await response.json())?.ok !== true) {
         setStatus("error");
         return;
       }
@@ -121,8 +125,10 @@ export function ContactForm({ labels, privacyHref, locale }: ContactFormProps) {
       onSubmit={onSubmit}
       noValidate={false}
     >
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="returnPath" value={returnPath} />
       {/* Honeypot — must remain empty. Hidden from assistive tech. */}
-      <label className={styles.honeypot} aria-hidden="true">
+      <label className={styles.honeypot} aria-hidden="true" inert>
         <span>Website</span>
         <input
           name="website"
@@ -194,9 +200,20 @@ export function ContactForm({ labels, privacyHref, locale }: ContactFormProps) {
       <Button type="submit" variant="primary" showArrow disabled={status === "sending"}>
         {status === "sending" ? labels.sending : labels.submit}
       </Button>
+      {status === "idle" && (
+        <p id="contact-received" className={styles.nativeSuccess} tabIndex={-1}>
+          {labels.success}
+        </p>
+      )}
       {status === "success" || status === "error" ? (
         <p className={styles.formStatus} role="status" aria-live="polite">
-          {status === "success" ? labels.success : labels.error}
+          {status === "success" ? labels.success : (
+            <>
+              {labels.error}{" "}
+              {locale === "en" ? "You can also email us at" : "Sie erreichen uns auch unter"}{" "}
+              <a href={`mailto:${studiojekerContact.email}`}>{studiojekerContact.email}</a>.
+            </>
+          )}
         </p>
       ) : null}
     </form>
