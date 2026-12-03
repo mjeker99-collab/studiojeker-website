@@ -45,6 +45,7 @@ type Pace = {
   finish: string | null;
   days: number | null;
   production: boolean;
+  sendingEnabled?: boolean;
 };
 function paceTime(iso: string) {
   return new Intl.DateTimeFormat("de-CH", {
@@ -465,8 +466,11 @@ export default function AcquisitionWizard({
     mode === "scheduled"
       ? `${sendRows.length} Mails für ${localDate ? localDate.split("-").reverse().join(".") : "…"} um ${localTime || "…"} Uhr einplanen`
       : `${sendRows.length} Mails ab sofort gestaffelt senden`;
+  // SO-003: while sending is switched off, «Ab sofort senden» cannot be used.
+  const sendingOff = pace?.sendingEnabled === false;
   const planDisabled =
     busy ||
+    (sendingOff && mode === "immediate") ||
     !reviewed ||
     !confirmed ||
     !sendRows.length ||
@@ -1021,6 +1025,17 @@ export default function AcquisitionWizard({
         <div>
           <h2>Mailversand planen oder sofort senden</h2>
           <p>{sendRows.length} Mails in der angezeigten Version.</p>
+          {sendingOff && (
+            <div className="wizard-pace" role="alert">
+              <strong>Der Mailversand ist zurzeit ausgeschaltet</strong>
+              <p>
+                Es geht keine Mail hinaus. «Ab sofort senden» ist deshalb nicht
+                möglich. Du kannst die Mails einplanen: Sie gehen erst hinaus,
+                wenn der Versand eingeschaltet wird, und zwar ohne weitere
+                Rückfrage. Bis dahin kannst du sie im Versandverlauf entfernen.
+              </p>
+            </div>
+          )}
           <label className="choice">
             <input
               type="radio"

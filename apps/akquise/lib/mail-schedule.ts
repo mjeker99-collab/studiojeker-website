@@ -62,6 +62,7 @@ export async function mailPacePreview(count: number, start: Date) {
     finish: estimate?.finish.toISOString() ?? null,
     days: estimate?.days ?? null,
     production: outlook.production,
+    sendingEnabled: outlook.sendingEnabled,
   };
 }
 async function ensureSchedule() {
@@ -378,6 +379,8 @@ export async function explicitDispatchOutlook(now = new Date()) {
     gapMax: gap.max,
     windowLabel: mailWindowLabel(schedule),
     production: config.smtpAllowed && config.mode === "production",
+    // False while ENABLE_EMAIL_SENDING / SMTP confirmation is off: nothing can leave.
+    sendingEnabled: config.smtpAllowed,
   };
 }
 export function explicitPlanMessage(input: {
