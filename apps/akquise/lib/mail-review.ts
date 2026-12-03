@@ -11,6 +11,7 @@ import {
 } from "./mail-schedule";
 import { futureZurichInstant, formatZurich } from "./mail-clock";
 import { db } from "./db";
+import { readMailConfig } from "./config.mjs";
 import {
   legalAllowed,
   messageHash,
@@ -396,6 +397,11 @@ export async function mailReview(
       })
       .strict()
       .parse(raw);
+    // SO-003: «Ab sofort senden» must not silently queue while sending is switched off.
+    if (input.mode === "immediate" && !readMailConfig().smtpAllowed)
+      throw new PolicyError(
+        "Der Mailversand ist zurzeit ausgeschaltet. «Ab sofort senden» ist deshalb nicht möglich. Wähle «Versand planen» oder lass den Versand zuerst einschalten.",
+      );
     let sendAfter: Date;
     try {
       sendAfter =

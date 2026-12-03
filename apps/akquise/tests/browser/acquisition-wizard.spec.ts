@@ -505,3 +505,56 @@ test.describe("Akquise auf dem Touchscreen", () => {
     });
   }
 });
+
+test("SO-003: ausgeschalteter Versand sperrt «Ab sofort senden» und erklärt das Einplanen", async ({
+  page,
+}) => {
+  const state = await install(page, 3, true);
+  await page.route("**/api/mail-schedule/pace**", (route) =>
+    route.fulfill({
+      json: {
+        gapMin: 2,
+        gapMax: 4,
+        windowLabel: "Mo–Fr 08–17 Uhr",
+        limit: 100,
+        first: new Date().toISOString(),
+        finish: null,
+        days: null,
+        production: false,
+        sendingEnabled: false,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Akquise$/ }).click();
+  await page.getByRole("button", { name: "Alle", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Personalisierte Mails erstellen",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Mails prüfen", exact: true }).click();
+  await page
+    .getByRole("checkbox", { name: /ausgewählten Mails geprüft/ })
+    .check();
+  await page.getByRole("button", { name: "Weiter zum Versand" }).click();
+  await page.getByLabel("Ab sofort senden (gestaffelt)").check();
+  await expect(page.getByRole("alert")).toContainText(
+    "Der Mailversand ist zurzeit ausgeschaltet",
+  );
+  await page
+    .getByRole("checkbox", { name: /gebe genau diesen Versand frei/ })
+    .check();
+  await expect(
+    page.getByRole("button", { name: /Mails ab sofort gestaffelt senden/ }),
+  ).toBeDisabled();
+  await page.getByLabel("Versand planen").check();
+  await page
+    .getByRole("checkbox", { name: /gebe genau diesen Versand frei/ })
+    .check();
+  await expect(
+    page.getByRole("button", { name: /Mails für .* einplanen/ }),
+  ).toBeEnabled();
+  expect(state.plans()).toBe(0);
+});

@@ -1008,3 +1008,37 @@ test("Notstopp nimmt alle wartenden Mails aus der Warteschlange", async () => {
   await runMailSchedule(sender);
   assert.equal(calls, 0);
 });
+
+test("SO-003: «Ab sofort senden» bei ausgeschaltetem Versand wird abgelehnt und reiht nichts ein", async () => {
+  const { mailReview } = await import("../../lib/mail-review");
+  const entry = await prepared();
+  process.env.ENABLE_EMAIL_SENDING = "false";
+  try {
+    await assert.rejects(
+      mailReview(
+        user,
+        "approve-and-plan",
+        {
+          items: [await planItem(entry)],
+          read: true,
+          confirmDispatch: true,
+          mode: "immediate",
+        },
+        sender,
+      ),
+      /Mailversand ist zurzeit ausgeschaltet/,
+    );
+    assert.equal(
+      await db.mailQueueItem.count({ where: { draftId: entry.d.id } }),
+      0,
+    );
+    assert.equal(
+      (await db.draft.findUniqueOrThrow({ where: { id: entry.d.id } }))
+        .status === "APPROVED",
+      false,
+    );
+    assert.equal(calls, 0);
+  } finally {
+    process.env.ENABLE_EMAIL_SENDING = "true";
+  }
+});
