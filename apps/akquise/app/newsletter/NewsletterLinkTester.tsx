@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { getNewsletterTemplate, type NewsletterSnapshot } from "@/lib/hub/newsletter-template";
+import { slotLabels } from "@/lib/hub/newsletter-labels";
 
 type Check = { url: string; status: "reachable" | "broken" | "review"; detail: string };
 type Link = { url: string; labels: string[]; valid: boolean };
@@ -16,12 +17,12 @@ function validPublicLink(raw: string): boolean {
 export default function NewsletterLinkTester({ newsletter }: { newsletter: NewsletterSnapshot }) {
   const links = useMemo(() => {
     const items = new Map<string, Link>();
-    const slots = getNewsletterTemplate(newsletter.templateId).slots
-      .filter((slot) => !slot.special && slot.kind === "link");
+    const all = getNewsletterTemplate(newsletter.templateId).slots.filter((slot) => !slot.special);
+    const names = slotLabels(all);
+    const slots = all.filter((slot) => slot.kind === "link");
     for (const slot of slots) {
       const url = newsletter.fields[slot.key]?.trim() || "";
-      const label = slot.region + " · " + (slot.key.includes("video") ? "Video" :
-        slot.key.includes("cta") ? "Button" : slot.key.includes("image") ? "Bildlink" : "Link");
+      const label = names[slot.key];
       const existing = items.get(url);
       if (existing) existing.labels.push(label);
       else items.set(url, { url, labels: [label], valid: validPublicLink(url) });
@@ -68,9 +69,9 @@ export default function NewsletterLinkTester({ newsletter }: { newsletter: Newsl
       </div>
       {expanded && (
         <div style={{ padding: 12, marginTop: 8, border: "1px solid var(--border, #d9e0e5)", borderRadius: 10 }}>
-          <strong>Alle Ziele vor Mailchimp prüfen</strong>
-          <p className="muted">Öffne jeden Link separat, prüfe das richtige Ziel und markiere ihn erst danach.
-            Die automatische Serverprüfung allein bestätigt nicht, ob der Inhalt stimmt.</p>
+          <strong>Alle Links prüfen</strong>
+          <p className="muted">Öffne jeden Link und kontrolliere, ob die richtige Seite erscheint.
+            Die automatische Prüfung zeigt nur, ob die Seite erreichbar ist.</p>
           {error && <p role="alert">{error}</p>}
           <ul style={{ display: "grid", gap: 12, listStyle: "none", padding: 0 }}>
             {links.map((link) => {
@@ -90,7 +91,7 @@ export default function NewsletterLinkTester({ newsletter }: { newsletter: Newsl
                   <input type="checkbox" disabled={!link.valid}
                     checked={!!reviewed[link.url]}
                     onChange={(event) => setReviewed((current) => ({ ...current, [link.url]: event.target.checked }))} />
-                  Ziel und Inhalt selbst geprüft
+                  Selbst kontrolliert
                 </label>
               </li>;
             })}

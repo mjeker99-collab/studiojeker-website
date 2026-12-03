@@ -144,21 +144,18 @@ test("Website CMS overview and newsletter editing without Sanity administration"
   // The newsletter is edited in StudioONE; Sanity administration was removed
   // from this area. Keep the Website/Sanity provider stub to detect regressions.
   await expect(page.getByRole("region", { name: "Sanity-Verwaltung" })).toHaveCount(0);
-  const panel = page.getByRole("region", { name: "Newsletter-Vorlage auswählen" });
-  await expect(panel.getByRole("heading", { name: "Newsletter bearbeiten" })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Grundvorlage bearbeiten" })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Letzte gespeicherte Version bearbeiten" })).toBeDisabled();
+  const panel = page.getByRole("region", { name: "Newsletter starten" });
+  await expect(panel.getByRole("heading", { name: "Meine Newsletter" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Neuer Newsletter" })).toBeVisible();
   for (const width of [1440, 1024, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     ).toBe(true);
     expect(
-      (await new AxeBuilder({ page }).include('[aria-label="Newsletter-Vorlage auswählen"]').analyze()).violations,
+      (await new AxeBuilder({ page }).include('[aria-label="Newsletter starten"]').analyze()).violations,
     ).toEqual([]);
   }
-  await panel.getByRole("button", { name: "Vorlage ansehen" }).click();
-  await expect(panel.getByRole("button", { name: "Vorschau schliessen" })).toBeVisible();
   expect(cmsRequests).toBe(0);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: ".local/cms-desktop.png", fullPage: true });

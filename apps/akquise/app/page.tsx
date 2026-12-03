@@ -30,6 +30,7 @@ import "./acquisition.css";
 import Hub from "./hub/Hub";
 import Dashboard, { type DashboardTarget } from "./Dashboard";
 import Website from "./cms/Website";
+import NewsletterArea from "./newsletter/NewsletterArea";
 import Concepts from "./concepts/Concepts";
 import Customers from "./customers/Customers";
 import Image from "next/image";
@@ -675,8 +676,7 @@ export default function App() {
           )}
           {(tab === "Kampagnen" ||
             tab === "Social Media" ||
-            tab === "Website" ||
-            tab === "Newsletter") && (
+            tab === "Website") && (
             <AssistantEntry
               key={`assistant-${tab}-${tab === "Kampagnen" ? assistantCampaign?.request || "" : ""}`}
               section={tab}
@@ -691,10 +691,23 @@ export default function App() {
               }
             />
           )}
+          {tab === "Newsletter" && (
+            <NewsletterArea
+              key={`newsletter-${dashboardTarget?.section === "Newsletter" ? dashboardTarget.projectId || "" : ""}`}
+              userId={data.user.id}
+              initialId={
+                dashboardTarget?.section === "Newsletter"
+                  ? dashboardTarget.projectId
+                  : undefined
+              }
+              initialTask={
+                dashboardTask?.section === "Newsletter" ? dashboardTask : undefined
+              }
+            />
+          )}
           {[
             "Kampagnen",
             "Social Media",
-            "Newsletter",
             "Kalender",
             "Einstellungen",
           ].includes(tab) && (
@@ -703,6 +716,9 @@ export default function App() {
               section={tab}
               userId={data.user.id}
               projectRevision={projectRevision}
+              onOpenNewsletter={(id) =>
+                navigate({ section: "Newsletter", projectId: id })
+              }
               onCampaignAssistant={
                 tab === "Kampagnen"
                   ? (id) => {
