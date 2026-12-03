@@ -10,119 +10,88 @@ const credential = access.match(
   /Lokales synthetisches Konto: (\S+)\s+Einmaliges Passwort: (\S+)/,
 )!;
 
-test("Newsletter library: import, edit, preview, copy and export", async ({
+test("Newsletter in drei Schritten: duplizieren, schreiben, prüfen, bereit, herunterladen", async ({
   page,
 }) => {
+  test.setTimeout(90000);
   await page.goto("/");
   await page.getByLabel("E-Mail", { exact: true }).fill(credential[1]);
   await page.getByLabel("Passwort", { exact: true }).fill(credential[2]);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
-  await openWorkspace(page, "Newsletter");
-  await page.getByRole("button", { name: "Aus GitHub importieren", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "GitHub-Vorlagen importiert" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Newsletter 04 · Sichtbarkeit", exact: true })).toBeVisible();
-  const source = page.locator("article[data-content-id]").filter({
-    has: page.getByRole("heading", {
-      name: "Newsletter 02 · Visibility",
-      exact: true,
-    }),
+  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
+  const imported = await page.request.post("/api/hub/newsletter/import", {
+    headers: { Origin: new URL(page.url()).origin }, data: {},
   });
-  await source
-    .getByRole("button", { name: "Duplizieren", exact: true })
-    .click();
-  const editor = page.getByRole("region", { name: "Inhaltseditor" });
-  await expect(editor.getByRole("heading", { name: "Mit GPT bearbeiten" })).toBeVisible();
-  await expect(editor.getByLabel("Was möchtest du ändern?")).toBeVisible();
-  await editor.getByRole("button", { name: "Texte und Bilder manuell bearbeiten" }).click();
-  await expect(editor.getByLabel("Interner Titel")).toHaveValue(/Kopie/);
-  await editor.getByLabel("Interner Titel").fill("Browserprüfung Newsletter");
-  await editor
-    .getByLabel("Empfänger / Zielgruppensegment")
-    .fill("Synthetische Testzielgruppe");
-  await editor.getByText("Hero", { exact: true }).click();
-  await editor
-    .getByLabel(/Hero · Text/)
-    .first()
-    .fill("Unsere neue Headline");
-  await editor
-    .getByRole("button", { name: "Version speichern", exact: true })
-    .click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Version gespeichert" }),
-  ).toContainText("Version gespeichert");
-  const iframe = editor.frameLocator(
-    'iframe[title="Newsletter HTML-Vorschau"]',
-  );
-  await expect(
-    iframe.getByRole("heading", { name: "Unsere neue Headline" }),
-  ).toBeVisible();
+  expect(imported.ok(), await imported.text()).toBe(true);
+  await openWorkspace(page, "Newsletter");
+  const source = page.locator("article[data-content-id]").filter({
+    has: page.getByRole("heading", { name: "Newsletter 02 · Visibility", exact: true }),
+  }).first();
+  await source.getByRole("button", { name: "Duplizieren", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Newsletter bearbeiten" });
+  await expect(editor.getByRole("heading", { name: /Newsletter 02 · Visibility · Kopie/ })).toBeVisible();
+  await expect(editor.getByText("Entwurf", { exact: true })).toBeVisible();
+  // One primary action, everyday wording, KI-Assistent beside the fields.
+  await expect(editor.getByRole("region", { name: "KI-Assistent" })).toBeVisible();
+  await expect(editor.getByLabel("Was soll sich ändern?")).toBeVisible();
+  await expect(editor).not.toContainText(/Preheader|Audience|GitHub|GPT/);
+  await editor.getByLabel("Betreff", { exact: true }).fill("Browserprüfung Betreff");
+  await editor.getByText("Weitere Angaben", { exact: true }).click();
+  await editor.getByLabel("Name (nur intern)").fill("Browserprüfung Newsletter");
+  await editor.getByText("Titelbereich", { exact: true }).click();
+  await editor.getByLabel(/Titelbereich · Text/).first().fill("Unsere neue Headline");
+  const iframe = editor.frameLocator('iframe[title="Newsletter HTML-Vorschau"]');
+  await expect(iframe.getByRole("heading", { name: "Unsere neue Headline" })).toBeVisible();
   await expect(iframe.locator("a[href]")).toHaveCount(0);
-  await expect(
-    editor.getByRole("button", { name: "HTML & Text exportieren" }),
-  ).toBeDisabled();
+  await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await editor
-      .getByRole("button", {
-        name: width === 390 ? "Mobil · 390 px" : "Desktop · 700 px",
-        exact: true,
-      })
+      .getByRole("button", { name: width === 390 ? "Mobil · 390 px" : "Desktop · 700 px", exact: true })
       .click();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect
-      .poll(
-        async () =>
-          iframe.locator("body").evaluate((el) => {
-            const viewport = el.ownerDocument.documentElement.clientWidth;
-            return {
-              overflow: el.scrollWidth > viewport,
-              viewport,
-              width: el.scrollWidth,
-              elements: Array.from(el.querySelectorAll("*"))
-                .filter(
-                  (node) => node.getBoundingClientRect().right > viewport + 1,
-                )
-                .slice(-12)
-                .map((node) => ({
-                  tag: node.tagName,
-                  class: node.className,
-                  text: node.textContent?.trim().slice(0, 80),
-                  width: node.getBoundingClientRect().width,
-                })),
-            };
-          }),
-        { message: `Newsletter overflow at app viewport ${width}px` },
-      )
+      .poll(async () => iframe.locator("body").evaluate((el) => {
+        const viewport = el.ownerDocument.documentElement.clientWidth;
+        return { overflow: el.scrollWidth > viewport, viewport };
+      }), { message: `Newsletter overflow at app viewport ${width}px` })
       .toMatchObject({ overflow: false, viewport: width === 390 ? 390 : 700 });
   }
-  // Audit editor controls separately: axe cannot inject scripts into the opaque
-  // sandbox. Its title, sandbox, content and layout are checked explicitly here.
-  await expect(
-    editor.locator('iframe[title="Newsletter HTML-Vorschau"]'),
-  ).toHaveAttribute("sandbox", "");
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await expect(editor.locator('iframe[title="Newsletter HTML-Vorschau"]')).toHaveAttribute("sandbox", "");
   const results = await new AxeBuilder({ page })
-    .include('[aria-label="Inhaltseditor"]')
+    .include('[aria-label="Newsletter bearbeiten"]')
     .exclude("iframe")
     .analyze();
   expect(results.violations).toEqual([]);
-  await editor.getByLabel(/Ich habe die vollständige Version/).check();
-  await editor
-    .getByRole("button", { name: "Version freigeben", exact: true })
-    .click();
-  const copy = page.locator("article[data-content-id]").filter({
-    has: page.getByRole("heading", {
-      name: "Browserprüfung Newsletter",
-      exact: true,
-    }),
-  });
-  await expect(copy.getByText("Freigegeben", { exact: true })).toBeVisible();
-  await copy.getByRole("button", { name: /Inhalt öffnen/ }).click();
-  const download = page.waitForEvent("download");
-  await editor.getByRole("button", { name: "HTML & Text exportieren" }).click();
-  expect((await download).suggestedFilename()).toMatch(/\.html$/);
-});
 
+  // Step 2: check and mark as ready.
+  const next = editor.getByRole("button", { name: "Weiter zur Prüfung" });
+  await next.scrollIntoViewIfNeeded();
+  await next.click();
+  await expect(editor.getByRole("heading", { name: "Automatische Kontrolle" })).toBeVisible();
+  const ready = editor.getByRole("button", { name: "Als bereit markieren" });
+  await expect(ready).toBeDisabled();
+  await editor.getByLabel(/Ich habe Texte, Bilder, Links/).check();
+  await ready.scrollIntoViewIfNeeded();
+  await ready.click();
+  await expect(page.getByRole("status").filter({ hasText: "bereit für Mailchimp" }).first()).toBeVisible();
+  await expect(editor.getByText("Bereit", { exact: true })).toBeVisible();
+  // Step 3: no Mailchimp in CI, download stays possible. Nothing is sent.
+  await expect(editor).toContainText("StudioONE versendet keine Newsletter");
+  await editor.getByText("Herunterladen", { exact: true }).click();
+  const download = page.waitForEvent("download");
+  await editor.getByRole("button", { name: "HTML & Text herunterladen" }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.(html|txt)$/);
+
+  // A later edit resets the status to «Entwurf».
+  await editor.getByRole("button", { name: "1 Schreiben" }).click();
+  await editor.getByLabel("Betreff", { exact: true }).fill("Browserprüfung Betreff geändert");
+  await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
+  await expect(editor.getByText("Entwurf", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "← Alle Newsletter" }).click();
+  const copy = page.locator("article[data-content-id]").filter({
+    has: page.getByRole("heading", { name: "Browserprüfung Newsletter", exact: true }),
+  });
+  await expect(copy.getByText("Entwurf", { exact: true })).toBeVisible();
+});

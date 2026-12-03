@@ -186,12 +186,15 @@ test("Newsletter: Freigegebene Version exportieren, ohne Übertragung oder Versa
 }) => {
   await signIn(page);
   await go(page, "Newsletter");
-  await page
-    .locator(`[data-content-id="${newsletterId}"]`)
-    .getByRole("button", { name: /Inhalt öffnen/ })
-    .click();
+  const card = page.locator(`[data-content-id="${newsletterId}"]`);
+  await expect(card.getByText("Bereit", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Öffnen", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Newsletter bearbeiten" });
+  // A ready newsletter opens directly in step 3.
+  await expect(editor.getByRole("button", { name: "3 An Mailchimp" })).toHaveAttribute("aria-current", "step");
+  await editor.getByText("Herunterladen", { exact: true }).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "HTML & Text exportieren" }).click();
+  await editor.getByRole("button", { name: "HTML & Text herunterladen" }).click();
   expect((await download).suggestedFilename()).toMatch(
     /newsletter-.*\.(html|txt)$/,
   );
@@ -262,7 +265,9 @@ for (const [label, width, height] of [
       await expect(
         page.getByRole("heading", { name: section, exact: true }),
       ).toBeVisible();
-      await expect(page.locator(".hub-connection")).toBeVisible();
+      if (section === "Newsletter")
+        await expect(page.getByRole("heading", { name: "Meine Newsletter" })).toBeVisible();
+      else await expect(page.locator(".hub-connection")).toBeVisible();
       if (section === "Kalender")
         await expect(page.locator(".hub-calendar")).toBeVisible();
       expect(

@@ -8,6 +8,7 @@ import {
   previewDocument,
   type NewsletterSnapshot,
 } from "@/lib/hub/newsletter-template";
+import { regionLabel, slotLabels } from "@/lib/hub/newsletter-labels";
 
 export function NewsletterFields({
   value,
@@ -19,29 +20,22 @@ export function NewsletterFields({
   const template = getNewsletterTemplate(value.templateId);
   const fields = template.slots.filter((s) => !s.special);
   const groups = [...new Set(fields.map((s) => s.region))];
-  const names: Record<string, string> = {
-    text: "Text",
-    image: "Bild-URL",
-    alt: "Bild-/Linkbeschreibung",
-    link: "Landingpage / Video-Link",
-  };
+  const labels = slotLabels(fields);
   return (
     <section className="newsletter-fields" aria-label="Newsletter-Bausteine">
-      <h3>{template.name}</h3>
-      <p>
-        Texte, Bilder und Links bearbeiten. Logo, Gestaltung und Fusszeile
-        bleiben geschützt. Bilder benötigen eine dauerhaft öffentliche
-        HTTPS-Adresse.
+      <p className="muted">
+        Logo, Gestaltung und Fusszeile bleiben unverändert. Bilder kannst du
+        hochladen oder mit einer öffentlichen Adresse (https://…) einsetzen.
       </p>
       {template.note && <p className="legal">{template.note}</p>}
       {groups.map((group, index) => (
         <details key={group} open={index === 0}>
-          <summary>{group}</summary>
+          <summary>{regionLabel(group)}</summary>
           {fields
             .filter((s) => s.region === group)
-            .map((slot, i) => (
+            .map((slot) => (
               <label key={slot.key}>
-                {group} · {names[slot.kind]} {i + 1}
+                {labels[slot.key]}
                 {slot.kind === "text" ? (
                   <textarea
                     rows={slot.value.length > 100 ? 4 : 2}
@@ -60,9 +54,9 @@ export function NewsletterFields({
                     <div className="actions">
                       <button type="button" className="secondary" onClick={() => change({ ...value, fields: { ...value.fields, [slot.key]: "https://www.studiojeker.ch/content-abo/" } })}>Landingpage Abo</button>
                       <button type="button" className="secondary" onClick={() => change({ ...value, fields: { ...value.fields, [slot.key]: "https://vimeo.com/1216349266" } })}>Social-Media-Showreel</button>
-                      {/^https:\/\//.test(value.fields[slot.key]) && <a href={value.fields[slot.key]} target="_blank" rel="noopener noreferrer">Link in neuem Tab prüfen ↗</a>}
+                      {/^https:\/\//.test(value.fields[slot.key]) && <a href={value.fields[slot.key]} target="_blank" rel="noopener noreferrer">Link öffnen ↗</a>}
                     </div>
-                    <small className="muted">Vimeo- und Landingpage-Links werden als anklickbare Links im Newsletter verwendet. Videos nicht direkt in E-Mails einbetten.</small>
+                    <small className="muted">Videos erscheinen im Newsletter als Link, nicht eingebettet.</small>
                   </div>
                 ) : slot.kind === "image" ? (
                   <NewsletterImageField

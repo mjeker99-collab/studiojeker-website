@@ -91,9 +91,10 @@ test("Dashboard keeps the original Content Studio and Newsletter requests in GPT
     .getByLabel("Deine Aufgabe", { exact: true })
     .fill(newsletterPrompt);
   await page.getByRole("button", { name: /Aufgabe beginnen/ }).click();
-  const entry = page.getByRole("region", { name: "GPT für Newsletter" });
-  await expect(
-    entry.getByLabel("Deine Nachricht", { exact: true }),
-  ).toHaveValue(newsletterPrompt);
+  // The newsletter area shows the task; the KI-Assistent receives it once a
+  // newsletter is created. Nothing is written before that.
+  const entry = page.getByRole("region", { name: "Newsletter-Aufgabe" });
+  await expect(entry).toContainText(newsletterPrompt);
+  await expect(page.getByRole("button", { name: "Neuer Newsletter" })).toBeVisible();
   expect(writes).toEqual([]);
 });

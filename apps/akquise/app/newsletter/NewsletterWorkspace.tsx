@@ -4,8 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { ContentInput } from "@/lib/hub/input";
 import { newsletterEditReply } from "@/lib/hub/newsletter-edit";
 import type { studioState } from "@/lib/studio/service";
-import { NewsletterPreview } from "./NewsletterEditor";
-import NewsletterLinkTester from "./NewsletterLinkTester";
 
 type State = Awaited<ReturnType<typeof studioState>>;
 type Saved = { id: string; version: number; studioSeriesId: string | null };
@@ -19,27 +17,43 @@ async function post(path: string, body: unknown) {
   return result;
 }
 
-export default function NewsletterWorkspace({ value, saved, save, reload, onBusy }: {
+const consentKey = "studioone:newsletter-ai-consent";
+function storedConsent() {
+  try { return localStorage.getItem(consentKey) === "yes"; } catch { return false; }
+}
+
+/** KI-Assistent beside the newsletter editor. Preview and links live in the editor steps. */
+export default function NewsletterWorkspace({ value, saved, save, reload, onBusy, initialMessage = "" }: {
   value: ContentInput;
   saved: Saved | null;
   save: (value: ContentInput) => Promise<Saved>;
   reload: (id: string) => Promise<void>;
   onBusy: (busy: boolean) => void;
+  initialMessage?: string;
 }) {
   const [state, setState] = useState<State | null>(null);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialMessage);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmed, setConfirmedState] = useState(false);
+  useEffect(() => {
+    // Read the per-browser consent after hydration to avoid a server/client mismatch.
+    const id = requestAnimationFrame(() => setConfirmedState(storedConsent()));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  function setConfirmed(next: boolean) {
+    setConfirmedState(next);
+    try { if (next) localStorage.setItem(consentKey, "yes"); else localStorage.removeItem(consentKey); } catch { /* storage unavailable */ }
+  }
   const [before, setBefore] = useState<ContentInput | null>(null);
   const seriesId = saved?.studioSeriesId || "";
 
   async function refresh(id = seriesId) {
     const response = await fetch("/api/studio/state" + (id ? "?seriesId=" + encodeURIComponent(id) : ""), { cache: "no-store" });
     const next: State & { error?: string } = await response.json();
-    if (!response.ok) throw new Error(next.error || "GPT-Dialog konnte nicht geladen werden.");
+    if (!response.ok) throw new Error(next.error || "KI-Assistent konnte nicht geladen werden.");
     setState(next);
     return next;
   }
@@ -49,7 +63,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
       cache: "no-store", signal: controller.signal,
     }).then(async (response) => {
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "GPT-Dialog konnte nicht geladen werden.");
+      if (!response.ok) throw new Error(result.error || "KI-Assistent konnte nicht geladen werden.");
       if (!controller.signal.aborted) setState(result);
     }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
@@ -91,7 +105,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
         const latest = await refresh(session.seriesId);
         const completed = latest.jobs.find((item) => item.id === job.id);
         if (completed?.status !== "SUCCEEDED")
-          throw new Error(completed?.error || "GPT-Auftrag noch nicht abgeschlossen. Status aktualisieren.");
+          throw new Error(completed?.error || "Der KI-Assistent arbeitet noch. Bitte «Neu laden» wählen.");
         await apply(job.id, current.id, session.seriesId);
       } catch (e) {
         await refresh(session.seriesId);
@@ -104,63 +118,54 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
     const input = job.input as { request?: { newsletterEdit?: { id?: string } } };
     return job.seriesId === seriesId && input.request?.newsletterEdit?.id === saved?.id;
   }).slice().reverse();
+  const pending = jobs.some((job) => job.status === "QUEUED" || job.status === "RUNNING");
   return (
-    <section className="newsletter-dialog-workspace" aria-label="Newsletter mit GPT bearbeiten">
-      <div>
-        <h3>Dein Newsletter</h3>
-        {value.newsletter && <NewsletterLinkTester
-          key={value.newsletter.templateId + "|" + Object.entries(value.newsletter.fields).filter(([field]) => field.includes(".link.")).map(([field, url]) => field + "=" + url).join("|")}
-          newsletter={value.newsletter} />}
-        <NewsletterPreview content={value} />
+    <section className="newsletter-assistant" aria-label="KI-Assistent">
+      <h3>KI-Assistent</h3>
+      <p className="muted">Sag in eigenen Worten, was sich ändern soll. Der Assistent passt Texte, Bilder und Links an und speichert den Entwurf.</p>
+      {jobs.length > 0 && <div className="newsletter-dialog-history" role="log" aria-label="Verlauf mit dem KI-Assistenten">
+        {jobs.map((job) => {
+          const input = job.input as { request?: { message?: string } };
+          const parsed = (() => {
+            try { return newsletterEditReply.parse(JSON.parse((job.result as { reply?: string })?.reply || "")); }
+            catch { return null; }
+          })();
+          return <article key={job.id}>
+            <p><strong>Du</strong><br />{input.request?.message}</p>
+            <p className="preserve-lines"><strong>Assistent</strong><br />{parsed?.reply || job.error || "Wird bearbeitet …"}</p>
+            {job.status === "APPLIED" && <small>Im Entwurf übernommen</small>}
+            {job.status === "SUCCEEDED" && saved && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => {
+              setBefore(value);
+              await apply(job.id, saved.id, seriesId);
+            })}>Änderung übernehmen</button>}
+            {job.status === "QUEUED" && <button type="button" className="secondary" disabled={busy || !confirmed} onClick={() => perform(async () => {
+              await post("run/" + job.id, { confirmedCosts: true });
+              await refresh();
+            })}>Erneut versuchen</button>}
+          </article>;
+        })}
+      </div>}
+      <label>
+        Was soll sich ändern?
+        <textarea rows={4} maxLength={4000} value={message} disabled={busy}
+          placeholder="Zum Beispiel: Kürze die Einleitung und verlinke den Knopf auf unsere Angebotsseite."
+          onChange={(event) => setMessage(event.target.value)} />
+      </label>
+      {!confirmed && <label className="check"><input type="checkbox" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)} />
+        KI-Assistent nutzen. Jede Anfrage verursacht kleine Kosten im vereinbarten Budget. (Wird auf diesem Gerät gemerkt.)
+      </label>}
+      <div className="actions">
+        <button type="button" className="secondary" disabled={busy || !state?.config.connected || !confirmed || !message.trim()} onClick={send}>
+          {busy ? "Wird bearbeitet …" : "Änderung ausführen"}
+        </button>
+        {pending && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => { await refresh(); })}>Neu laden</button>}
+        {before && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => {
+          await save(before); setBefore(null); setNotice("Vorherige Fassung wiederhergestellt.");
+        })}>Rückgängig</button>}
       </div>
-      <div className="newsletter-dialog-panel">
-        <h3>Mit GPT bearbeiten</h3>
-        <p>Beschreibe deine Änderung. GPT passt den geöffneten Newsletter an und speichert den Entwurf automatisch.</p>
-        <div className="newsletter-dialog-history" role="log" aria-label="Newsletter-Gespräch">
-          {jobs.map((job) => {
-            const input = job.input as { request?: { message?: string } };
-            const parsed = (() => {
-              try { return newsletterEditReply.parse(JSON.parse((job.result as { reply?: string })?.reply || "")); }
-              catch { return null; }
-            })();
-            return <article key={job.id}>
-              <p><strong>Du</strong><br />{input.request?.message}</p>
-              <p className="preserve-lines"><strong>GPT</strong><br />{parsed?.reply || job.error || "Auftrag wartet oder wird bearbeitet …"}</p>
-              {job.status === "APPLIED" && <small>Im Entwurf berücksichtigt</small>}
-              {job.status === "SUCCEEDED" && saved && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => {
-                setBefore(value);
-                await apply(job.id, saved.id, seriesId);
-              })}>Änderung übernehmen</button>}
-              {job.status === "QUEUED" && <button type="button" className="secondary" disabled={busy || !confirmed} onClick={() => perform(async () => {
-                await post("run/" + job.id, { confirmedCosts: true });
-                await refresh();
-              })}>Gespeicherten Auftrag starten</button>}
-            </article>;
-          })}
-        </div>
-        <label>
-          Was möchtest du ändern?
-          <textarea rows={4} maxLength={4000} value={message} disabled={busy}
-            placeholder="Zum Beispiel: Kürze den Einstieg und setze den Promo-Link auf https://vimeo.com/1241749203."
-            onChange={(event) => setMessage(event.target.value)} />
-        </label>
-        <label className="check"><input type="checkbox" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)} />
-          GPT für diesen Dialog nutzen (API-Kosten gemäss eingerichtetem Budget).
-        </label>
-        <div className="actions">
-          <button type="button" disabled={busy || !state?.config.connected || !confirmed || !message.trim()} onClick={send}>
-            {busy ? "Wird bearbeitet …" : "Mit GPT ändern"}
-          </button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => { await refresh(); })}>Status aktualisieren</button>
-          {before && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => {
-            await save(before); setBefore(null); setNotice("Vorheriger Entwurf wiederhergestellt und gespeichert.");
-          })}>Letzte Änderung rückgängig</button>}
-        </div>
-        {state && !state.config.connected && <p role="alert">GPT ist derzeit nicht verbunden. Die Vorschau und manuelle Bearbeitung sind verfügbar.</p>}
-        {error && <p role="alert">{error}</p>}
-        {notice && <p role="status">{notice}</p>}
-        <p className="muted">Texte, Bilder und Links lassen sich gezielt ändern. Für Bilder benötigt GPT eine öffentliche Bildadresse. Gestaltung und Schriften folgen der Vorlage.</p>
-      </div>
+      {state && !state.config.connected && <p role="alert">Der KI-Assistent ist zurzeit nicht verbunden. Du kannst den Newsletter selbst bearbeiten.</p>}
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
     </section>
   );
 }
