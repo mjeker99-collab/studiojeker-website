@@ -59,3 +59,15 @@ test("newsletter area keeps one primary step action and no technical terms", () 
   const assistant = readFileSync(new URL("../app/newsletter/NewsletterWorkspace.tsx", import.meta.url), "utf8");
   assert.ok(!/>[^<{]*GPT/.test(assistant), "KI-Assistent ohne Anbieter-Namen");
 });
+
+test("KMU-Videos newsletter is available as a lossless template", async () => {
+  const { renderNewsletter } = await import("../lib/hub/newsletter-template");
+  const id = "newsletter-kmu-videos-20261203";
+  const template = getNewsletterTemplate(id);
+  const newsletter = newsletterDefaults(id);
+  assert.equal(renderNewsletter({ subject: template.subject, preheader: template.preheader, newsletter }), template.html);
+  assert.ok(newsletterChecks({ subject: template.subject, preheader: template.preheader, body: "x", newsletter }).every((c) => c.ok));
+  const labels = Object.values(slotLabels(template.slots.filter((s) => !s.special)));
+  for (const label of labels) assert.doesNotMatch(label, /_/, label);
+  assert.match(template.html, /CHF&nbsp;1’590/);
+});

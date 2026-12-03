@@ -6,6 +6,7 @@ import type { ContentInput } from "@/lib/hub/input";
 import {
   getNewsletterTemplate,
   newsletterDefaults,
+  newsletterLibrary,
   newsletterText,
 } from "@/lib/hub/newsletter-template";
 import {
@@ -26,6 +27,11 @@ type Step = 1 | 2 | 3;
 type Audiences = { connected: boolean; audiences: { id: string; name: string }[] };
 
 const BASE_TEMPLATE = "master-v7";
+// Newest Studiojeker template first; the empty master template last.
+const templateChoices = [
+  ...newsletterLibrary.filter((t) => t.id !== BASE_TEMPLATE).reverse(),
+  ...newsletterLibrary.filter((t) => t.id === BASE_TEMPLATE),
+];
 const DEFAULT_AUDIENCE = "Newsletter-Empfängerinnen und -Empfänger in Mailchimp";
 const steps: { id: Step; label: string }[] = [
   { id: 1, label: "1 Schreiben" },
@@ -64,12 +70,14 @@ const payload = (c: Content) => c.versions[0].payload as unknown as ContentInput
 const dateLabel = (value: string | Date) =>
   new Date(value).toLocaleDateString("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "long", year: "numeric" });
 
-function blankNewsletter(ownerId: string): ContentInput {
-  const template = getNewsletterTemplate(BASE_TEMPLATE);
-  const newsletter = newsletterDefaults(BASE_TEMPLATE);
+function templateNewsletter(ownerId: string, templateId: string): ContentInput {
+  const template = getNewsletterTemplate(templateId);
+  const newsletter = newsletterDefaults(templateId);
   return {
     kind: "NEWSLETTER",
-    title: "Newsletter " + new Date().toLocaleDateString("de-CH", { timeZone: "Europe/Zurich", month: "long", year: "numeric" }),
+    title: templateId === BASE_TEMPLATE
+      ? "Newsletter " + new Date().toLocaleDateString("de-CH", { timeZone: "Europe/Zurich", month: "long", year: "numeric" })
+      : template.name,
     ownerId,
     campaignId: null,
     scheduledAt: null,
@@ -102,6 +110,7 @@ export default function NewsletterArea({
   const [aiBusy, setAiBusy] = useState(false);
   const [trash, setTrash] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const [templateId, setTemplateId] = useState(templateChoices[0].id);
   const [editing, setEditing] = useState<Content | null>(null);
   const [form, setForm] = useState<ContentInput | null>(null);
   const [step, setStep] = useState<Step>(1);
@@ -247,11 +256,11 @@ export default function NewsletterArea({
     if (form && dirty) await save(form);
   }
 
-  async function create(base: Content | null) {
+  async function create(base: Content | null, template = BASE_TEMPLATE) {
     await run(async () => {
       const created = base
         ? await post("newsletter-duplicate/" + base.id, { version: base.version })
-        : await post("contents", blankNewsletter(userId));
+        : await post("contents", templateNewsletter(userId, template));
       const next = await loadState();
       setData(next);
       setTrash(false);
@@ -333,17 +342,27 @@ export default function NewsletterArea({
             <p className="muted">Schreiben, prüfen und als Entwurf an Mailchimp übergeben. Den Versand planst du in Mailchimp.</p>
           </div>
           {!choosing ? (
-            <button type="button" disabled={busy} onClick={() => (latest ? setChoosing(true) : void create(null))}>
+            <button type="button" disabled={busy} onClick={() => setChoosing(true)}>
               Neuer Newsletter
             </button>
           ) : (
             <div className="newsletter-choice" role="group" aria-label="Grundlage wählen">
               <p><strong>Womit möchtest du beginnen?</strong></p>
-              <button type="button" disabled={busy} onClick={() => void create(latest)}>
-                Letzte Ausgabe als Grundlage
-              </button>
-              <button type="button" className="secondary" disabled={busy} onClick={() => void create(null)}>
-                Leere Studiojeker-Vorlage
+              {latest && (
+                <button type="button" disabled={busy} onClick={() => void create(latest)}>
+                  Letzte Ausgabe als Grundlage
+                </button>
+              )}
+              <label className="newsletter-template-pick">
+                Studiojeker-Vorlage
+                <select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+                  {templateChoices.map((t) => (
+                    <option key={t.id} value={t.id}>{t.id === BASE_TEMPLATE ? "Leere Vorlage" : t.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className={latest ? "secondary" : undefined} disabled={busy} onClick={() => void create(null, templateId)}>
+                Mit dieser Vorlage beginnen
               </button>
               <button type="button" className="quiet" disabled={busy} onClick={() => setChoosing(false)}>
                 Abbrechen
