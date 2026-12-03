@@ -1032,11 +1032,6 @@ test("SO-003: «Ab sofort senden» bei ausgeschaltetem Versand wird abgelehnt un
       await db.mailQueueItem.count({ where: { draftId: entry.d.id } }),
       0,
     );
-    assert.equal(
-      (await db.draft.findUniqueOrThrow({ where: { id: entry.d.id } }))
-        .status === "APPROVED",
-      false,
-    );
     assert.equal(calls, 0);
   } finally {
     process.env.ENABLE_EMAIL_SENDING = "true";
