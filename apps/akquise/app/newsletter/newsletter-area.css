@@ -24,6 +24,8 @@
 .newsletter-start p { margin: 0; }
 .newsletter-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 1 1 100%; }
 .newsletter-choice > p { flex: 1 1 100%; margin: 0; }
+.newsletter-template-pick { display: grid; gap: 4px; flex: 1 1 260px; max-width: 420px; }
+.newsletter-template-pick select { width: 100%; }
 .newsletter-task { margin-bottom: 16px; border-left: 4px solid var(--cyan); }
 .newsletter-task p { margin: 4px 0; overflow-wrap: anywhere; }
 .newsletter-list-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }

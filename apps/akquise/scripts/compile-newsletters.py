@@ -19,9 +19,10 @@ SOURCES = [
  ('newsletter-04-github-364bba2', 'Newsletter 04 · Sichtbarkeit', 'mailchimp/studiojeker-newsletter-04-visibility.html', '', 'GitHub-Fassung vom 2. November 2026. Inhalte und Videolinks vor Versand prüfen.'),
  ('newsletter-04-video-promo-20261102', 'Newsletter 04 · Video & Promo', 'mailchimp/studiojeker-newsletter-04-video-promo.html', '', 'Bildfüllende Video-/Promo-Bausteine. Videolinks vor Versand prüfen.'),
  ('newsletter-04-video-promo-20261103', 'Newsletter 04 · Video & Promo – Nora', 'mailchimp/studiojeker-newsletter-04-video-promo-corrected.html', '', 'Korrigierte V4-Vorlage. Nora mit Tafel, Hero randlos, beide Videolinks vor Versand prüfen.'),
+ ('newsletter-kmu-videos-20261203', 'Newsletter KMU-Videos · Ein kurzer Film über Ihren Betrieb', 'mailchimp/studiojeker-newsletter-kmu-videos.html', '', 'Preise (Unternehmerfilm CHF 1’590, Reel Duo CHF 590, Social Videos CHF 990, exkl. MWST) und Showreel-Link vor Versand prüfen.'),
 ]
 VOID = {'img','br','hr','meta','link','input','source','wbr','area','base','embed','param','col','track'}
-LABELS = {'meta_left':'Ausgabe','hero':'Hero','intro':'Einleitung','ai':'Hauptartikel','services':'Kompetenzen','service_digital':'Digital Marketing','service_business':'Business Communication','service_product':'Product Communication','service_architecture':'Architecture','contact':'Kontakt'}
+LABELS = {'offer_film':'Angebot Unternehmerfilm','offer_duo':'Angebot Reel Duo','offer_social':'Angebot Social Videos','offers':'Angebote','packages':'Angebote','vat':'Angebote','story_bauteil':'Geschichte Bauteil','story_dreh':'Geschichte Dreh','photo':'Fotos','feature':'Hauptartikel','close':'Abschluss','signature':'Signatur','meta_left':'Ausgabe','hero':'Hero','intro':'Einleitung','ai':'Hauptartikel','services':'Kompetenzen','service_digital':'Digital Marketing','service_business':'Business Communication','service_product':'Product Communication','service_architecture':'Architecture','contact':'Kontakt'}
 
 def label(region):
  for k in sorted(LABELS, key=len, reverse=True):
