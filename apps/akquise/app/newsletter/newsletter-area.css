@@ -68,9 +68,10 @@
 
 .newsletter-write { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 1.05fr); gap: 24px; align-items: start; }
 .newsletter-write-main label, .newsletter-mailchimp label { display: grid; gap: 6px; margin-bottom: 14px; }
+.newsletter-write-main label label { margin-bottom: 0; }
 .newsletter-field { display: grid; gap: 6px; margin-bottom: 14px; }
 .newsletter-field label { margin: 0; }
-.newsletter-write-main input, .newsletter-write-main select, .newsletter-write-main textarea,
+.newsletter-write-main input:not([type="checkbox"]):not([type="radio"]), .newsletter-write-main select, .newsletter-write-main textarea,
 .newsletter-mailchimp select { width: 100%; max-width: 100%; }
 .newsletter-write-side { display: grid; gap: 18px; position: sticky; top: 12px; }
 .newsletter-assistant { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fbfcfc; }
@@ -117,7 +118,7 @@
 }
 .newsletter-link-button:hover { background: #398bd0; }
 
-@media (max-width: 1000px) {
+@media (max-width: 1180px) {
   .newsletter-write { grid-template-columns: minmax(0, 1fr); }
   .newsletter-write-side { position: static; }
 }
