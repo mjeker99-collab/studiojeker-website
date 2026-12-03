@@ -540,7 +540,7 @@ test("SO-003: ausgeschalteter Versand sperrt «Ab sofort senden» und erklärt d
     .check();
   await page.getByRole("button", { name: "Weiter zum Versand" }).click();
   await page.getByLabel("Ab sofort senden (gestaffelt)").check();
-  await expect(page.getByRole("alert")).toContainText(
+  await expect(page.locator(".wizard-pace[role=alert]")).toContainText(
     "Der Mailversand ist zurzeit ausgeschaltet",
   );
   await page
