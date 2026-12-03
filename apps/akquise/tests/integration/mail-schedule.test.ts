@@ -983,3 +983,28 @@ test("Globale Ergänzung hat Vorschau, neue Version und keine alte Freigabe", as
     0,
   );
 });
+
+test("Notstopp nimmt alle wartenden Mails aus der Warteschlange", async () => {
+  const { mailScheduleMutation } = await import("../../lib/mail-schedule");
+  const entry = await prepared();
+  await db.mailQueueItem.create({
+    data: {
+      draftId: entry.d.id,
+      version: entry.d.version,
+      userId: user,
+      hash: "test",
+      recipient: "test@example.test",
+      subject: "Test",
+      status: "QUEUED",
+      sendAfter: new Date(),
+    },
+  });
+  const result = await mailScheduleMutation(user, "cancel-all", {});
+  assert.equal((result as { cancelled: number }).cancelled, 1);
+  assert.equal(
+    await db.mailQueueItem.count({ where: { status: "QUEUED" } }),
+    0,
+  );
+  await runMailSchedule(sender);
+  assert.equal(calls, 0);
+});
