@@ -160,13 +160,15 @@ export default function MailSchedule({
       setShowStart(false);
       await load(true);
       setNotice(
-        action === "pause"
-          ? "Automatik pausiert. Ein bereits laufender Versand kann noch abgeschlossen werden."
-          : action === "enqueue"
-            ? "Auswahl verarbeitet. Ergebnisse stehen unter der Auswahl."
-            : action === "settings" && (body as { enabled?: boolean }).enabled
-              ? "Automatik aktiviert. Versand erfolgt im angezeigten Zeitfenster."
-              : "Zeitplan gespeichert.",
+        action === "cancel-all"
+          ? `${json.cancelled ?? 0} wartende Mails gestoppt. Die Entwürfe bleiben erhalten und können neu eingeplant werden.`
+          : action === "pause"
+            ? "Automatik pausiert. Eingeplante Mails laufen weiter – zum Stoppen «Alle wartenden Mails stoppen» wählen."
+            : action === "enqueue"
+              ? "Auswahl verarbeitet. Ergebnisse stehen unter der Auswahl."
+              : action === "settings" && (body as { enabled?: boolean }).enabled
+                ? "Automatik aktiviert. Versand erfolgt im angezeigten Zeitfenster."
+                : "Zeitplan gespeichert.",
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Aktion fehlgeschlagen.");
@@ -386,6 +388,16 @@ export default function MailSchedule({
                   data.items.filter((i) => i.status === "QUEUED").length,
                 )}
                 ) →
+              </button>
+            )}
+            {data.items.some((i) => i.status === "QUEUED") && (
+              <button
+                className="secondary"
+                disabled={busy || reviewBusy}
+                onClick={() => void mutate("cancel-all", {})}
+              >
+                Alle wartenden Mails stoppen (
+                {data.items.filter((i) => i.status === "QUEUED").length})
               </button>
             )}
             {data.schedule.enabled ? (

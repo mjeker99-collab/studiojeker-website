@@ -296,6 +296,19 @@ export async function mailScheduleMutation(
         });
         return { results };
       }
+      if (action === "cancel-all") {
+        z.object({}).strict().parse(body);
+        // Notstopp: alle noch nicht begonnenen Mails aus der Warteschlange nehmen.
+        // Die Entwürfe bleiben erhalten und können neu eingeplant werden.
+        const result = await tx.mailQueueItem.updateMany({
+          where: { status: "QUEUED" },
+          data: { status: "CANCELLED" },
+        });
+        await audit(tx, userId, "MAIL_QUEUE_CANCELLED_ALL", "queue", {
+          count: result.count,
+        });
+        return { ok: true, cancelled: result.count };
+      }
       if (action === "cancel") {
         const { id } = z.object({ id: z.string() }).strict().parse(body);
         const result = await tx.mailQueueItem.updateMany({
