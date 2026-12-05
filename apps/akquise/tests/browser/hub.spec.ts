@@ -191,7 +191,7 @@ test("Newsletter: Freigegebene Version exportieren, ohne Übertragung oder Versa
   await card.getByRole("button", { name: "Öffnen", exact: true }).click();
   const editor = page.getByRole("region", { name: "Newsletter bearbeiten" });
   // A ready newsletter opens directly in step 3.
-  await expect(editor.getByRole("button", { name: "3 An Mailchimp" })).toHaveAttribute("aria-current", "step");
+  await expect(editor.getByRole("button", { name: "3 Versenden" })).toHaveAttribute("aria-current", "step");
   await editor.getByText("Herunterladen", { exact: true }).click();
   const download = page.waitForEvent("download");
   await editor.getByRole("button", { name: "HTML & Text herunterladen" }).click();

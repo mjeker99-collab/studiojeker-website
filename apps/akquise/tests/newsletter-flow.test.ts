@@ -15,6 +15,11 @@ test("status follows the current version only", () => {
   assert.equal(newsletterStage({ status: "DRAFT", version: 3, mailchimpTransfers: [{ version: 2, status: "DRAFT" }] }), "DRAFT");
   assert.equal(newsletterStage({ status: "APPROVED", version: 2, mailchimpTransfers: [{ version: 2, status: "UNKNOWN" }] }), "READY");
   assert.equal(newsletterStage({ status: "APPROVED", version: 2, archivedAt: new Date() }), "TRASH");
+  assert.equal(newsletterStage({ status: "APPROVED", version: 2, mailchimpTransfers: [{ version: 2, status: "SCHEDULED" }] }), "SCHEDULED");
+  assert.equal(newsletterStage({ status: "APPROVED", version: 2, mailchimpTransfers: [{ version: 2, status: "SENDING" }] }), "UNCLEAR");
+  assert.equal(newsletterStage({ status: "DRAFT", version: 3, mailchimpTransfers: [{ version: 2, status: "SCHEDULED" }] }), "SCHEDULED");
+  // Sent stays sent, even if someone edits afterwards.
+  assert.equal(newsletterStage({ status: "DRAFT", version: 3, mailchimpTransfers: [{ version: 2, status: "SENT" }] }), "SENT");
 });
 
 test("every template field gets a unique everyday label", () => {
@@ -70,4 +75,24 @@ test("KMU-Videos newsletter is available as a lossless template", async () => {
   const labels = Object.values(slotLabels(template.slots.filter((s) => !s.special)));
   for (const label of labels) assert.doesNotMatch(label, /_/, label);
   assert.match(template.html, /CHF&nbsp;1’590/);
+});
+
+test("sending times: Swiss local time and Mailchimp quarter hours", async () => {
+  const { zurichToUtc, validScheduleTime } = await import("../lib/hub/newsletter-flow");
+  assert.equal(zurichToUtc("2026-12-09", "09:00")?.toISOString(), "2026-12-09T08:00:00.000Z"); // winter UTC+1
+  assert.equal(zurichToUtc("2027-07-01", "09:15")?.toISOString(), "2027-07-01T07:15:00.000Z"); // summer UTC+2
+  const now = new Date("2026-12-05T12:00:00Z");
+  assert.ok(validScheduleTime("2026-12-05T12:15:00Z", now));
+  assert.equal(validScheduleTime("2026-12-05T12:10:00Z", now), null); // not a quarter hour
+  assert.equal(validScheduleTime("2026-12-05T12:00:00Z", now), null); // too soon
+  assert.equal(validScheduleTime("2028-12-05T12:00:00Z", now), null); // too far
+  assert.equal(validScheduleTime("", now), null);
+});
+
+test("sending is guarded on the server", () => {
+  const source = readFileSync(new URL("../lib/hub/mailchimp.ts", import.meta.url), "utf8");
+  for (const guard of ["MAILCHIMP_SENDING_ENABLED", "testedAt", "confirmedRecipients", "approvedContent", "status: \"SENDING\"", "/actions/unschedule"])
+    assert.ok(source.includes(guard), guard);
+  const api = readFileSync(new URL("../lib/hub/api.ts", import.meta.url), "utf8");
+  assert.match(api, /confirmed: z\.literal\(true\)/);
 });
