@@ -53,3 +53,68 @@ jobs:
             exit 1
           }
           echo "PostgreSQL custom archive validated and private offsite object size verified."
+      - name: Remove backups older than 6 months (keeps at least 8 newer ones)
+        continue-on-error: true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.EXOSCALE_BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.EXOSCALE_BACKUP_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ch-dk-2
+          PREFIX: studioone/postgres
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d '183 days ago' +%Y-%m-%d)
+          aws --endpoint-url https://sos-ch-dk-2.exo.io s3 ls "s3://studiojeker-backups/$PREFIX/" --recursive \
+            | awk '{print $4}' > keys.txt
+          newer=$(awk -F/ -v c="$cutoff" '$3 >= c' keys.txt | wc -l)
+          old=$(awk -F/ -v c="$cutoff" '$3 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/ && $3 < c' keys.txt)
+          if [ -z "$old" ]; then echo "Keine Backups älter als $cutoff."; exit 0; fi
+          if [ "$newer" -lt 8 ]; then
+            echo "::warning::Nur $newer neuere Backups vorhanden; alte Backups werden zur Sicherheit behalten."
+            exit 0
+          fi
+          echo "$old" | while read -r key; do
+            aws --endpoint-url https://sos-ch-dk-2.exo.io s3 rm "s3://studiojeker-backups/$key" --only-show-errors
+            echo "Entfernt: $key"
+          done
+
+  notify-on-failure:
+    needs: [backup]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Backup fehlgeschlagen: ${{ github.workflow }}"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          body="Der Lauf vom $(TZ=Europe/Zurich date '+%d.%m.%Y %H:%M') ist fehlgeschlagen: $RUN_URL"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body
+
+          Dieses Issue bleibt offen, bis ein Lauf wieder erfolgreich war, und wird dann automatisch geschlossen." --assignee mjeker99-collab || \
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+
+  close-alert-on-success:
+    needs: [backup]
+    if: ${{ success() }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Close open alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Backup fehlgeschlagen: ${{ github.workflow }}"
+        run: |
+          set -euo pipefail
+          for n in $(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number --jq '.[].number'); do
+            gh issue close "$n" --repo "$GITHUB_REPOSITORY" --comment "Wieder erfolgreich: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          done
