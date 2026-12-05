@@ -5,7 +5,7 @@ import {
 } from "./newsletter-library";
 import { conceptInput } from "../concepts/input";
 import { manageNewsletter } from "./newsletter-manage";
-import { transferNewsletter } from "./mailchimp";
+import { mailchimpSendingEnabled, sendNewsletter, syncNewsletterSend, transferNewsletter, unscheduleNewsletter } from "./mailchimp";
 import { z } from "zod";
 import { db } from "../db";
 import {
@@ -112,6 +112,7 @@ export async function hubState() {
         ? "CONNECTED"
         : "NOT_CONNECTED",
       mailchimp: process.env.MAILCHIMP_API_KEY ? "CONFIGURED" : "NOT_CONNECTED",
+      newsletterSending: mailchimpSendingEnabled(),
     },
   };
 }
@@ -135,6 +136,26 @@ export async function hubMutation(
       .strict()
       .parse(body);
     return transferNewsletter(actor, id, d.version, d.audienceId);
+  }
+  if (path[1] === "newsletter-send" && path.length === 3) {
+    const d = z
+      .object({
+        mode: z.enum(["now", "schedule"]),
+        scheduleTime: z.string().datetime({ offset: true }).optional(),
+        confirmedRecipients: z.number().int().min(0).max(10_000_000),
+        confirmed: z.literal(true),
+      })
+      .strict()
+      .parse(body);
+    return sendNewsletter(actor, id, d);
+  }
+  if (path[1] === "newsletter-unschedule" && path.length === 3) {
+    z.object({}).strict().parse(body);
+    return unscheduleNewsletter(actor, id);
+  }
+  if (path[1] === "newsletter-sync" && path.length === 3) {
+    z.object({}).strict().parse(body);
+    return syncNewsletterSend(actor, id);
   }
   if (path[1] === "campaigns" && path.length === 2)
     return saveCampaign(actor, body);
