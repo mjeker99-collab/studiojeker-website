@@ -135,3 +135,45 @@ jobs:
           jq -e . "$ndjson" > /dev/null || { echo "::error::data.ndjson ist kein gültiges NDJSON"; exit 1; }
           [ "$docs" -gt 0 ] || { echo "::error::Keine Dokumente im Archiv"; exit 1; }
           echo "Sanity-Archiv lesbar: $docs Dokumente, $files Dateien."
+
+  notify-on-failure:
+    needs: [postgres-restore, sanity-archive-check]
+    if: ${{ failure() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Backup fehlgeschlagen: ${{ github.workflow }}"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          body="Der Lauf vom $(TZ=Europe/Zurich date '+%d.%m.%Y %H:%M') ist fehlgeschlagen: $RUN_URL"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body
+
+          Dieses Issue bleibt offen, bis ein Lauf wieder erfolgreich war, und wird dann automatisch geschlossen." --assignee mjeker99-collab || \
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+
+  close-alert-on-success:
+    needs: [postgres-restore, sanity-archive-check]
+    if: ${{ success() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Close open alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Backup fehlgeschlagen: ${{ github.workflow }}"
+        run: |
+          set -euo pipefail
+          for n in $(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number --jq '.[].number'); do
+            gh issue close "$n" --repo "$GITHUB_REPOSITORY" --comment "Wieder erfolgreich: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          done
