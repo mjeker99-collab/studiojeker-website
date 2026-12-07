@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leadrecherche – StudioONE</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main class="page" id="main">
+    <header class="intro">
+      <p class="eyebrow">StudioONE · Neue Kunden gewinnen</p>
+      <h1>Leadrecherche</h1>
+      <p class="lead">StudioONE sucht täglich neue Firmenkontakte in der Region, prüft sie und schreibt einen persönlichen Mailentwurf. Es wird nichts versendet.</p>
+    </header>
+
+    <section class="panel" id="login" hidden aria-labelledby="login-title">
+      <h2 id="login-title">Anmelden</h2>
+      <form id="login-form">
+        <label for="password">Zugangscode</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Anmelden</button>
+        <p class="error" id="login-error" role="alert"></p>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <section class="panel hero" aria-labelledby="status-title">
+        <div class="hero-text">
+          <h2 id="status-title">Heute</h2>
+          <p id="status-line" aria-live="polite">Status wird geladen …</p>
+        </div>
+        <div class="hero-actions">
+          <button type="button" id="primary" class="primary">Recherche starten</button>
+          <button type="button" id="pause" class="secondary" hidden>Pausieren</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="progress-title">
+        <h2 id="progress-title">Tagesziel</h2>
+        <div class="goal">
+          <p class="big"><span id="verified">0</span> <span class="muted">von <span id="target">100</span> verifizierten neuen Leads</span></p>
+          <div class="bar" role="progressbar" aria-labelledby="progress-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><span id="bar-fill"></span></div>
+        </div>
+        <dl class="tiles">
+          <div><dt>Unternehmensvorrat</dt><dd id="pool">–</dd></div>
+          <div><dt>Heute geprüfte Unternehmen</dt><dd id="processed">–</dd></div>
+          <div><dt>Ausgeschlossene Dubletten</dt><dd id="duplicates">–</dd></div>
+          <div><dt>Offene Verifikationen</dt><dd id="open">–</dd></div>
+          <div><dt>Mailentwürfe</dt><dd id="drafts">–</dd></div>
+          <div><dt>In Google Sheets bestätigt</dt><dd id="sheets">–</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel" id="advice-panel" aria-labelledby="advice-title" hidden>
+        <h2 id="advice-title">Was zu tun ist</h2>
+        <ul id="advice" class="advice"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="leads-title">
+        <div class="row">
+          <h2 id="leads-title">Neue Leads und Mailentwürfe</h2>
+          <a id="xlsx" class="link-button" href="#">Tagesdatei (Excel)</a>
+        </div>
+        <p class="muted">Status aller neuen Kontakte: «Nicht kontaktiert – keine Versandfreigabe».</p>
+        <ol id="leads" class="leads"></ol>
+        <p id="no-leads" class="muted">Noch keine verifizierten Leads heute.</p>
+      </section>
+
+      <details class="panel">
+        <summary>Branchen, Tagesrapport und Protokoll</summary>
+        <h3>Branchen</h3>
+        <table class="industries"><thead><tr><th scope="col">Branche</th><th scope="col">Geliefert</th><th scope="col">Kontingent</th></tr></thead><tbody id="industries"></tbody></table>
+        <h3>Tagesrapport</h3>
+        <dl id="report" class="report"></dl>
+        <p><a id="report-link" href="#">Rapport als Text öffnen</a></p>
+        <h3>Letzte Hinweise</h3>
+        <ul id="events" class="events"></ul>
+      </details>
+    </div>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "name": "studioone-leadrecherche",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StudioONE V2: persistente, datenbankgestützte Leadrecherche (Issue #428). Versendet nie E-Mails.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9.0 <23 || >=24 <25"
+  },
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "start": "node dist/src/server.js",
+    "migrate": "prisma migrate deploy",
+    "lint": "eslint .",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "run:once": "node --import tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.0",
+    "exceljs": "^4.4.0",
+    "google-auth-library": "^10.5.0",
+    "prisma": "6.19.0",
+    "zod": "^4.3.6"
+  },
+  "optionalDependencies": {
+    "embedded-postgres": "^18.4.0-beta.17"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^22.19.0",
+    "eslint": "^9.39.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}
