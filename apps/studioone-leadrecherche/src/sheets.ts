@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Google-Sheets-Anbindung über die native Sheets API v4 (Service-Konto).
 // - Metadaten und Spalten werden bei jedem Lauf dynamisch geprüft.
 // - Neue Zeilen werden blockweise angehängt (nie überschrieben).
@@ -45,18 +46,68 @@ export interface GoogleSheetsConfig {
   fetchImpl?: typeof fetch;
 }
 
+/** Liest den Dienstkonto-Schlüssel robust: JSON, JSON mit umschliessenden Anführungszeichen, Base64 oder Pfad (Render Secret File). */
+export function parseServiceAccount(raw: string, readFile: (path: string) => string = (p) => readFileSync(p, "utf8")): {
+  clientEmail: string;
+  privateKey: string;
+  problem: string;
+} {
+  let text = raw.trim();
+  if (text.startsWith("/") && !text.includes("{")) {
+    try {
+      text = readFile(text).trim();
+    } catch {
+      return { clientEmail: "", privateKey: "", problem: "Schlüsseldatei nicht lesbar" };
+    }
+  }
+  if ((text.startsWith("'") && text.endsWith("'")) || (text.startsWith('"') && text.endsWith('"') && !text.startsWith('"{'))) {
+    text = text.slice(1, -1).trim();
+  }
+  if (!text.startsWith("{") && /^[A-Za-z0-9+/=\s]+$/.test(text)) {
+    try {
+      text = Buffer.from(text, "base64").toString("utf8").trim();
+    } catch {
+      /* weiter mit Originaltext */
+    }
+  }
+  const first = text.indexOf("{");
+  const last = text.lastIndexOf("}");
+  if (first < 0 || last <= first) return { clientEmail: "", privateKey: "", problem: "kein JSON-Objekt gefunden" };
+  text = text.slice(first, last + 1);
+  let parsed: { client_email?: string; private_key?: string };
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    try {
+      // Häufiger Kopierfehler: echte Zeilenumbrüche im private_key statt \n.
+      parsed = JSON.parse(text.replace(/\r?\n/g, "\\n")) as typeof parsed;
+    } catch (error) {
+      return { clientEmail: "", privateKey: "", problem: `JSON ungültig (${(error as Error).message.replace(/".*$/, "").slice(0, 80)})` };
+    }
+  }
+  const clientEmail = parsed.client_email ?? "";
+  const privateKey = parsed.private_key ?? "";
+  const problem = !clientEmail ? "client_email fehlt" : !privateKey ? "private_key fehlt" : "";
+  return { clientEmail, privateKey, problem };
+}
+
+export function googleConfigProblem(env: NodeJS.ProcessEnv = process.env): string {
+  const spreadsheetId = env.LEAD_SHEET_ID || env.GOOGLE_SHEET_ID || "";
+  if (!spreadsheetId) return "LEAD_SHEET_ID fehlt";
+  if (!/^[\w-]+$/.test(spreadsheetId)) return "LEAD_SHEET_ID hat ein ungültiges Format";
+  if (env.GOOGLE_CLIENT_EMAIL && env.GOOGLE_PRIVATE_KEY) return "";
+  if (!env.GOOGLE_SERVICE_ACCOUNT_JSON) return "GOOGLE_SERVICE_ACCOUNT_JSON fehlt";
+  return parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON).problem;
+}
+
 export function googleConfigFromEnv(env: NodeJS.ProcessEnv = process.env): GoogleSheetsConfig | null {
   const spreadsheetId = env.LEAD_SHEET_ID || env.GOOGLE_SHEET_ID || "";
   let clientEmail = env.GOOGLE_CLIENT_EMAIL || "";
   let privateKey = env.GOOGLE_PRIVATE_KEY || "";
-  if (env.GOOGLE_SERVICE_ACCOUNT_JSON) {
-    try {
-      const parsed = JSON.parse(env.GOOGLE_SERVICE_ACCOUNT_JSON) as { client_email?: string; private_key?: string };
-      clientEmail ||= parsed.client_email ?? "";
-      privateKey ||= parsed.private_key ?? "";
-    } catch {
-      /* ungültiges JSON = nicht konfiguriert */
-    }
+  if (env.GOOGLE_SERVICE_ACCOUNT_JSON && (!clientEmail || !privateKey)) {
+    const parsed = parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON);
+    clientEmail ||= parsed.clientEmail;
+    privateKey ||= parsed.privateKey;
   }
   if (!spreadsheetId || !clientEmail || !privateKey || !/^[\w-]+$/.test(spreadsheetId)) return null;
   return { spreadsheetId, clientEmail, privateKey: privateKey.replace(/\\n/g, "\n"), write: env.LEAD_SHEETS_WRITE === "true" };

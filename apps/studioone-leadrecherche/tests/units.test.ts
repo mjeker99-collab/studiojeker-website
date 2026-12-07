@@ -165,3 +165,20 @@ test("Versandblockade: kein Code für E-Mail-Versand vorhanden", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
   assert.equal(Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies }).some((d) => /mail|smtp/i.test(d)), false);
 });
+
+test("Dienstkonto-Schlüssel wird robust gelesen, ohne Geheimnisse zu melden", async () => {
+  const { parseServiceAccount, googleConfigProblem } = await import("../src/sheets.js");
+  const key = { client_email: "bot@demo.iam.gserviceaccount.com", private_key: "-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----\n" };
+  const json = JSON.stringify(key);
+  assert.equal(parseServiceAccount(json).clientEmail, key.client_email);
+  assert.equal(parseServiceAccount(`'${json}'`).clientEmail, key.client_email);
+  assert.equal(parseServiceAccount(Buffer.from(json).toString("base64")).clientEmail, key.client_email);
+  assert.equal(parseServiceAccount("/etc/secrets/key.json", () => json).clientEmail, key.client_email);
+  const rawNewlines = json.replace(/\\n/g, "\n");
+  assert.equal(parseServiceAccount(rawNewlines).privateKey.includes("ABC"), true);
+  const broken = parseServiceAccount('{"client_email": x, "private_key": "GEHEIM"}');
+  assert.match(broken.problem, /JSON ungültig/);
+  assert.doesNotMatch(broken.problem, /GEHEIM/);
+  assert.equal(parseServiceAccount(JSON.stringify({ private_key: "k" })).problem, "client_email fehlt");
+  assert.equal(googleConfigProblem({ LEAD_SHEET_ID: "abc" }), "GOOGLE_SERVICE_ACCOUNT_JSON fehlt");
+});

@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { db } from "./db.js";
 import { PoliteHttp } from "./http.js";
-import { googleConfigFromEnv, googleSheetsGateway } from "./sheets.js";
+import { googleConfigFromEnv, googleConfigProblem, googleSheetsGateway } from "./sheets.js";
 import { pipelineConfigFromEnv, startOrResume, logEvent, type PipelineContext } from "./pipeline.js";
 import { Engine } from "./engine.js";
 import { dayStatus, reportTable, reportText } from "./report.js";
@@ -66,7 +66,7 @@ export async function main(): Promise<void> {
   console.log(
     googleConfig
       ? `Google-Dienstkonto aktiv: ${googleConfig.clientEmail} (Schreiben ${googleConfig.write ? "erlaubt" : "aus"}).`
-      : "Kein Google-Dienstkonto konfiguriert: Sheets-Abgleich und -Schreiben sind aus.",
+      : `Kein Google-Dienstkonto nutzbar (${googleConfigProblem() || "unbekannt"}): Sheets-Abgleich und -Schreiben sind aus.`,
   );
   const ctx: PipelineContext = {
     prisma,

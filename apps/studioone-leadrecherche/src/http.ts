@@ -70,7 +70,7 @@ export class PoliteHttp {
     release();
   }
 
-  private async raw(url: string, init: RequestInit = {}): Promise<Response> {
+  private async raw(url: string, init: RequestInit = {}, timeoutMs = this.timeoutMs): Promise<Response> {
     const host = new URL(url).host;
     await this.throttle(host);
     this.requests += 1;
@@ -78,7 +78,7 @@ export class PoliteHttp {
       redirect: "manual",
       ...init,
       headers: { "User-Agent": USER_AGENT, "Accept-Language": "de-CH,de;q=0.9", ...(init.headers ?? {}) },
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   }
 
@@ -141,13 +141,18 @@ export class PoliteHttp {
   }
 
   /** POST an eine veröffentlichte API (z. B. LINDAS SPARQL). */
-  async postForm(url: string, body: string, accept: string): Promise<{ status: number; text: string }> {
+  async postForm(url: string, body: string, accept: string, timeoutMs = 90_000): Promise<{ status: number; text: string }> {
+    // SPARQL-Abfragen über das ganze Handelsregister brauchen deutlich länger als eine Webseite.
     const response = await this.withRetry(() =>
-      this.raw(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: accept },
-        body,
-      }),
+      this.raw(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: accept },
+          body,
+        },
+        timeoutMs,
+      ),
     );
     return { status: response.status, text: await readLimited(response, 20_000_000) };
   }

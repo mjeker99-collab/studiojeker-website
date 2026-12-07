@@ -67,6 +67,9 @@ export interface PipelineContext {
 
 export async function logEvent(ctx: PipelineContext, day: string, level: "INFO" | "WARN" | "ERROR", code: string, message: string, companyId = ""): Promise<void> {
   await ctx.prisma.runEvent.create({ data: { day, level, code, message: message.slice(0, 1000), companyId } });
+  if (process.env.LEAD_LOG_EVENTS === "true" && (level !== "INFO" || !code.startsWith("COMPANY_"))) {
+    console.log(`[event] ${day} ${level} ${code}: ${message.slice(0, 300)}`);
+  }
 }
 
 const CANTONS: Region["canton"][] = ["SO", "BE", "AG"];
