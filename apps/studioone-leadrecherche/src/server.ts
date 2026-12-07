@@ -188,6 +188,10 @@ export async function main(): Promise<void> {
   const port = Number(process.env.PORT || 3200);
   server.listen(port, () => console.log(`Leadrecherche läuft auf Port ${port}.`));
   await engine.start();
+  if (process.env.LEAD_START_ON_BOOT === "true") {
+    // Nur Testumgebung: Tageslauf beim Start anstossen bzw. fortsetzen (idempotent)
+    await startOrResume(ctx, zurichDay(), "testumgebung-start");
+  }
   startStatusLog(ctx, engine);
   const shutdown = async () => {
     console.log("Beende Worker …");
@@ -211,7 +215,7 @@ function startStatusLog(ctx: PipelineContext, engine: Engine): void {
     } catch (error) {
       console.error("[status]", (error as Error).message);
     }
-  }, 5 * 60_000).unref();
+  }, Number(process.env.LEAD_STATUS_LOG_MS || 5 * 60_000)).unref();
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
