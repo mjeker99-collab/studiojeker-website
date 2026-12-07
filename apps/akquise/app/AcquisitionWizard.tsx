@@ -25,6 +25,7 @@ type Row = {
   publicAuthority: boolean;
   needsLegal: boolean;
   issues: string[];
+  greetingFix?: boolean;
   deliveryStatus?: string | null;
   queueStatus?: string | null;
 };
@@ -197,6 +198,7 @@ export default function AcquisitionWizard({
     (row) =>
       !excluded.includes(row.id) &&
       !row.issues.length &&
+      !row.greetingFix &&
       !row.deliveryStatus &&
       !row.queueStatus,
   );
@@ -668,6 +670,49 @@ export default function AcquisitionWizard({
             {includedRows.length} Mails vorbereitet. Einzelne Mails links
             öffnen, bearbeiten oder abwählen.
           </p>
+          {rows.some((row) => row.greetingFix && !locked(row)) && (
+            <div className="wizard-pace" role="status">
+              <strong>
+                Bei {rows.filter((r) => r.greetingFix && !locked(r)).length}{" "}
+                Mails steht der Vorname in der Anrede.
+              </strong>
+              <p>
+                Ein Klick ersetzt die erste Zeile durch «Guten Tag Herr/Frau
+                Nachname». Ist Herr/Frau unklar, steht nur «Guten Tag». Der
+                übrige Text bleibt unverändert.
+              </p>
+              <button
+                type="button"
+                disabled={busy || editorDirty}
+                onClick={() =>
+                  void run(async () => {
+                    const targets = rows.filter(
+                      (r) => r.greetingFix && !locked(r),
+                    );
+                    await batchPost(
+                      "/api/mail-review/revise",
+                      "items",
+                      targets.map((r) => ({ id: r.id, version: r.version })),
+                      {
+                        greeting: true,
+                        find: "",
+                        replace: "",
+                        confirmed: true,
+                      },
+                    );
+                    setConfirmed(false);
+                    setReviewed(false);
+                    await loadPreview(rows.map((r) => r.id));
+                    await refresh();
+                  })
+                }
+              >
+                Anrede bei{" "}
+                {rows.filter((r) => r.greetingFix && !locked(r)).length} Mails
+                korrigieren
+              </button>
+            </div>
+          )}
           {rows.some((row) => row.issues.length && !locked(row)) && (
             <button
               type="button"
@@ -682,7 +727,11 @@ export default function AcquisitionWizard({
                       .filter((r) => !locked(r) && r.issues.length)
                       .map((r) => r.contactId),
                   );
-                  setProposals(data.contacts);
+                  const open = (data.contacts || []).filter(
+                    (item: ContactPreparation) => !item.ready,
+                  );
+                  setProposals(open);
+                  if (!open.length) await loadPreview(rows.map((r) => r.id));
                 })
               }
             >
@@ -895,9 +944,11 @@ export default function AcquisitionWizard({
                         ? "Bereits versendet oder eingeplant"
                         : row.issues.length
                           ? "Angaben ergänzen – Bearbeiten möglich"
-                          : row.needsLegal && !evidenceReady
-                            ? "Grundlage fehlt noch"
-                            : "Bereit"}
+                          : row.greetingFix
+                            ? "Anrede korrigieren"
+                            : row.needsLegal && !evidenceReady
+                              ? "Grundlage fehlt noch"
+                              : "Bereit"}
                     </small>
                   </button>
                 </div>
