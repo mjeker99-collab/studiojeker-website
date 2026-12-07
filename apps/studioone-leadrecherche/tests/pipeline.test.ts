@@ -1,0 +1,238 @@
+// Integrationstests gegen echtes PostgreSQL (eingebettet) mit synthetischem Web.
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import type { PrismaClient } from "@prisma/client";
+import { setupDb, resetDb, teardownDb, fakeWeb, context, sparqlResult, companySite, MASTER_HEADER, type Route } from "./helpers.js";
+import { LINDAS_ENDPOINT } from "../src/sources/zefix.js";
+import { Engine } from "../src/engine.js";
+import { startOrResume, handleSheetsSync, type PipelineContext } from "../src/pipeline.js";
+import { memorySheets } from "../src/sheets.js";
+import { admitLead } from "../src/dedupe.js";
+import { claim, recoverExpired, enqueue } from "../src/queue.js";
+import { dayStatus } from "../src/report.js";
+import { buildDayWorkbook, readBackWorkbook } from "../src/export.js";
+import { CONTACT_STATUS } from "../src/domain.js";
+
+let db: PrismaClient;
+const DAY = "2026-12-07";
+
+before(async () => {
+  db = await setupDb();
+});
+after(async () => {
+  await teardownDb();
+});
+beforeEach(async () => {
+  await resetDb(db);
+});
+
+const zefixRows = [
+  { ehra: 900, name: "Muster Haustechnik GmbH", purpose: "Sanitär- und Heizungsinstallationen", zip: "4500", city: "Solothurn", uid: "CHE111222333" },
+  { ehra: 800, name: "Probe Informatik AG", purpose: "Entwicklung von Software", zip: "4600", city: "Olten", uid: "CHE444555666" },
+  { ehra: 700, name: "Beispiel Transport AG", purpose: "Transporte und Logistik", zip: "2540", city: "Grenchen" },
+  { ehra: 600, name: "Däster-Schild Stiftung", purpose: "Schreinerei und Holzbau", zip: "2540", city: "Grenchen" },
+  { ehra: 500, name: "Bekannt Bau GmbH", purpose: "Hochbau und Umbau", zip: "4500", city: "Solothurn" },
+  { ehra: 400, name: "Kaputt Metallbau AG", purpose: "Metallbau", zip: "4500", city: "Solothurn" },
+];
+
+function web(extra: Record<string, Route> = {}) {
+  return fakeWeb({
+    [LINDAS_ENDPOINT]: (init) => ({ body: String(init?.body ?? "").includes("2401") ? sparqlResult(zefixRows) : sparqlResult([]), type: "application/sparql-results+json" }),
+    ...companySite({
+      domain: "musterhaustechnik.ch", name: "Muster Haustechnik GmbH", zip: "4500", city: "Solothurn", uid: "CHE-111.222.333",
+      services: "Wir planen Sanitär und Heizung für Neubau und Umbau.",
+      team: "<p>Hans Muster</p><p>Geschäftsführer</p><p><a href='mailto:hans.muster@musterhaustechnik.ch'>hans.muster@musterhaustechnik.ch</a></p>",
+    }),
+    ...companySite({
+      domain: "probeinformatik.ch", name: "Probe Informatik AG", zip: "4600", city: "Olten",
+      services: "Softwareentwicklung, Cloud und IT-Support für KMU.",
+      team: "<p>Lea Probe – Leiterin Marketing</p><p>marketing [at] probeinformatik [dot] ch</p><p>Tom Neu</p><p>tom.neu@probeinformatik.ch</p>",
+    }),
+    ...companySite({
+      domain: "beispieltransport.ch", name: "Beispiel Transport AG", zip: "2540", city: "Grenchen",
+      services: "Transporte und Logistik",
+      team: "<p>Karl Ohnefunktion</p><p>karl.ohnefunktion@beispieltransport.ch</p>",
+    }),
+    ...companySite({
+      domain: "bekanntbau.ch", name: "Bekannt Bau GmbH", zip: "4500", city: "Solothurn",
+      services: "Umbau", team: "<p>Urs Bekannt, Inhaber</p><p>urs.bekannt@bekanntbau.ch</p>",
+    }),
+    "https://kaputtmetallbau.ch/": { throws: true },
+    "https://www.kaputtmetallbau.ch/": { throws: true },
+    ...extra,
+  });
+}
+
+function master(extraRows: string[][] = []) {
+  return [
+    { title: "Kontakte", rows: [MASTER_HEADER, ["Urs Alt", "Inhaber", "Bekannt Bau GmbH", "Solothurn", "urs.alt@bekanntbau.ch", "", "", "", "", "", "", "", "", "", ""], ...extraRows] },
+    { title: "Versandwelle", rows: [["Welle", "Person", "Organisation", "E-Mail"], ["W1", "X Y", "Andere AG", "x.y@andere.ch"]] },
+  ];
+}
+
+async function runDay(ctx: PipelineContext) {
+  const engine = new Engine(ctx, { workerId: "test", dailyHour: 0, exportDir: "", tickMs: 1, idleMs: 1, autoSchedule: false });
+  await startOrResume(ctx, DAY, "test");
+  await engine.drain(DAY);
+  return engine;
+}
+
+test("vollständiger Nutzerablauf: starten → finden → verifizieren → Dubletten → Entwürfe → speichern → rücklesen → Rapport", async () => {
+  const sheets = memorySheets(master());
+  const ctx = context(db, web(), sheets);
+  await runDay(ctx);
+
+  const leads = await db.lead.findMany({ where: { day: DAY }, orderBy: { email: "asc" } });
+  const verified = leads.filter((l) => l.verification === "VERIFIED");
+  assert.deepEqual(verified.map((l) => l.email).sort(), ["hans.muster@musterhaustechnik.ch", "marketing@probeinformatik.ch"].sort());
+  for (const lead of verified) {
+    assert.equal(lead.contactStatus, CONTACT_STATUS);
+    assert.ok(lead.subject.length > 20 && lead.body.includes("CHF 650"));
+    assert.ok(lead.sourceUrl.startsWith("https://"));
+    assert.equal(lead.sheetsState, "CONFIRMED");
+  }
+  const open = leads.filter((l) => l.verification === "OPEN");
+  assert.equal(open.length, 1, "Kontakt ohne Funktion bleibt offene Verifikation");
+  assert.equal(open[0].sheetsState, "SKIPPED");
+
+  const companies = await db.company.findMany();
+  const byName = Object.fromEntries(companies.map((c) => [c.name, c]));
+  assert.equal(byName["Däster-Schild Stiftung"].status, "EXCLUDED");
+  assert.equal(byName["Bekannt Bau GmbH"].status, "DUPLICATE", "Firma aus Masterliste wird vor der Kontaktrecherche erkannt");
+  assert.equal(byName["Kaputt Metallbau AG"].status, "NO_WEBSITE", "fehlerhafte Quelle bricht den Lauf nicht ab");
+
+  const kontakte = sheets.tabs[0].rows;
+  assert.equal(kontakte.length, 1 + 1 + 2, "genau zwei neue Zeilen angehängt");
+  const appended = kontakte.slice(2);
+  assert.ok(appended.every((r) => r[10] === CONTACT_STATUS && r[11] && r[12]));
+
+  const status = await dayStatus(db, DAY, { sheetsConfigured: true });
+  assert.equal(status.verifiedNew, 2);
+  assert.equal(status.sheetsConfirmed, 2);
+  assert.equal(status.xlsxSaved, 2);
+  assert.equal(status.shortfall, 98, "Fehlmenge wird ausgewiesen, nicht aufgefüllt");
+  assert.equal(status.run?.status, "COMPLETED");
+  const report = await db.dailyReport.findUnique({ where: { day: DAY } });
+  assert.equal((report?.data as Record<string, number>)["Versendete E-Mails"], 0);
+});
+
+test("Doppelimport: Abbruch nach dem Schreiben führt beim Wiederanlauf nicht zu doppelten Zeilen", async () => {
+  const sheets = memorySheets(master(), { failAppendAfterWrite: 1 });
+  const ctx = context(db, web(), sheets);
+  await runDay(ctx);
+  // erster Block wurde geschrieben, Antwort ging verloren → Rücklesen bestätigt ohne neues Anhängen
+  const before = sheets.tabs[0].rows.length;
+  await handleSheetsSync(ctx, DAY);
+  await handleSheetsSync(ctx, DAY);
+  assert.equal(sheets.tabs[0].rows.length, before, "erneuter Sync hängt nichts doppelt an");
+  const markers = sheets.tabs[0].rows.map((r) => /Recherche-ID: (\w+)/.exec(r[14] ?? "")?.[1]).filter(Boolean);
+  assert.equal(new Set(markers).size, markers.length);
+  assert.equal(await db.lead.count({ where: { sheetsState: "CONFIRMED" } }), 2);
+});
+
+test("fehlender Schreibzugriff: 0 in Sheets, XLSX-Tagesdatei rückgelesen, Fehler mit Handlungsempfehlung", async () => {
+  const sheets = memorySheets(master(), { readOnly: true });
+  const ctx = context(db, web(), sheets);
+  await runDay(ctx);
+  const status = await dayStatus(db, DAY, { sheetsConfigured: true });
+  assert.equal(status.sheetsConfirmed, 0);
+  assert.equal(status.xlsxSaved, 2);
+  const events = await db.runEvent.findMany({ where: { code: "SHEETS" } });
+  assert.match(events[0].message, /HTTP 403/);
+});
+
+test("ohne Service-Konto: Recherche läuft, Speicherung nur als XLSX, Hinweis an Martin", async () => {
+  const ctx = context(db, web(), null);
+  await runDay(ctx);
+  const status = await dayStatus(db, DAY, { sheetsConfigured: false });
+  assert.equal(status.sheetsConfirmed, 0);
+  assert.ok(status.verifiedNew >= 2);
+  assert.ok(status.advice.some((a) => /Service-Konto/.test(a.action)));
+});
+
+test("transaktionssicherer Dublettenabgleich bei parallelen Workern", async () => {
+  const company = await db.company.create({ data: { sourceKey: "zefix:1", source: "ZEFIX", sourceUrl: "https://x", name: "Para AG", nameNorm: "para", regionKey: "solothurn", industryKey: "it" } });
+  const lead = (n: number) => ({
+    researchId: `r${n}`, companyId: company.id, day: DAY, firstName: "Ana", lastName: "Para", role: "Inhaberin", organisation: "Para AG", place: "Solothurn",
+    regionLabel: "Solothurn", industryKey: "it", email: `ana.para${n === 1 ? "" : ""}@para.ch`, website: "https://para.ch", sourceUrl: "https://para.ch/team", checkedAt: new Date(), verification: "VERIFIED", history: [],
+  });
+  const results = await Promise.all([
+    admitLead(db, lead(1), { email: "ana.para@para.ch", organisation: "Para AG", person: "Ana Para" }),
+    admitLead(db, { ...lead(2), email: "ana.para@para.ch" }, { email: "ana.para@para.ch", organisation: "Para AG", person: "Ana Para" }),
+  ]);
+  assert.equal(results.filter((r) => r.admitted).length, 1);
+  assert.equal(await db.lead.count(), 1);
+});
+
+test("Wiederanlauf: abgestürzter Worker gibt seinen Job nach Lease-Ablauf frei", async () => {
+  await enqueue(db, { key: "k1", type: "DEDUPE_SYNC", day: DAY, payload: {} });
+  const t0 = Date.now() + 60_000;
+  const first = await claim(db, "worker-a", { leaseMs: 1000, now: new Date(t0) });
+  assert.ok(first);
+  assert.equal(await claim(db, "worker-b", { now: new Date(t0 + 500) }), null, "gesperrt, solange Lease läuft");
+  const recovered = await recoverExpired(db, new Date(t0 + 5000));
+  assert.equal(recovered, 1);
+  const second = await claim(db, "worker-b", { now: new Date(t0 + 6000) });
+  assert.equal(second?.id, first.id);
+  assert.equal(second?.attempts, 2);
+  assert.equal(await enqueue(db, { key: "k1", type: "DEDUPE_SYNC", day: DAY, payload: {} }), false, "Idempotenzschlüssel verhindert Doppeljob");
+});
+
+test("Pause und Fortsetzen behalten denselben Lauf und den Checkpoint", async () => {
+  const ctx = context(db, web(), null);
+  await startOrResume(ctx, DAY, "test");
+  await db.run.update({ where: { day: DAY }, data: { status: "PAUSED" } });
+  const engine = new Engine(ctx, { workerId: "t", dailyHour: 0, exportDir: "", tickMs: 1, idleMs: 1, autoSchedule: false });
+  // Systemjobs (Vorrat, Register) laufen weiter, Firmenrecherche wartet
+  for (let i = 0; i < 5; i += 1) await engine.step("t", { types: ["POOL_PAGE", "DEDUPE_SYNC"] });
+  assert.equal(await db.lead.count(), 0);
+  await startOrResume(ctx, DAY, "test-fortsetzen");
+  await engine.drain(DAY);
+  assert.equal(await db.run.count(), 1);
+  assert.ok((await db.lead.count({ where: { verification: "VERIFIED" } })) >= 2);
+});
+
+test("fehlerhafte Quelle: Zefix-Ausfall wird mit Backoff wiederholt, ohne Lauf abzubrechen", async () => {
+  let calls = 0;
+  const fetchImpl = fakeWeb({
+    [LINDAS_ENDPOINT]: () => {
+      calls += 1;
+      return { status: 503, body: "down" };
+    },
+  });
+  const ctx = context(db, fetchImpl, null);
+  await runDay(ctx);
+  const jobs = await db.job.findMany({ where: { type: "POOL_PAGE" } });
+  assert.ok(jobs.every((j) => j.status === "QUEUED" || j.status === "DEAD"));
+  assert.ok(jobs.some((j) => /HTTP 503/.test(j.lastError)));
+  assert.ok(calls >= 2, "Retry innerhalb des Abrufs");
+});
+
+test("XLSX-Rücklesen erkennt nur vollständige Zeilen", async () => {
+  const company = await db.company.create({ data: { sourceKey: "zefix:2", source: "ZEFIX", sourceUrl: "https://x", name: "Xl AG", nameNorm: "xl", regionKey: "olten", industryKey: "it" } });
+  const lead = await db.lead.create({ data: { researchId: "abc", companyId: company.id, day: DAY, firstName: "Eva", lastName: "Xl", role: "Inhaberin", organisation: "Xl AG", place: "Olten", regionLabel: "Olten", industryKey: "it", email: "eva.xl@xl.ch", website: "https://xl.ch", sourceUrl: "https://xl.ch/team", checkedAt: new Date(), verification: "VERIFIED", history: [], subject: "Betreff", body: "Text" } });
+  const buffer = await buildDayWorkbook([lead], { Test: 1 });
+  assert.deepEqual(await readBackWorkbook(buffer, [lead]), ["abc"]);
+  assert.deepEqual(await readBackWorkbook(buffer, [{ ...lead, body: "anders" }]), []);
+});
+
+test("automatische tägliche Ausführung startet den Lauf genau einmal pro Kalendertag", async () => {
+  const ctx = context(db, web(), null);
+  const engine = new Engine(ctx, { workerId: "t", dailyHour: 6, exportDir: "", tickMs: 1, idleMs: 1, autoSchedule: true });
+  await engine.tick(new Date("2026-12-08T04:30:00Z")); // 05:30 Zürich: noch nicht
+  assert.equal(await db.run.count(), 0);
+  await engine.tick(new Date("2026-12-08T05:05:00Z")); // 06:05 Zürich
+  await engine.tick(new Date("2026-12-08T05:06:00Z"));
+  const runs = await db.run.findMany();
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].day, "2026-12-08");
+  assert.equal(runs[0].trigger, "zeitplan");
+});
+
+test("ohne Masterlisten-Abgleich keine Kontaktsuche, wenn Abgleich verlangt ist", async () => {
+  const ctx = context(db, web(), null);
+  ctx.config.requireMaster = true;
+  await runDay(ctx);
+  assert.equal(await db.lead.count(), 0);
+  assert.ok((await db.company.count()) > 0, "Vorrat wird trotzdem aufgebaut");
+});

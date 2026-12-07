@@ -1,0 +1,185 @@
+// StudioONE V2 Leadrecherche. Eigene Datenbank bzw. eigenes Schema,
+// vollständig getrennt von StudioONE V1 (apps/akquise).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Stufe A: Unternehmenspool. Ein Datensatz je Unternehmen aus einer
+/// zulässigen Quelle (Zefix/LINDAS, Verzeichnisse). Nie erfundene Firmen.
+model Company {
+  id           String    @id @default(cuid())
+  sourceKey    String    @unique // z. B. zefix:123456 oder verzeichnis:<hash>
+  source       String // ZEFIX | DIRECTORY
+  sourceUrl    String
+  uid          String    @default("")
+  name         String
+  nameNorm     String
+  legalForm    String    @default("")
+  street       String    @default("")
+  zip          String    @default("")
+  locality     String    @default("")
+  regionKey    String
+  industryKey  String    @default("")
+  purpose      String    @default("")
+  website      String    @default("")
+  domain       String    @default("")
+  status       String    @default("POOL") // POOL QUEUED DONE NO_WEBSITE NO_CONTACT DUPLICATE EXCLUDED ERROR OUT_OF_SCOPE
+  statusReason String    @default("")
+  attempts     Int       @default(0)
+  researchedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  leads        Lead[]
+
+  @@index([status, industryKey])
+  @@index([nameNorm])
+  @@index([domain])
+}
+
+/// Stufe D: verifizierter oder offener Lead. Status ist immer
+/// «Nicht kontaktiert – keine Versandfreigabe». Es gibt keinen Versandpfad.
+model Lead {
+  id                 String    @id @default(cuid())
+  researchId         String    @unique // Marker in Sheets/XLSX für idempotentes Schreiben
+  companyId          String
+  company            Company   @relation(fields: [companyId], references: [id])
+  day                String // Kalendertag Europe/Zurich, YYYY-MM-DD
+  firstName          String
+  lastName           String
+  role               String
+  organisation       String
+  place              String
+  regionLabel        String
+  industryKey        String
+  email              String
+  website            String
+  sourceUrl          String
+  checkedAt          DateTime
+  verification       String // VERIFIED | OPEN
+  verificationNote   String    @default("")
+  serviceHook        String    @default("")
+  history            Json
+  subject            String    @default("")
+  body               String    @default("")
+  contactStatus      String    @default("Nicht kontaktiert – keine Versandfreigabe")
+  sheetsState        String    @default("PENDING") // PENDING | APPENDED | CONFIRMED | SKIPPED
+  sheetsConfirmedAt  DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@unique([email])
+  @@index([day, verification])
+}
+
+/// Stufe B: zentrales Dublettenregister. Eindeutigkeit per (kind, value)
+/// macht den Abgleich transaktionssicher, auch bei parallelen Workern.
+model DedupeKey {
+  id        String   @id @default(cuid())
+  kind      String // EMAIL | DOMAIN | COMPANY | PERSON_COMPANY | PERSON_DOMAIN
+  value     String
+  origin    String // SHEET:<Tab> | STUDIOONE | CUSTOMER | EXCLUSION | LEAD | LEGACY
+  label     String   @default("")
+  refId     String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([kind, value])
+  @@index([origin])
+}
+
+/// Historische Nachträge: bekannte Kontakte mit Lücken (z. B. ohne Entwurf
+/// oder Quelle). Werden separat ausgewiesen, nie als neue Leads gezählt.
+model LegacyGap {
+  id        String   @id @default(cuid())
+  marker    String   @unique
+  tab       String
+  rowNumber Int
+  person    String
+  company   String
+  missing   String
+  seenAt    DateTime @default(now())
+}
+
+/// Persistente Job-Queue mit Leasing, Retry/Backoff und Idempotenzschlüssel.
+model Job {
+  id          String    @id @default(cuid())
+  key         String    @unique
+  type        String // POOL_PAGE | RESEARCH_COMPANY | SHEETS_SYNC | DEDUPE_SYNC
+  day         String
+  industryKey String    @default("")
+  payload     Json
+  status      String    @default("QUEUED") // QUEUED RUNNING DONE FAILED DEAD CANCELLED
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(4)
+  runAfter    DateTime  @default(now())
+  leaseOwner  String    @default("")
+  leaseUntil  DateTime?
+  lastError   String    @default("")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, runAfter])
+  @@index([day, type, status])
+}
+
+/// Tageslauf mit Checkpoint. Ein Lauf je Kalendertag.
+model Run {
+  id         String    @id @default(cuid())
+  day        String    @unique
+  status     String    @default("RUNNING") // RUNNING PAUSED COMPLETED STOPPED
+  trigger    String    @default("manual")
+  target     Int       @default(100)
+  quotas     Json
+  checkpoint Json
+  costChf    Float     @default(0)
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  updatedAt  DateTime  @updatedAt
+}
+
+/// Protokoll und Recherchehistorie (ohne Geheimnisse).
+model RunEvent {
+  id        String   @id @default(cuid())
+  day       String
+  level     String // INFO WARN ERROR
+  code      String
+  message   String
+  companyId String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([day, level])
+}
+
+/// Quellenzustand: Cursor, Ratenlimit, Gesundheit.
+model SourceState {
+  source        String    @id
+  cursor        Json
+  requests      Int       @default(0)
+  errors        Int       @default(0)
+  lastRequestAt DateTime?
+  lastError     String    @default("")
+  exhausted     Boolean   @default(false)
+  updatedAt     DateTime  @updatedAt
+}
+
+/// Schreibvorgänge nach Google Sheets. Erst nach Rücklesen CONFIRMED.
+model SheetBatch {
+  id          String   @id @default(cuid())
+  day         String
+  researchIds Json
+  status      String   @default("PENDING") // PENDING APPENDED CONFIRMED FAILED
+  message     String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Tagesrapport-Snapshot (zusätzlich jederzeit live berechenbar).
+model DailyReport {
+  day       String   @id
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
