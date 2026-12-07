@@ -176,10 +176,8 @@ export async function mailReview(
         issues.push("Signatur geändert. Nachricht als neue Version speichern.");
       if (await db.suppression.findUnique({ where: { email: v.recipient } }))
         issues.push("Adresse auf Sperrliste.");
-      if (greetingHasFirstName(v.body, d.contact.firstName))
-        issues.push(
-          "Anrede enthält den Vornamen. Mit «Anrede ohne Vornamen setzen» korrigieren.",
-        );
+      // Kein Kontaktproblem: wird in Schritt 3 mit einem Klick korrigiert.
+      const greetingFix = greetingHasFirstName(v.body, d.contact.firstName);
       const existingDelivery = await db.delivery.findFirst({
         where: {
           recipient: v.recipient,
@@ -224,6 +222,7 @@ export async function mailReview(
         needsLegal,
         deliveryStatus: existingDelivery?.status ?? null,
         queueStatus: queued?.status ?? null,
+        greetingFix,
         issues,
       });
     }

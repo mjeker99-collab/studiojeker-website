@@ -19,7 +19,12 @@ import {
 import { hashPassword, checkPassword } from "../lib/auth";
 import { createMetanetTransport, renderLocalMessage } from "../lib/mail";
 import type { Contact } from "@prisma/client";
-import { generateDraft, importedDraft, assertNoraMailText, noraSenderText } from "../lib/generation";
+import {
+  generateDraft,
+  importedDraft,
+  assertNoraMailText,
+  noraSenderText,
+} from "../lib/generation";
 import { sendInternalSmtpTest } from "../lib/smtp-test";
 import type { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -338,6 +343,17 @@ test("Bestehender importierter Mailtext hat Vorrang und enthält keine internen 
   );
   assert.equal(architectureContact.notes, architectureNotes);
 });
+test("Importierter Mailtext erhält die Anrede ohne Vornamen", async () => {
+  const generated = await generateDraft({
+    ...architectureContact,
+    notes: architectureNotes.replace(
+      "E-Mail-Entwurf: Guten Tag Frau Muster",
+      "E-Mail-Entwurf: Guten Tag Anna Muster",
+    ),
+  } as Contact);
+  assert.equal(generated.body, architectureBody);
+  assert.doesNotMatch(generated.body.split("\n")[0], /Anna/);
+});
 test("Beide Masterlisten-Betreffnamen und Windows-Zeilenumbrüche bleiben lesbar", () => {
   const notes = architectureNotes
     .replace("Betreff:", "E-Mail-Betreff:")
@@ -576,7 +592,9 @@ test("Import erkennt deutsche Spaltennamen mit Semikolon und lehnt Statusspalten
   );
   await assert.rejects(
     parseImport(
-      Buffer.from("Firma;Vorname;Nachname;E-Mail\nTest AG;;Muster;keine-adresse\n"),
+      Buffer.from(
+        "Firma;Vorname;Nachname;E-Mail\nTest AG;;Muster;keine-adresse\n",
+      ),
       "kontakte.csv",
     ),
     /Zeile 2: «Vorname» fehlt, Die E-Mail-Adresse ist ungültig/,
@@ -766,22 +784,49 @@ for (const email of ["marketing@example.test", "kommunikation@example.test"]) {
 }
 
 test("Team-Mailvorlage nennt keine erfundene Kontaktperson und Archivierte bleiben gesperrt", async () => {
-  const team = { ...architectureContact, notes: "", email: "marketing@example.test", firstName: "Marketing", lastName: "Team", confidence: "VERIFIED" as const };
+  const team = {
+    ...architectureContact,
+    notes: "",
+    email: "marketing@example.test",
+    firstName: "Marketing",
+    lastName: "Team",
+    confidence: "VERIFIED" as const,
+  };
   const generated = await generateDraft(team);
   assert.match(generated.body, /^Guten Tag\n\n/);
   assert.doesNotMatch(generated.body, /Guten Tag Marketing Team/);
-  const namedTeam = await generateDraft({ ...team, firstName: "Anna", lastName: "Muster" });
+  const namedTeam = await generateDraft({
+    ...team,
+    firstName: "Anna",
+    lastName: "Muster",
+  });
   assert.match(namedTeam.body, /^Guten Tag\n\n/);
-  const named = await generateDraft({ ...team, email: "anna@example.test", firstName: "Anna", lastName: "Muster" });
+  const named = await generateDraft({
+    ...team,
+    email: "anna@example.test",
+    firstName: "Anna",
+    lastName: "Muster",
+  });
   assert.match(named.body, /^Guten Tag Frau Muster\n\n/);
-  const male = await generateDraft({ ...team, email: "peter@example.test", firstName: "Peter", lastName: "Muster" });
+  const male = await generateDraft({
+    ...team,
+    email: "peter@example.test",
+    firstName: "Peter",
+    lastName: "Muster",
+  });
   assert.match(male.body, /^Guten Tag Herr Muster\n\n/);
-  const unknown = await generateDraft({ ...team, email: "andrea@example.test", firstName: "Andrea", lastName: "Muster" });
+  const unknown = await generateDraft({
+    ...team,
+    email: "andrea@example.test",
+    firstName: "Andrea",
+    lastName: "Muster",
+  });
   assert.match(unknown.body, /^Guten Tag\n\n/);
-  await assert.rejects(generateDraft({ ...team, archivedAt: new Date("2026-10-10") }));
+  await assert.rejects(
+    generateDraft({ ...team, archivedAt: new Date("2026-10-10") }),
+  );
   await assert.rejects(generateDraft({ ...team, email: "info@example.test" }));
 });
-
 
 test("Legacy-Masterliste normalisiert nur die alte Martin-Signatur auf Nora", () => {
   const legacy = architectureNotes.replace(
@@ -798,10 +843,7 @@ test("Legacy-Masterliste normalisiert nur die alte Martin-Signatur auf Nora", ()
     "Studiojeker unterstützt",
     "Ich bin Martin Jeker. Studiojeker unterstützt",
   );
-  assert.throws(
-    () => importedDraft(inappropriate),
-    /anderen Absender im Text/,
-  );
+  assert.throws(() => importedDraft(inappropriate), /anderen Absender im Text/);
 });
 
 test("Neue lokale Mailvorlage ist persönlich, nennt Nora und bleibt ein Entwurf", async () => {
@@ -818,7 +860,6 @@ test("Neue lokale Mailvorlage ist persönlich, nennt Nora und bleibt ein Entwurf
   assert.match(generated.body, /unverbindlichen Austausch/);
 });
 
-
 test("Versand- und Freigabesperre für alte Martin-Mailtexte", () => {
   assert.throws(
     () => assertNoraMailText("Guten Tag\n\nFreundliche Grüsse\nMartin Jeker"),
@@ -833,15 +874,28 @@ test("Versand- und Freigabesperre für alte Martin-Mailtexte", () => {
   );
 });
 
- test("Nora correction preserves greeting and personalised content", () => {
-  const body = "Guten Tag Marcel Müller\n\nich bin Martin Jeker von Studiojeker GmbH und melde mich mit einer Idee.\nMartin Jeker hat Ihr Projekt fotografiert.";
+test("Nora correction preserves greeting and personalised content", () => {
+  const body =
+    "Guten Tag Marcel Müller\n\nich bin Martin Jeker von Studiojeker GmbH und melde mich mit einer Idee.\nMartin Jeker hat Ihr Projekt fotografiert.";
   const fixed = noraSenderText(body);
-  assert.equal(fixed, body.replace("ich bin Martin Jeker", "ich bin Nora Jeker"));
+  assert.equal(
+    fixed,
+    body.replace("ich bin Martin Jeker", "ich bin Nora Jeker"),
+  );
   assert.equal(noraSenderText(fixed), fixed);
-  assert.equal(noraSenderText("Guten Tag Martin Jeker"), "Guten Tag Martin Jeker");
-  assert.equal(noraSenderText("Ich bin Martin Jeker von Studiojeker GmbH."), "Ich bin Nora Jeker von Studiojeker GmbH.");
+  assert.equal(
+    noraSenderText("Guten Tag Martin Jeker"),
+    "Guten Tag Martin Jeker",
+  );
+  assert.equal(
+    noraSenderText("Ich bin Martin Jeker von Studiojeker GmbH."),
+    "Ich bin Nora Jeker von Studiojeker GmbH.",
+  );
 });
 
 test("Nora correction also upgrades the known legacy closing", () => {
-  assert.equal(noraSenderText("Beste Grüsse\nMartin Jeker\nStudiojeker GmbH"), "Beste Grüsse\nNora Jeker\nStudiojeker GmbH");
+  assert.equal(
+    noraSenderText("Beste Grüsse\nMartin Jeker\nStudiojeker GmbH"),
+    "Beste Grüsse\nNora Jeker\nStudiojeker GmbH",
+  );
 });

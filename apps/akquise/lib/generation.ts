@@ -1,5 +1,5 @@
 import type { Contact } from "@prisma/client";
-import { greetingFor } from "./salutation";
+import { greetingFor, withGreeting } from "./salutation";
 import { PolicyError, verifiedContact } from "./policy";
 import { hasPersonName, isTeamMailbox } from "./contact-identity";
 
@@ -89,9 +89,17 @@ export async function generateDraft(
 ) {
   verifiedContact(c);
   const imported = importedDraft(c.notes);
-  if (imported) return imported;
   const team = isTeamMailbox(c.email);
   const named = hasPersonName(c.firstName, c.lastName);
+  // Importierte Texte aus der Masterliste: Anrede immer ohne Vornamen.
+  if (imported)
+    return {
+      ...imported,
+      body: withGreeting(
+        imported.body,
+        !team && named ? greetingFor(c) : "Guten Tag",
+      ),
+    };
   // A missing industry must not turn an explicitly named architecture practice
   // into a generic business prospect. An entered industry/service takes priority.
   const industry = c.industry.trim() || c.organisation;
