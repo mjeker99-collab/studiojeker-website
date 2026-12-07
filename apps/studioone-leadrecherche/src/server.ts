@@ -63,6 +63,11 @@ export async function main(): Promise<void> {
   await bootDatabase();
   const prisma = db();
   const googleConfig = googleConfigFromEnv();
+  console.log(
+    googleConfig
+      ? `Google-Dienstkonto aktiv: ${googleConfig.clientEmail} (Schreiben ${googleConfig.write ? "erlaubt" : "aus"}).`
+      : "Kein Google-Dienstkonto konfiguriert: Sheets-Abgleich und -Schreiben sind aus.",
+  );
   const ctx: PipelineContext = {
     prisma,
     http: new PoliteHttp({ minIntervalMs: Number(process.env.LEAD_MIN_INTERVAL_MS || 1500) }),
