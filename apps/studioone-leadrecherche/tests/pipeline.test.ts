@@ -228,3 +228,11 @@ test("automatische tägliche Ausführung startet den Lauf genau einmal pro Kalen
   assert.equal(runs[0].day, "2026-12-08");
   assert.equal(runs[0].trigger, "zeitplan");
 });
+
+test("ohne Masterlisten-Abgleich keine Kontaktsuche, wenn Abgleich verlangt ist", async () => {
+  const ctx = context(db, web(), null);
+  ctx.config.requireMaster = true;
+  await runDay(ctx);
+  assert.equal(await db.lead.count(), 0);
+  assert.ok((await db.company.count()) > 0, "Vorrat wird trotzdem aufgebaut");
+});

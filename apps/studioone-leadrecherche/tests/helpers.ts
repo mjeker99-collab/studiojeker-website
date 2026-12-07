@@ -68,6 +68,7 @@ export const testConfig: PipelineConfig = {
   sheetsTab: "Kontakte",
   exclusions: [],
   customers: [],
+  requireMaster: false,
 };
 
 export function context(db: PrismaClient, fetchImpl: FetchLike, sheets: SheetsGateway | null = null): PipelineContext {

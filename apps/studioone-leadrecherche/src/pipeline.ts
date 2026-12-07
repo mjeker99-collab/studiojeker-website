@@ -32,6 +32,8 @@ export interface PipelineConfig {
   sheetsTab: string;
   exclusions: string[];
   customers: string[];
+  /** Firmenrecherche erst nach vollständigem Abgleich mit der Masterliste. */
+  requireMaster: boolean;
 }
 
 export function pipelineConfigFromEnv(env: NodeJS.ProcessEnv = process.env): PipelineConfig {
@@ -48,6 +50,7 @@ export function pipelineConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Pip
     sheetsTab: env.LEAD_SHEET_TAB || "Kontakte",
     exclusions: list("LEAD_EXCLUSIONS"),
     customers: list("LEAD_CUSTOMERS"),
+    requireMaster: env.LEAD_REQUIRE_MASTER ? env.LEAD_REQUIRE_MASTER === "true" : Boolean(env.LEAD_SHEET_ID || env.GOOGLE_SHEET_ID),
   };
 }
 
@@ -374,6 +377,10 @@ export async function planResearch(ctx: PipelineContext, day: string): Promise<{
   const prisma = ctx.prisma;
   const run = await prisma.run.findUnique({ where: { day } });
   if (!run || run.status !== "RUNNING") return { quotas: baseQuotas(), exhausted: [] };
+  if (ctx.config.requireMaster && !((run.checkpoint ?? {}) as { masterSynced?: boolean }).masterSynced) {
+    // Ohne vollständigen Masterlisten-Abgleich werden keine Kontakte gesucht (Dublettenschutz).
+    return { quotas: baseQuotas(), exhausted: [] };
+  }
   const delivered = await deliveredByIndustry(prisma, day);
   const poolOpen = await prisma.company.groupBy({ by: ["industryKey"], where: { status: "POOL", industryKey: { not: "" } }, _count: true });
   const queued = await prisma.job.groupBy({ by: ["industryKey"], where: { day, type: "RESEARCH_COMPANY", status: { in: ["QUEUED", "RUNNING"] } }, _count: true });

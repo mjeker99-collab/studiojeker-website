@@ -106,6 +106,9 @@ export function adviceFor(s: DayStatus, sheetsConfigured: boolean): Advice[] {
       owner: "Martin (Google-Konto), danach Claude (Einrichtung)",
     });
   }
+  if (s.run && !s.masterSynced) {
+    advice.push({ problem: "Der Abgleich mit der Masterliste ist noch nicht erfolgt. Bis dahin werden keine Kontakte gesucht, damit keine Dubletten entstehen.", action: "Service-Konto prüfen; der Abgleich startet automatisch.", owner: "Claude / Martin" });
+  }
   if (s.pool.inScope < 1000 && s.run) {
     advice.push({ problem: "Der Unternehmensvorrat ist noch klein.", action: "Recherche laufen lassen; der Vorrat wird automatisch aus Zefix ergänzt.", owner: "automatisch" });
   }
