@@ -4,12 +4,14 @@ import { audit } from "../workflow";
 import { approvedContent, hubActor } from "./workflow";
 import { newsletterHtml } from "./newsletter";
 import { newsletterText } from "./newsletter-template";
+import { validScheduleTime } from "./newsletter-flow";
 import type { MailchimpErrorClass } from "./mailchimp-report";
 
 type Audience = {
   id: string;
   name: string;
   campaign_defaults?: { from_name?: string; from_email?: string };
+  stats?: { member_count?: number };
 };
 
 const SERVER_PREFIX = /^[a-z]{2,4}\d{1,3}$/;
@@ -161,11 +163,13 @@ export async function mailchimpAudiences(actor: string) {
   await db.$transaction((tx) => hubActor(tx, actor));
   if (!mailchimpConfiguration().ok) return { connected: false, audiences: [] };
   const result = await mailchimpGet<{ lists?: Audience[] }>(
-    "/lists?fields=lists.id,lists.name,lists.campaign_defaults&count=100",
+    "/lists?fields=lists.id,lists.name,lists.campaign_defaults,lists.stats.member_count&count=100",
   );
   return {
     connected: true,
-    audiences: (result.lists ?? []).map(({ id, name }) => ({ id, name })),
+    audiences: (result.lists ?? []).map(({ id, name, stats }) => ({
+      id, name, members: typeof stats?.member_count === "number" ? stats.member_count : null,
+    })),
   };
 }
 
@@ -230,4 +234,136 @@ export async function transferNewsletter(actor: string, id: string, version: num
     });
     throw error;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Sending (approved by Martin Jeker, 05.12.2026). Only a tested Mailchimp draft
+// of the exact approved version can be sent or scheduled, after explicit
+// confirmation of list and recipient count. MAILCHIMP_SENDING_ENABLED=true is
+// required on the server; without it nothing can leave StudioONE.
+
+export function mailchimpSendingEnabled() {
+  return process.env.MAILCHIMP_SENDING_ENABLED?.trim() === "true";
+}
+
+/** Remote write that reports the HTTP status instead of hiding it. Never returns provider text. */
+async function action(path: string, body?: unknown): Promise<{ ok: boolean; status: number }> {
+  const cfg = config();
+  try {
+    const response = await fetch(mailchimpEndpoint(cfg.serverPrefix, path), {
+      method: "POST",
+      headers: { Authorization: cfg.authorization, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(MAILCHIMP_TIMEOUT_MS),
+      cache: "no-store",
+      redirect: "error",
+    });
+    return { ok: response.ok, status: response.status };
+  } catch {
+    // Timeout or network error: Mailchimp may or may not have acted.
+    return { ok: false, status: 0 };
+  }
+}
+
+async function sendable(actor: string, transferId: string) {
+  return db.$transaction(async (tx) => {
+    await hubActor(tx, actor);
+    const t = await tx.mailchimpTransfer.findUnique({ where: { id: transferId } });
+    if (!t) throw new PolicyError("Mailchimp-Entwurf nicht gefunden.", 404);
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"hub:" + t.contentId}))`;
+    const { c } = await approvedContent(tx, t.contentId, t.version);
+    if (c.kind !== "NEWSLETTER" || c.archivedAt) throw new PolicyError("Nur aktive Newsletter können versendet werden.", 409);
+    const v = await tx.marketingVersion.findUniqueOrThrow({ where: { contentId_version: { contentId: t.contentId, version: t.version } } });
+    if (v.hash !== t.hash) throw new PolicyError("Der Mailchimp-Entwurf entspricht nicht der geprüften Fassung.", 409);
+    return t;
+  });
+}
+
+export async function sendNewsletter(
+  actor: string,
+  transferId: string,
+  input: { mode: "now" | "schedule"; scheduleTime?: string; confirmedRecipients: number },
+) {
+  if (!mailchimpSendingEnabled())
+    throw new PolicyError("Newsletter-Versand ist auf dem Server ausgeschaltet. Bitte die Betreuung informieren.", 403);
+  const t = await sendable(actor, transferId);
+  if (t.status !== "DRAFT" || !t.remoteId) throw new PolicyError("Nur ein Mailchimp-Entwurf kann versendet werden.", 409);
+  if (!t.testedAt) throw new PolicyError("Bitte zuerst eine Testmail an dich senden und kontrollieren.", 409);
+  const when = input.mode === "schedule" ? validScheduleTime(input.scheduleTime || "") : null;
+  if (input.mode === "schedule" && !when)
+    throw new PolicyError("Bitte einen Zeitpunkt auf die Viertelstunde genau wählen, mindestens 15 Minuten in der Zukunft.");
+  const list = await request<Audience>(`/lists/${encodeURIComponent(t.audienceId)}?fields=id,name,stats.member_count`);
+  const members = list.stats?.member_count;
+  if (typeof members !== "number" || members !== input.confirmedRecipients)
+    throw new PolicyError("Die Anzahl Empfänger hat sich geändert. Bitte neu laden und erneut bestätigen.", 409);
+  // Reserve first: a second click cannot trigger a second send.
+  const reserved = await db.$transaction(async (tx) => {
+    const updated = await tx.mailchimpTransfer.updateMany({ where: { id: t.id, status: "DRAFT" }, data: { status: "SENDING" } });
+    if (updated.count !== 1) return false;
+    await audit(tx, actor, input.mode === "now" ? "MAILCHIMP_SEND_REQUESTED" : "MAILCHIMP_SCHEDULE_REQUESTED", t.contentId, {
+      version: t.version, transferId: t.id, recipients: members, list: list.name, scheduleTime: when?.toISOString() ?? null,
+    });
+    return true;
+  });
+  if (!reserved) throw new PolicyError("Dieser Newsletter wird bereits versendet.", 409);
+  const path = `/campaigns/${encodeURIComponent(t.remoteId)}/actions/${input.mode === "now" ? "send" : "schedule"}`;
+  const result = await action(path, when ? { schedule_time: when.toISOString() } : undefined);
+  const outcome = result.ok
+    ? input.mode === "now"
+      ? { status: "SENT", sentAt: new Date(), scheduledFor: null }
+      : { status: "SCHEDULED", sentAt: null, scheduledFor: when }
+    : result.status >= 400 && result.status < 500
+      ? { status: "DRAFT", sentAt: null, scheduledFor: null } // rejected: nothing was sent
+      : { status: "UNKNOWN", sentAt: null, scheduledFor: null };
+  await db.$transaction(async (tx) => {
+    await tx.mailchimpTransfer.update({ where: { id: t.id }, data: outcome });
+    await audit(tx, actor, result.ok
+      ? input.mode === "now" ? "MAILCHIMP_SENT" : "MAILCHIMP_SCHEDULED"
+      : outcome.status === "DRAFT" ? "MAILCHIMP_SEND_REJECTED" : "MAILCHIMP_SEND_UNKNOWN",
+    t.contentId, { version: t.version, transferId: t.id, httpStatus: result.status });
+  });
+  if (!result.ok && outcome.status === "DRAFT")
+    throw new PolicyError(input.mode === "schedule"
+      ? "Mailchimp hat den geplanten Versand abgelehnt. Möglicherweise erlaubt das Mailchimp-Abo keinen geplanten Versand. Nichts wurde versendet."
+      : "Mailchimp hat den Versand abgelehnt. Nichts wurde versendet. Bitte Kampagne in Mailchimp prüfen.", 502);
+  if (!result.ok)
+    throw new PolicyError("Mailchimp hat nicht geantwortet. Bitte in Mailchimp nachsehen, ob der Newsletter versendet wurde.", 502);
+  return { status: outcome.status, recipients: members, scheduledFor: when?.toISOString() ?? null };
+}
+
+export async function unscheduleNewsletter(actor: string, transferId: string) {
+  const t = await db.$transaction(async (tx) => {
+    await hubActor(tx, actor);
+    return tx.mailchimpTransfer.findUnique({ where: { id: transferId } });
+  });
+  if (!t || t.status !== "SCHEDULED" || !t.remoteId) throw new PolicyError("Kein geplanter Versand gefunden.", 409);
+  const result = await action(`/campaigns/${encodeURIComponent(t.remoteId)}/actions/unschedule`);
+  if (!result.ok) throw new PolicyError("Mailchimp hat den Stopp nicht bestätigt. Bitte sofort in Mailchimp prüfen.", 502);
+  await db.$transaction(async (tx) => {
+    await tx.mailchimpTransfer.update({ where: { id: t.id }, data: { status: "DRAFT", scheduledFor: null } });
+    await audit(tx, actor, "MAILCHIMP_UNSCHEDULED", t.contentId, { version: t.version, transferId: t.id });
+  });
+  return { status: "DRAFT" };
+}
+
+/** Reads the campaign status from Mailchimp: scheduled campaigns become «Versendet». */
+export async function syncNewsletterSend(actor: string, transferId: string) {
+  const t = await db.$transaction(async (tx) => {
+    await hubActor(tx, actor);
+    return tx.mailchimpTransfer.findUnique({ where: { id: transferId } });
+  });
+  if (!t || !t.remoteId || !["SCHEDULED", "UNKNOWN", "SENDING"].includes(t.status)) return { status: t?.status ?? null };
+  const campaign = await mailchimpGet<{ status?: string; send_time?: string }>(
+    `/campaigns/${encodeURIComponent(t.remoteId)}?fields=status,send_time`,
+  );
+  const map: Record<string, string> = { sent: "SENT", sending: "SENT", schedule: "SCHEDULED", save: "DRAFT", paused: "DRAFT" };
+  const status = map[campaign.status || ""];
+  if (status && status !== t.status) {
+    const sentAt = status === "SENT" ? new Date(campaign.send_time || Date.now()) : null;
+    await db.$transaction(async (tx) => {
+      await tx.mailchimpTransfer.update({ where: { id: t.id }, data: { status, sentAt, ...(status === "DRAFT" ? { scheduledFor: null } : {}) } });
+      await audit(tx, actor, "MAILCHIMP_STATUS_SYNCED", t.contentId, { transferId: t.id, from: t.status, to: status });
+    });
+  }
+  return { status: status || t.status };
 }
