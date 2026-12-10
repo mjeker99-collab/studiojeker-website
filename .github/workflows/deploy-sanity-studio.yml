@@ -1,8 +1,9 @@
 # Deploy standalone Sanity Studio → https://studiojeker.sanity.studio/
 # Separate from Metanet staging (deploy-staging.yml). Never uploads /out via FTPS.
 #
-# Requires repository secret: SANITY_AUTH_TOKEN
-# (Sanity deploy token with permission to deploy this project's Studio.)
+# Requires repository secret: SANITY_DEPLOY_TOKEN
+# (Sanity project token with the role "Deploy Studio" only, with an expiry date.
+#  Never reuse the backup or an editor token here.)
 
 name: Deploy Sanity Studio
 
@@ -61,10 +62,10 @@ jobs:
 
       - name: Deploy to sanity.studio
         env:
-          SANITY_AUTH_TOKEN: ${{ secrets.SANITY_AUTH_TOKEN }}
+          SANITY_AUTH_TOKEN: ${{ secrets.SANITY_DEPLOY_TOKEN }}
         run: |
           if [ -z "${SANITY_AUTH_TOKEN}" ]; then
-            echo "ERROR: Repository secret SANITY_AUTH_TOKEN is not set."
+            echo "ERROR: Repository secret SANITY_DEPLOY_TOKEN is not set (Sanity role: Deploy Studio)."
             exit 1
           fi
           npx sanity deploy -y --no-build
