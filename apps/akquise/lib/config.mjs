@@ -54,6 +54,8 @@ export function allowedAccount(user, env = process.env) {
     !synthetic(user.email),
   );
 }
+// Render Postgres «studiojeker-akquise-db» (production).
+const PRODUCTION_DATABASE_HOST = "dpg-db9lqhe1egvs73fonc10-a";
 export function validateProduction(env = process.env) {
   appOrigin(env);
   let database;
@@ -74,9 +76,11 @@ export function validateProduction(env = process.env) {
       "PostgreSQL benötigt eine individuelle DATABASE_URL mit sicherem Passwort.",
     );
   if (isolatedTestEnvironment(env)) {
-    // Pin the sandbox database identity: never accept the production DATABASE_URL.
-    if (database.pathname !== "/studioone_tester_sandbox" ||
-        !database.hostname.startsWith("dpg-dbjgergu01pc73fd9l50-a"))
+    // Pin the sandbox database identity: only a dedicated studioone_tester_sandbox
+    // database (free Render databases expire, so a numbered successor is allowed)
+    // and never the production database host.
+    if (!/^\/studioone_tester_sandbox(_\d+)?$/.test(database.pathname) ||
+        database.hostname.startsWith(PRODUCTION_DATABASE_HOST))
       throw new Error("Testumgebung benötigt die separate StudioONE-Testdatenbank.");
     // A test deployment must have a separate, empty database and no live integrations.
     if (!env.TEST_ACCESS_CODE || env.TEST_ACCESS_CODE.length < 32)
