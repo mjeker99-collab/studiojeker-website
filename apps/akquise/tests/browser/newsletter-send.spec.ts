@@ -116,7 +116,7 @@ for (const [device, width, height] of [["desktop", 1440, 900], ["ipad", 820, 118
 
     // 4: stop the plan, then send now.
     await editor.getByRole("button", { name: "Versand stoppen" }).click();
-    await expect(send.getByRole("button", { name: /Jetzt an 248 Empfänger senden/ })).toBeVisible();
+    await expect(send.getByLabel("Jetzt senden")).toBeVisible();
     await send.getByLabel("Jetzt senden").check();
     await send.getByRole("checkbox").check();
     await send.getByRole("button", { name: /Jetzt an 248 Empfänger senden/ }).click();
