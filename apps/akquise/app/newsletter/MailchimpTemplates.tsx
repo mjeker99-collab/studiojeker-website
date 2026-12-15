@@ -24,8 +24,8 @@ export default function MailchimpTemplates() {
       })
       .then((body) => {
         if (signal?.aborted) return;
-        setConnected(body.connected);
-        setTemplates(body.templates);
+        setConnected(body?.connected === true);
+        setTemplates(Array.isArray(body?.templates) ? body.templates : []);
         setPage(1);
       })
       .catch((e) => {

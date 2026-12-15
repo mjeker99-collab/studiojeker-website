@@ -225,6 +225,10 @@ test("Mail assistant saves sourced leads without approval, deduplicates imports 
   if (!("results" in applied) || !applied.results[0])
     throw new Error("Textübernahme fehlt.");
   assert.equal(applied.results[0].ok, true);
+  const stored = await db.draftVersion.findFirstOrThrow({
+    where: { draftId: draft.id, version: 2 },
+  });
+  assert.doesNotMatch(stored.body.split("\n")[0], /Anna/);
   const again = await applyMailAssistant(actor, { id: write.id });
   if (!("results" in again) || !again.results[0])
     throw new Error("Textübernahme fehlt.");
@@ -300,7 +304,10 @@ test("Research import drops empty and info@ leads, marks team mailboxes and send
   if (!("imported" in applied)) throw new Error("Import fehlt.");
   assert.equal(applied.imported, 1);
   assert.equal(await db.contact.count({ where: { email: "" } }), 0);
-  assert.equal(await db.contact.count({ where: { email: "info@info.example" } }), 0);
+  assert.equal(
+    await db.contact.count({ where: { email: "info@info.example" } }),
+    0,
+  );
   const team = await db.contact.findFirstOrThrow({
     where: { email: "kommunikation@team.example" },
   });

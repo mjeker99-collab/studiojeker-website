@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { greetingFor, greetingHasFirstName } from "../salutation";
 import { matchCandidate, type DedupeRecord } from "./dedupe";
 import { classifyDistance } from "./geo";
 import {
@@ -24,7 +25,8 @@ const GENERIC_LOCAL =
 const TEAM_LOCAL = /^(marketing|kommunikation)(?:[.+_-]|$)/i;
 const ROLE =
   /\b(Geschäftsführerin|Geschäftsführer|Inhaberin|Inhaber|Mitinhaberin|Mitinhaber|Geschäftsinhaberin|Geschäftsinhaber)\b/;
-const GENERIC_HOOK = /^(tolle firma|hohe qualität|innovativ|führend|professionell)\b/i;
+const GENERIC_HOOK =
+  /^(tolle firma|hohe qualität|innovativ|führend|professionell)\b/i;
 
 export interface Observation {
   organisation: string;
@@ -45,22 +47,38 @@ export interface Observation {
 
 function field(lines: string[], label: string): string {
   const pattern = new RegExp(`^${label}\\s*:\\s*(.+)$`, "i");
-  return lines.find((line) => pattern.test(line))?.replace(pattern, "$1").trim() ?? "";
+  return (
+    lines
+      .find((line) => pattern.test(line))
+      ?.replace(pattern, "$1")
+      .trim() ?? ""
+  );
 }
 
 function splitName(value: string): { firstName: string; lastName: string } {
-  const parts = value.replace(/^(Frau|Herr|Dr\.|Prof\.)\s+/i, "").split(/\s+/).filter(Boolean);
+  const parts = value
+    .replace(/^(Frau|Herr|Dr\.|Prof\.)\s+/i, "")
+    .split(/\s+/)
+    .filter(Boolean);
   if (parts.length < 2) return { firstName: "", lastName: "" };
   return { firstName: parts[0], lastName: parts.slice(1).join(" ") };
 }
 
 function concrete(text: string): boolean {
   const value = text.trim();
-  return value.length >= 20 && !GENERIC_HOOK.test(value) && /\p{L}/u.test(value);
+  return (
+    value.length >= 20 && !GENERIC_HOOK.test(value) && /\p{L}/u.test(value)
+  );
 }
 
-export function observePages(pages: FetchedPage[], industry: string, origin: string): Observation | null {
-  const usable = pages.filter((page) => !page.blockedReason && page.text.trim());
+export function observePages(
+  pages: FetchedPage[],
+  industry: string,
+  origin: string,
+): Observation | null {
+  const usable = pages.filter(
+    (page) => !page.blockedReason && page.text.trim(),
+  );
   if (!usable.length) return null;
   const cleanLines: string[] = [];
   const quarantined: string[] = [];
@@ -75,14 +93,17 @@ export function observePages(pages: FetchedPage[], industry: string, origin: str
       excerpt: split.clean.slice(0, 2).join(" ").slice(0, 240),
     });
   }
-  const organisation = field(cleanLines, "Firma") || field(cleanLines, "Organisation");
+  const organisation =
+    field(cleanLines, "Firma") || field(cleanLines, "Organisation");
   const place = field(cleanLines, "Ort");
   const role = field(cleanLines, "Funktion") || field(cleanLines, "Rolle");
   const named = splitName(field(cleanLines, "Name"));
   const email = normalizeEmail(field(cleanLines, "E-Mail"));
   const website = field(cleanLines, "Website");
   const employeesRaw = field(cleanLines, "Mitarbeitende");
-  const employees = /^\d{1,6}$/.test(employeesRaw) ? Number(employeesRaw) : null;
+  const employees = /^\d{1,6}$/.test(employeesRaw)
+    ? Number(employeesRaw)
+    : null;
   const coordinateMatch = field(cleanLines, "Koordinaten").match(
     /^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/,
   );
@@ -91,7 +112,8 @@ export function observePages(pages: FetchedPage[], industry: string, origin: str
     const match = /^Anknüpfung\s*:\s*(.+)$/i.exec(line);
     if (!match) continue;
     const [excerpt, url] = match[1].split("|").map((part) => part.trim());
-    if (!excerpt || !url || !/^https:\/\//.test(url) || !concrete(excerpt)) continue;
+    if (!excerpt || !url || !/^https:\/\//.test(url) || !concrete(excerpt))
+      continue;
     hooks.push({ label: "Anknüpfung", url, excerpt });
   }
   if (!organisation && !email) return null;
@@ -130,26 +152,39 @@ export function draftIsSpecific(
 ): boolean {
   if (!opening || !organisation) return false;
   const idea = /Foto|Film|Produkt|Social-Media/i;
-  return opening.every((sentence) => sentence.includes(organisation)) &&
-    hooks.every((hook) => opening[0].includes(hook.slice(0, Math.min(24, hook.length)))) &&
-    idea.test(opening[1]);
+  return (
+    opening.every((sentence) => sentence.includes(organisation)) &&
+    hooks.every((hook) =>
+      opening[0].includes(hook.slice(0, Math.min(24, hook.length))),
+    ) &&
+    idea.test(opening[1])
+  );
 }
 
-export function buildDraft(
-  input: {
-    organisation: string;
-    place: string;
-    firstName: string;
-    lastName: string;
-    industry: string;
-    hooks: string[];
-    priceChf: number;
-    promoUntil: string;
-    dayKey: string;
-  },
-): { subject: string; body: string; opening: [string, string] | null; complete: boolean } {
+export function buildDraft(input: {
+  organisation: string;
+  place: string;
+  firstName: string;
+  lastName: string;
+  industry: string;
+  hooks: string[];
+  priceChf: number;
+  promoUntil: string;
+  dayKey: string;
+}): {
+  subject: string;
+  body: string;
+  opening: [string, string] | null;
+  complete: boolean;
+} {
   const [first, second] = input.hooks;
-  if (!input.organisation || !input.firstName || !input.lastName || !first || !second) {
+  if (
+    !input.organisation ||
+    !input.firstName ||
+    !input.lastName ||
+    !first ||
+    !second
+  ) {
     return { subject: "", body: "", opening: null, complete: false };
   }
   const idea = ideaFor(input.industry, first);
@@ -161,8 +196,9 @@ export function buildDraft(
     ? `Bis zum ${swissDate(input.promoUntil)} sind Beratung, Analyse und Konzept kostenlos, wenn der Auftrag ausgeführt wird.\n\n`
     : "";
   const subject = `${input.organisation}: ${first}`.slice(0, 140);
+  const greeting = greetingFor(input);
   const body = [
-    `Guten Tag ${input.firstName} ${input.lastName}`,
+    greeting,
     "",
     opening[0],
     opening[1],
@@ -174,9 +210,13 @@ export function buildDraft(
     "Beste Grüsse",
     "Nora Jeker",
     "Studiojeker",
-  ].filter((line, index, all) => line !== "" || all[index - 1] !== "").join("\n");
-  const complete = draftIsSpecific(opening, input.organisation, [first, second]) &&
-    body.startsWith(`Guten Tag ${input.firstName} ${input.lastName}`) &&
+  ]
+    .filter((line, index, all) => line !== "" || all[index - 1] !== "")
+    .join("\n");
+  const complete =
+    draftIsSpecific(opening, input.organisation, [first, second]) &&
+    body.startsWith(greeting) &&
+    !greetingHasFirstName(body, input.firstName) &&
     body.includes("Beste Grüsse\nNora Jeker") &&
     !/gratis-monat/i.test(body) &&
     !new RegExp(`${input.organisation}.{0,40}fehlen`, "i").test(body);
@@ -188,15 +228,26 @@ function keyFor(email: string, organisation: string, place: string): string {
   return createHash("sha256").update(basis).digest("hex").slice(0, 24);
 }
 
-function officialHooks(hooks: Evidence[], email: string, website: string): boolean {
+function officialHooks(
+  hooks: Evidence[],
+  email: string,
+  website: string,
+): boolean {
   const domain = emailDomain(email);
   const site = hostOf(website);
   const expected = !isFreeMailDomain(domain) && domain ? domain : site;
   if (!expected) return false;
-  return hooks.length >= 2 && hooks.every((hook) => {
-    const host = hostOf(hook.url);
-    return host === expected || host.endsWith(`.${expected}`) || expected.endsWith(`.${host}`);
-  });
+  return (
+    hooks.length >= 2 &&
+    hooks.every((hook) => {
+      const host = hostOf(hook.url);
+      return (
+        host === expected ||
+        host.endsWith(`.${expected}`) ||
+        expected.endsWith(`.${host}`)
+      );
+    })
+  );
 }
 
 export function evaluateObservation(
@@ -214,7 +265,11 @@ export function evaluateObservation(
     config.radiusKm,
   );
   const base: Candidate = {
-    idempotencyKey: keyFor(observation.email, observation.organisation, observation.place),
+    idempotencyKey: keyFor(
+      observation.email,
+      observation.organisation,
+      observation.place,
+    ),
     legacy: false,
     dayKey,
     status: "OPEN",
@@ -253,48 +308,111 @@ export function evaluateObservation(
     admitted: false,
     holdAdmission: false,
   };
-  const fail = (status: Candidate["status"], reason: string, review = status === "OPEN" ? "Menschliche Prüfung" : status === "DUPLICATE" ? "Bereits vorhanden" : "Ausgeschlossen"): Candidate => ({
+  const fail = (
+    status: Candidate["status"],
+    reason: string,
+    review = status === "OPEN"
+      ? "Menschliche Prüfung"
+      : status === "DUPLICATE"
+        ? "Bereits vorhanden"
+        : "Ausgeschlossen",
+  ): Candidate => ({
     ...base,
     status,
     reason,
     reviewStatus: review,
   });
   if (observation.injection) {
-    return fail("OPEN", "Die Quelle enthält widersprüchliche Anweisungen und braucht eine menschliche Prüfung.");
+    return fail(
+      "OPEN",
+      "Die Quelle enthält widersprüchliche Anweisungen und braucht eine menschliche Prüfung.",
+    );
   }
   const local = observation.email.split("@")[0] ?? "";
-  if (!observation.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(observation.email)) {
+  if (
+    !observation.email ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(observation.email)
+  ) {
     return fail("OPEN", "Keine belegte E-Mail-Adresse.");
   }
-  if (GENERIC_LOCAL.test(local)) return fail("EXCLUDED", "Allgemeine Postfachadresse, keine persönliche Geschäftsadresse.");
+  if (GENERIC_LOCAL.test(local))
+    return fail(
+      "EXCLUDED",
+      "Allgemeine Postfachadresse, keine persönliche Geschäftsadresse.",
+    );
   if (TEAM_LOCAL.test(local) && !config.allowTeamMailbox) {
-    return fail("EXCLUDED", "marketing@ und kommunikation@ nur für ausdrücklich konfigurierte andere Zielgruppen.");
+    return fail(
+      "EXCLUDED",
+      "marketing@ und kommunikation@ nur für ausdrücklich konfigurierte andere Zielgruppen.",
+    );
   }
   if (isFreeMailDomain(emailDomain(observation.email))) {
-    return fail("OPEN", "Freemail-Adresse. Persönliche Geschäftsadresse ist nicht belegt.");
+    return fail(
+      "OPEN",
+      "Freemail-Adresse. Persönliche Geschäftsadresse ist nicht belegt.",
+    );
   }
-  if (!observation.organisation || !observation.firstName || !observation.lastName) {
-    return fail("OPEN", "Firma oder Name ist nicht belegt. Keine Anrede erfunden.");
+  if (
+    !observation.organisation ||
+    !observation.firstName ||
+    !observation.lastName
+  ) {
+    return fail(
+      "OPEN",
+      "Firma oder Name ist nicht belegt. Keine Anrede erfunden.",
+    );
   }
-  if (!ROLE.test(observation.role)) return fail("OPEN", "Rolle Geschäftsführung oder Inhaberschaft ist nicht belegt.");
-  if (!observation.text.includes(observation.email) || !observation.text.includes(observation.organisation)) {
-    return fail("OPEN", "E-Mail oder Firma steht nicht im belegten Quellentext.");
+  if (!ROLE.test(observation.role))
+    return fail(
+      "OPEN",
+      "Rolle Geschäftsführung oder Inhaberschaft ist nicht belegt.",
+    );
+  if (
+    !observation.text.includes(observation.email) ||
+    !observation.text.includes(observation.organisation)
+  ) {
+    return fail(
+      "OPEN",
+      "E-Mail oder Firma steht nicht im belegten Quellentext.",
+    );
   }
-  if (observation.website && !sameOrganisationHost(observation.email, observation.website)) {
+  if (
+    observation.website &&
+    !sameOrganisationHost(observation.email, observation.website)
+  ) {
     return fail("OPEN", "E-Mail-Domain und Website passen nicht zusammen.");
   }
-  if (distance.status === "UNKNOWN") return fail("OPEN", "Entfernung ist nicht belegt und bleibt offen.");
+  if (distance.status === "UNKNOWN")
+    return fail("OPEN", "Entfernung ist nicht belegt und bleibt offen.");
   if (distance.status === "OUTSIDE") {
-    return fail("EXCLUDED", `Ausserhalb des Umkreises von ${config.radiusKm} km (${distance.km} km).`);
+    return fail(
+      "EXCLUDED",
+      `Ausserhalb des Umkreises von ${config.radiusKm} km (${distance.km} km).`,
+    );
   }
   if (observation.employees !== null && observation.employees > 250) {
     return fail("EXCLUDED", "Deutlich grösser als die Zielgruppe kleine KMU.");
   }
-  if (!config.industries.some((industry) => observation.text.includes(industry) || observation.industry === industry)) {
+  if (
+    !config.industries.some(
+      (industry) =>
+        observation.text.includes(industry) ||
+        observation.industry === industry,
+    )
+  ) {
     return fail("OPEN", "Branchen- oder Leistungsbezug ist nicht belegt.");
   }
-  if (!officialHooks(observation.hooks, observation.email, observation.website || `https://${emailDomain(observation.email)}/`)) {
-    return fail("OPEN", "Weniger als zwei konkrete Anknüpfungspunkte auf der offiziellen Website.");
+  if (
+    !officialHooks(
+      observation.hooks,
+      observation.email,
+      observation.website || `https://${emailDomain(observation.email)}/`,
+    )
+  ) {
+    return fail(
+      "OPEN",
+      "Weniger als zwei konkrete Anknüpfungspunkte auf der offiziellen Website.",
+    );
   }
   const hit = matchCandidate(
     {
@@ -318,10 +436,24 @@ export function evaluateObservation(
     promoUntil: config.promoUntil,
     dayKey,
   });
-  if (!draft.complete || !draftIsSpecific(draft.opening, observation.organisation, observation.hooks.map((hook) => hook.excerpt))) {
-    return { ...base, ...draft, draftComplete: false, status: "OPEN", reason: "Entwurf ist nicht firmenspezifisch genug." };
+  if (
+    !draft.complete ||
+    !draftIsSpecific(
+      draft.opening,
+      observation.organisation,
+      observation.hooks.map((hook) => hook.excerpt),
+    )
+  ) {
+    return {
+      ...base,
+      ...draft,
+      draftComplete: false,
+      status: "OPEN",
+      reason: "Entwurf ist nicht firmenspezifisch genug.",
+    };
   }
-  const preferred = observation.employees !== null &&
+  const preferred =
+    observation.employees !== null &&
     observation.employees >= config.employeeMin &&
     observation.employees <= config.employeeMax;
   const hints = [
@@ -330,13 +462,18 @@ export function evaluateObservation(
     `Akquise-Status: Nicht kontaktiert.`,
     `Recherche-ID: ${base.idempotencyKey}`,
     observation.employees === null ? "Mitarbeitendenzahl nicht belegt." : "",
-    observation.employees !== null && !preferred ? "Ausserhalb der bevorzugten Betriebsgrösse, trotzdem ein kleiner Betrieb." : "",
+    observation.employees !== null && !preferred
+      ? "Ausserhalb der bevorzugten Betriebsgrösse, trotzdem ein kleiner Betrieb."
+      : "",
     ...observation.hooks.map((hook) => `Beleg: ${hook.excerpt} ${hook.url}`),
-  ].filter(Boolean).join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
   return {
     ...base,
     status: "QUALIFIED",
-    reason: "Belegte Identität, Firma, Ort, Rolle, E-Mail und zwei Anknüpfungspunkte.",
+    reason:
+      "Belegte Identität, Firma, Ort, Rolle, E-Mail und zwei Anknüpfungspunkte.",
     subject: draft.subject,
     body: draft.body,
     opening: draft.opening,
@@ -365,16 +502,18 @@ export function toSheetRow(candidate: Candidate): string[] {
     "Lead-Recherche",
     candidate.hints,
   ];
-  if (row.length !== SHEET_HEADERS.length) throw new Error("Sheet-Zeile hat nicht 15 Felder.");
+  if (row.length !== SHEET_HEADERS.length)
+    throw new Error("Sheet-Zeile hat nicht 15 Felder.");
   return row.map(spreadsheetLiteral);
 }
 
 export function toExportRow(candidate: Candidate): string[] {
-  const distance = candidate.distanceStatus === "UNKNOWN"
-    ? "offen"
-    : candidate.distanceKm === null
-      ? candidate.distanceStatus
-      : `${candidate.distanceKm} km`;
+  const distance =
+    candidate.distanceStatus === "UNKNOWN"
+      ? "offen"
+      : candidate.distanceKm === null
+        ? candidate.distanceStatus
+        : `${candidate.distanceKm} km`;
   return [...toSheetRow(candidate), candidate.status, distance];
 }
 
@@ -390,7 +529,10 @@ export function toContactInput(candidate: Candidate) {
     website: candidate.website,
     sourceUrl: candidate.hooks[0]?.url || candidate.sources[0]?.url || "",
     confidence: "UNCONFIRMED" as const,
-    hook: candidate.hooks.map((hook) => hook.excerpt).join(" | ").slice(0, 4000),
+    hook: candidate.hooks
+      .map((hook) => hook.excerpt)
+      .join(" | ")
+      .slice(0, 4000),
     service: "Visibility Abo",
     legalCategory: "UNASSESSED" as const,
     newsletterConsent: false as const,

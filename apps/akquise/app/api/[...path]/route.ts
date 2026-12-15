@@ -47,8 +47,10 @@ import { logoBytes } from "@/lib/studio/config";
 import { NextRequest, NextResponse } from "next/server";
 import {
   mailScheduleState,
+  mailPacePreview,
   mailScheduleMutation,
 } from "../../../lib/mail-schedule";
+import { zurichInstant } from "../../../lib/mail-clock";
 import { cookies } from "next/headers";
 import { z, ZodError } from "zod";
 import { Prisma } from "@prisma/client";
@@ -253,6 +255,24 @@ async function handler(
       }
       throw new PolicyError("Nicht gefunden.", 404);
     }
+    if (route === "mail-schedule/pace" && req.method === "GET") {
+      const params = new URL(req.url).searchParams;
+      const count = Math.min(
+        Math.max(Number(params.get("count")) || 0, 0),
+        500,
+      );
+      let start = new Date();
+      if (params.get("date") && params.get("time")) {
+        try {
+          start = zurichInstant(params.get("date")!, params.get("time")!);
+        } catch {
+          throw new PolicyError("Datum oder Uhrzeit ist ungültig.");
+        }
+      }
+      return NextResponse.json(await mailPacePreview(count, start), {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     if (route === "mail-schedule" && req.method === "GET")
       return NextResponse.json(await mailScheduleState(), {
         headers: { "Cache-Control": "no-store" },
@@ -410,9 +430,14 @@ async function handler(
     if (route === "drive/status" && req.method === "GET") {
       const headers = { "Cache-Control": "no-store, private" };
       if (req.nextUrl.searchParams.get("masterlist") === "1")
-        return NextResponse.json(await masterlistDriveNotice(user.id), { headers });
+        return NextResponse.json(await masterlistDriveNotice(user.id), {
+          headers,
+        });
       return NextResponse.json(
-        await driveStatus(user.id, req.nextUrl.searchParams.get("probe") === "1"),
+        await driveStatus(
+          user.id,
+          req.nextUrl.searchParams.get("probe") === "1",
+        ),
         { headers },
       );
     }
@@ -568,7 +593,8 @@ async function handler(
         headers: { "Cache-Control": "no-store" },
       });
     if (route === "lead-research/export" && req.method === "GET") {
-      const format = req.nextUrl.searchParams.get("format") === "csv" ? "csv" : "xlsx";
+      const format =
+        req.nextUrl.searchParams.get("format") === "csv" ? "csv" : "xlsx";
       const file = await leadResearchExport(format);
       return new NextResponse(new Uint8Array(file.body), {
         headers: {
@@ -616,16 +642,31 @@ async function handler(
       const recipients = contacts.map((contact) => contact.email);
       const [prior, pending, blocked] = await Promise.all([
         db.delivery.findMany({
-          where: { recipient: { in: recipients }, status: { in: ["SENT", "SENDING", "UNKNOWN", "SEND_READY", "REPLIED"] } },
-          distinct: ["recipient"], select: { recipient: true },
+          where: {
+            recipient: { in: recipients },
+            status: {
+              in: ["SENT", "SENDING", "UNKNOWN", "SEND_READY", "REPLIED"],
+            },
+          },
+          distinct: ["recipient"],
+          select: { recipient: true },
         }),
         db.mailQueueItem.findMany({
-          where: { recipient: { in: recipients }, status: { in: ["QUEUED", "SENDING", "UNKNOWN"] } },
-          distinct: ["recipient"], select: { recipient: true },
+          where: {
+            recipient: { in: recipients },
+            status: { in: ["QUEUED", "SENDING", "UNKNOWN"] },
+          },
+          distinct: ["recipient"],
+          select: { recipient: true },
         }),
-        db.suppression.findMany({ where: { email: { in: recipients } }, select: { email: true } }),
+        db.suppression.findMany({
+          where: { email: { in: recipients } },
+          select: { email: true },
+        }),
       ]);
-      const unavailable = new Set([...prior, ...pending].map((item) => item.recipient));
+      const unavailable = new Set(
+        [...prior, ...pending].map((item) => item.recipient),
+      );
       const suppressed = new Set(blocked.map((item) => item.email));
       return NextResponse.json({
         user: { id: user.id, name: user.name },
@@ -687,7 +728,12 @@ async function handler(
       throw new PolicyError("Anfrage zu gross.", 413);
     const body: unknown = await jsonBody(req, maxJsonBytes);
     if (route === "lead-research/start")
-      return NextResponse.json(await leadResearchStart(user.id, body && typeof body === "object" ? body : {}));
+      return NextResponse.json(
+        await leadResearchStart(
+          user.id,
+          body && typeof body === "object" ? body : {},
+        ),
+      );
     if (route === "lead-research/pause")
       return NextResponse.json(await leadResearchPause(user.id));
     if (route === "lead-research/resume")

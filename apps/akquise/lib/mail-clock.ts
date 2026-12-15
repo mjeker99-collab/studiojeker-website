@@ -42,7 +42,10 @@ export function zurichFields(now = new Date()) {
 // Wall-clock Europe/Zurich to one UTC instant. Missing DST times throw.
 // A repeated time on the autumn change uses the earlier instant.
 export function zurichInstant(date: string, time: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+  )
     throw new Error("Datum oder Uhrzeit ist ungültig.");
   const [hour, minute] = time.split(":").map(Number);
   const wanted = hour * 60 + minute;
@@ -55,11 +58,17 @@ export function zurichInstant(date: string, time: string) {
     if (local.date === date && local.minute === wanted) matches.push(candidate);
   }
   if (!matches.length)
-    throw new Error("Diese Uhrzeit gibt es in der Schweiz an diesem Tag nicht.");
+    throw new Error(
+      "Diese Uhrzeit gibt es in der Schweiz an diesem Tag nicht.",
+    );
   matches.sort((a, b) => a.getTime() - b.getTime());
   return matches[0];
 }
-export function futureZurichInstant(date: string, time: string, now = new Date()) {
+export function futureZurichInstant(
+  date: string,
+  time: string,
+  now = new Date(),
+) {
   const instant = zurichInstant(date, time);
   if (instant.getTime() + 60000 <= now.getTime())
     throw new Error("Der Zeitpunkt liegt in der Vergangenheit.");
@@ -118,7 +127,7 @@ export function nextMailSlot(
     now.getTime(),
     schedule.lastClaimAt
       ? new Date(schedule.lastClaimAt).getTime() +
-          schedule.intervalMinutes * 60000
+          mailGapMs(schedule.intervalMinutes, schedule.lastClaimAt)
       : 0,
   );
   let candidate = new Date(earliest);
@@ -134,4 +143,76 @@ export function nextMailSlot(
     );
   }
   return null;
+}
+
+// Deliverability: never send in a fixed machine rhythm and never faster than
+// every few minutes, regardless of the stored setting. The jitter is derived
+// from the previous claim, so every worker instance computes the same gap.
+export const minimumMailGapMinutes = 3;
+export function mailGapRange(intervalMinutes: number) {
+  const min = Math.max(intervalMinutes, minimumMailGapMinutes);
+  return { min, max: min + Math.ceil((min * 2) / 3) };
+}
+export function mailGapMs(
+  intervalMinutes: number,
+  lastClaimAt?: Date | string | null,
+) {
+  const { min, max } = mailGapRange(intervalMinutes);
+  if (!lastClaimAt) return min * 60000;
+  const seed = new Date(lastClaimAt).getTime();
+  // Integer hash (Mulberry32 step) -> fraction in [0, 1).
+  let t = (seed ^ (seed / 4294967296)) >>> 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  const fraction = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  return Math.round((min + fraction * (max - min)) * 60000);
+}
+export function mailGapElapsed(
+  schedule: { intervalMinutes: number; lastClaimAt?: Date | string | null },
+  now = new Date(),
+) {
+  return (
+    !schedule.lastClaimAt ||
+    now.getTime() - new Date(schedule.lastClaimAt).getTime() >=
+      mailGapMs(schedule.intervalMinutes, schedule.lastClaimAt)
+  );
+}
+
+// Preview only: average gap, business window and daily limit. The worker
+// rechecks everything before each single send.
+export function estimateMailFinish(
+  count: number,
+  schedule: {
+    weekdaysOnly: boolean;
+    startHour: number;
+    endHour: number;
+    intervalMinutes: number;
+  },
+  dailyLimit: number,
+  sentToday: number,
+  start: Date,
+) {
+  if (count < 1) return null;
+  const { min, max } = mailGapRange(schedule.intervalMinutes);
+  const average = ((min + max) / 2) * 60000;
+  let at = new Date(start);
+  let day = localMailTime(at).date;
+  let usedToday = sentToday;
+  let days = 1;
+  for (let sent = 0; sent < count;) {
+    if (localMailTime(at).date !== day) {
+      day = localMailTime(at).date;
+      usedToday = 0;
+      days++;
+    }
+    if (usedToday >= dailyLimit || !insideMailWindow(schedule, at)) {
+      at = new Date((Math.floor(at.getTime() / 900000) + 1) * 900000);
+      if (days > 60) return null;
+      continue;
+    }
+    sent++;
+    usedToday++;
+    if (sent < count) at = new Date(at.getTime() + average);
+  }
+  return { finish: at, days };
 }

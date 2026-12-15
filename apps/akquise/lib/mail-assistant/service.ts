@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { greetingFor, withGreeting } from "../salutation";
 import { db } from "../db";
 import { hubActor } from "../hub/workflow";
 import { PolicyError } from "../policy";
@@ -11,11 +12,7 @@ import {
   mailAssistantResult,
 } from "./input";
 import { z } from "zod";
-import {
-  isTeamMailbox,
-  normalizeEmail,
-  personKey,
-} from "../contact-identity";
+import { isTeamMailbox, normalizeEmail, personKey } from "../contact-identity";
 import { contactInput } from "../import";
 import { importContacts, editDraft } from "../workflow";
 import { blockedAiMessage, qualifyResearchLead } from "./qualify";
@@ -163,6 +160,9 @@ export async function assistMail(
           organisation: d.contact.organisation,
           firstName: d.contact.firstName,
           lastName: d.contact.lastName,
+          greeting: isTeamMailbox(d.contact.email)
+            ? "Guten Tag"
+            : greetingFor(d.contact),
           industry: d.contact.industry,
           hook: d.contact.hook,
           service: d.contact.service,
@@ -295,7 +295,9 @@ export async function applyMailAssistant(
         return [];
       }
       known.emails.add(decision.email);
-      known.keys.add(personKey(lead.firstName, lead.lastName, lead.organisation));
+      known.keys.add(
+        personKey(lead.firstName, lead.lastName, lead.organisation),
+      );
       return [{ lead, decision }];
     });
     const grouped = [...new Set(excluded)].map((reason) => ({
@@ -361,10 +363,14 @@ export async function applyMailAssistant(
           "Kontakt wurde geändert. Mailvorschau aktualisieren.",
           409,
         );
+      // Anrede nie mit Vornamen, auch wenn GPT eine andere Anrede schreibt.
+      const body = isTeamMailbox(d.contact.email)
+        ? m.body
+        : withGreeting(m.body, greetingFor(d.contact));
       if (
         d.version === m.version + 1 &&
         current.subject === m.subject &&
-        current.body === m.body
+        current.body === body
       ) {
         results.push({
           id: m.id,
@@ -388,7 +394,7 @@ export async function applyMailAssistant(
       await editDraft(actor, m.id, m.version, {
         recipient: d.versions[0].recipient,
         subject: m.subject,
-        body: m.body,
+        body,
       });
       results.push({
         id: m.id,

@@ -192,8 +192,8 @@ Anknüpfung: Lehrlingsprojekt Sitzbank für die Schulanlage | https://sicherholz
   } });
   assert.equal(promoActive("2026-11-30", "2026-11-30"), true);
   assert.equal(promoActive("2026-12-01", "2026-11-30"), false);
-  assert.match(active.body, /Guten Tag Lena Holz/);
-  assert.doesNotMatch(active.body, /Herr|Frau|Gratis-Monat/i);
+  assert.match(active.body, /^Guten Tag Frau Holz\n/);
+  assert.doesNotMatch(active.body, /Lena|Gratis-Monat/i);
   assert.match(active.body, /kostenlos/);
   assert.match(active.body, /Neue Werkstatt/);
   assert.match(active.body, /Lehrlingsprojekt/);

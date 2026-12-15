@@ -317,7 +317,7 @@ for (const [width, height] of [
     await expect(
       page.getByRole("checkbox", { name: /gebe genau diesen Versand frei/ }),
     ).not.toBeChecked();
-    await page.getByLabel("Sofort senden").check();
+    await page.getByLabel("Ab sofort senden (gestaffelt)").check();
     await page.getByLabel("Versand planen").check();
     await page.getByLabel("Datum (Europe/Zurich)").fill("2026-12-01");
     await page.getByLabel("Uhrzeit (Europe/Zurich)").fill("10:30");
@@ -329,7 +329,7 @@ for (const [width, height] of [
     });
     await expect(scheduleLabel).toBeEnabled();
     if (width !== 1024) {
-      await page.getByLabel("Sofort senden").check();
+      await page.getByLabel("Ab sofort senden (gestaffelt)").check();
       await page.screenshot({
         path: `.local/acquisition-previews/akquise-step4-${width}.png`,
         fullPage: true,
@@ -478,7 +478,11 @@ test.describe("Akquise auf dem Touchscreen", () => {
         .tap();
       await page.getByRole("button", { name: "Weiter zum Versand" }).tap();
       await page
-        .getByLabel(mode === "immediate" ? "Sofort senden" : "Versand planen")
+        .getByLabel(
+          mode === "immediate"
+            ? "Ab sofort senden (gestaffelt)"
+            : "Versand planen",
+        )
         .tap();
       if (mode === "scheduled") {
         await page.getByLabel("Datum (Europe/Zurich)").fill("2032-12-01");
@@ -500,4 +504,57 @@ test.describe("Akquise auf dem Touchscreen", () => {
       expect(state.planBody()?.mode).toBe(mode);
     });
   }
+});
+
+test("SO-003: ausgeschalteter Versand sperrt «Ab sofort senden» und erklärt das Einplanen", async ({
+  page,
+}) => {
+  const state = await install(page, 3, true);
+  await page.route("**/api/mail-schedule/pace**", (route) =>
+    route.fulfill({
+      json: {
+        gapMin: 2,
+        gapMax: 4,
+        windowLabel: "Mo–Fr 08–17 Uhr",
+        limit: 100,
+        first: new Date().toISOString(),
+        finish: null,
+        days: null,
+        production: false,
+        sendingEnabled: false,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Akquise$/ }).click();
+  await page.getByRole("button", { name: "Alle", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Personalisierte Mails erstellen",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Mails prüfen", exact: true }).click();
+  await page
+    .getByRole("checkbox", { name: /ausgewählten Mails geprüft/ })
+    .check();
+  await page.getByRole("button", { name: "Weiter zum Versand" }).click();
+  await page.getByLabel("Ab sofort senden (gestaffelt)").check();
+  await expect(page.locator(".wizard-pace[role=alert]")).toContainText(
+    "Der Mailversand ist zurzeit ausgeschaltet",
+  );
+  await page
+    .getByRole("checkbox", { name: /gebe genau diesen Versand frei/ })
+    .check();
+  await expect(
+    page.getByRole("button", { name: /Mails ab sofort gestaffelt senden/ }),
+  ).toBeDisabled();
+  await page.getByLabel("Versand planen").check();
+  await page
+    .getByRole("checkbox", { name: /gebe genau diesen Versand frei/ })
+    .check();
+  await expect(
+    page.getByRole("button", { name: /Mails für .* einplanen/ }),
+  ).toBeEnabled();
+  expect(state.plans()).toBe(0);
 });

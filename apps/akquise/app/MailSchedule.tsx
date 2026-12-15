@@ -1,6 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
-import { insideMailWindow, nextMailSlot } from "../lib/mail-clock";
+import {
+  insideMailWindow,
+  mailGapRange,
+  minimumMailGapMinutes,
+  nextMailSlot,
+} from "../lib/mail-clock";
 type Schedule = {
   lastClaimAt?: string | null;
   revision: number;
@@ -155,13 +160,15 @@ export default function MailSchedule({
       setShowStart(false);
       await load(true);
       setNotice(
-        action === "pause"
-          ? "Automatik pausiert. Ein bereits laufender Versand kann noch abgeschlossen werden."
-          : action === "enqueue"
-            ? "Auswahl verarbeitet. Ergebnisse stehen unter der Auswahl."
-            : action === "settings" && (body as { enabled?: boolean }).enabled
-              ? "Automatik aktiviert. Versand erfolgt im angezeigten Zeitfenster."
-              : "Zeitplan gespeichert.",
+        action === "cancel-all"
+          ? `${json.cancelled ?? 0} wartende Mails gestoppt. Die Entwürfe bleiben erhalten und können neu eingeplant werden.`
+          : action === "pause"
+            ? "Automatik pausiert. Eingeplante Mails laufen weiter – zum Stoppen «Alle wartenden Mails stoppen» wählen."
+            : action === "enqueue"
+              ? "Auswahl verarbeitet. Ergebnisse stehen unter der Auswahl."
+              : action === "settings" && (body as { enabled?: boolean }).enabled
+                ? "Automatik aktiviert. Versand erfolgt im angezeigten Zeitfenster."
+                : "Zeitplan gespeichert.",
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Aktion fehlgeschlagen.");
@@ -239,7 +246,7 @@ export default function MailSchedule({
               ? "Keine weiteren Mails eingeplant."
               : !insideMailWindow(data.schedule)
                 ? "Wartet auf das nächste Versandfenster."
-                : `Versand läuft im Abstand von ${data.schedule.intervalMinutes === 1 ? "1 Minute" : `${data.schedule.intervalMinutes} Minuten`}. Der Status wird alle 30 Sekunden aktualisiert.`;
+                : `Versand läuft einzeln im wechselnden Abstand von ${mailGapRange(data.schedule.intervalMinutes).min}–${mailGapRange(data.schedule.intervalMinutes).max} Minuten. Der Status wird alle 30 Sekunden aktualisiert.`;
   const nextSlot =
     data &&
     data.schedule.enabled &&
@@ -268,7 +275,9 @@ export default function MailSchedule({
   const capacity = settings
     ? Math.ceil(
         ((settings.endHour - settings.startHour) * 60) /
-          settings.intervalMinutes,
+          ((mailGapRange(settings.intervalMinutes).min +
+            mailGapRange(settings.intervalMinutes).max) /
+            2),
       )
     : 0;
   if (observerOnly) return null;
@@ -351,15 +360,13 @@ export default function MailSchedule({
             {data.schedule.weekdaysOnly ? "Montag bis Freitag" : "Jeden Tag"},{" "}
             {String(data.schedule.startHour).padStart(2, "0")}:00–
             {String(data.schedule.endHour).padStart(2, "0")}:00 Uhr ·{" "}
-            {data.schedule.intervalMinutes === 1
-              ? "jede Minute eine Mail"
-              : `alle ${data.schedule.intervalMinutes} Minuten eine Mail`}
+            {`alle ${mailGapRange(data.schedule.intervalMinutes).min}–${mailGapRange(data.schedule.intervalMinutes).max} Minuten eine Mail`}
             .
           </p>
           <p className="panel-note">
-            Das Zeitfenster gilt für den laufenden Zeitplan. Mails, die du in
-            Schritt 4 sofort sendest oder auf einen Zeitpunkt planst, gehen zum
-            gewählten Zeitpunkt hinaus, auch ausserhalb dieses Fensters.
+            Alle Mails gehen nur innerhalb dieses Zeitfensters hinaus, auch
+            solche, die du in Schritt 4 sofort sendest oder auf einen Zeitpunkt
+            planst. Ausserhalb des Fensters warten sie bis zum nächsten Öffnen.
           </p>
           <div className="actions">
             {onSendNow && count("QUEUED") > 0 && (
@@ -383,13 +390,23 @@ export default function MailSchedule({
                 ) →
               </button>
             )}
+            {data.items.some((i) => i.status === "QUEUED") && (
+              <button
+                className="secondary"
+                disabled={busy || reviewBusy}
+                onClick={() => void mutate("cancel-all", {})}
+              >
+                Alle wartenden Mails stoppen (
+                {data.items.filter((i) => i.status === "QUEUED").length})
+              </button>
+            )}
             {data.schedule.enabled ? (
               <button
                 className="secondary"
                 disabled={busy || reviewBusy}
                 onClick={() => void mutate("pause", {})}
               >
-                Versand pausieren
+                Automatik pausieren
               </button>
             ) : (
               <button
@@ -401,6 +418,25 @@ export default function MailSchedule({
               </button>
             )}
           </div>
+          {(data.items.some((i) => i.status === "QUEUED") ||
+            data.schedule.enabled) && (
+            <ul className="panel-note">
+              {data.items.some((i) => i.status === "QUEUED") && (
+                <li>
+                  <strong>Alle wartenden Mails stoppen:</strong> Noch nicht
+                  versendete Mails werden aus der Warteschlange genommen. Die
+                  Entwürfe bleiben erhalten und können neu eingeplant werden.
+                </li>
+              )}
+              {data.schedule.enabled && (
+                <li>
+                  <strong>Automatik pausieren:</strong> Der Zeitplan nimmt keine
+                  weiteren freigegebenen Mails auf. Mails, die bereits
+                  eingeplant sind, gehen trotzdem hinaus.
+                </li>
+              )}
+            </ul>
+          )}
           {showStart && !data.schedule.enabled && (
             <fieldset>
               <legend>Automatischen Versand starten</legend>
@@ -572,10 +608,12 @@ export default function MailSchedule({
                 <details>
                   <summary>Erweitert</summary>
                   <label>
-                    Abstand in Minuten
+                    Mindestabstand in Minuten (mindestens{" "}
+                    {minimumMailGapMinutes}; jede Mail wartet zufällig etwas
+                    länger)
                     <input
                       type="number"
-                      min="1"
+                      min={minimumMailGapMinutes}
                       max="120"
                       value={settings.intervalMinutes}
                       onChange={(e) =>
