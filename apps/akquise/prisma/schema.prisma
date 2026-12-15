@@ -394,6 +394,10 @@ model MailchimpTransfer {
   status     String           @default("PENDING")
   remoteId   String?
   webId      Int?
+  // Set by the Mailchimp test mail; sending requires a test of this exact draft.
+  testedAt     DateTime?
+  scheduledFor DateTime?
+  sentAt       DateTime?
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
 

@@ -18,13 +18,14 @@ import {
 import { NewsletterFields, NewsletterPreview } from "./NewsletterEditor";
 import NewsletterLinkTester from "./NewsletterLinkTester";
 import NewsletterWorkspace from "./NewsletterWorkspace";
+import NewsletterSend from "./NewsletterSend";
 import "./newsletter-workspace.css";
 import "./newsletter-area.css";
 
 type HubState = Awaited<ReturnType<typeof hubState>>;
 type Content = HubState["contents"][number];
 type Step = 1 | 2 | 3;
-type Audiences = { connected: boolean; audiences: { id: string; name: string }[] };
+type Audiences = { connected: boolean; audiences: { id: string; name: string; members?: number | null }[] };
 
 const BASE_TEMPLATE = "master-v7";
 // Newest Studiojeker template first; the empty master template last.
@@ -36,7 +37,7 @@ const DEFAULT_AUDIENCE = "Newsletter-Empfängerinnen und -Empfänger in Mailchim
 const steps: { id: Step; label: string }[] = [
   { id: 1, label: "1 Schreiben" },
   { id: 2, label: "2 Prüfen" },
-  { id: 3, label: "3 An Mailchimp" },
+  { id: 3, label: "3 Versenden" },
 ];
 
 async function post(path: string, body: unknown) {
@@ -160,12 +161,25 @@ export default function NewsletterArea({
     const value = payload(content);
     setEditing(content);
     setForm(value);
-    setStep(preferredStep || (stage === "DRAFT" ? 1 : 3));
+    setStep(preferredStep || (stage === "DRAFT" || stage === "TRASH" ? 1 : 3));
     setReviewed(false);
     setSaveState("saved");
     setSaveError("");
     setChoosing(false);
     setSessionKey((key) => key + 1);
+    // Read the real Mailchimp status for scheduled or unclear sends.
+    const pending = content.mailchimpTransfers.find((t) =>
+      ["SENDING", "UNKNOWN"].includes(t.status) && t.remoteId
+      || (t.status === "SCHEDULED" && t.scheduledFor && new Date(t.scheduledFor).getTime() < Date.now()));
+    if (pending)
+      void post("newsletter-sync/" + pending.id, {})
+        .then(() => loadState())
+        .then((next) => {
+          setData(next);
+          const current = next.contents.find((c) => c.id === content.id);
+          if (current) setEditing(current);
+        })
+        .catch(() => { /* status stays as stored */ });
     requestAnimationFrame(() => {
       editorRef.current?.scrollIntoView({ block: "start" });
       editorRef.current?.focus({ preventScroll: true });
@@ -183,13 +197,13 @@ export default function NewsletterArea({
 
   const dirty = !!form && !!editing && JSON.stringify(form) !== JSON.stringify(editing.versions[0].payload);
 
-  async function run(action: () => Promise<void>, message = "") {
+  async function run(action: () => Promise<void | false>, message = "") {
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await action();
-      if (message) setNotice(message);
+      // An action returns false when the user cancelled a confirmation.
+      if ((await action()) !== false && message) setNotice(message);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Aktion fehlgeschlagen.");
     } finally {
@@ -418,8 +432,11 @@ export default function NewsletterArea({
   const stage = newsletterStage(editing);
   const checks = newsletterChecks(form);
   const checksOk = checks.every((check) => check.ok);
-  const ready = stage === "READY" || stage === "MAILCHIMP";
-  const transfer = editing.mailchimpTransfers.find((t) => t.version === editing.version);
+  const ready = stage !== "DRAFT" && stage !== "TRASH";
+  const sent = editing.mailchimpTransfers.find((t) => t.status === "SENT");
+  const scheduled = editing.mailchimpTransfers.find((t) => t.status === "SCHEDULED");
+  const transfer = sent || scheduled || editing.mailchimpTransfers.find((t) => t.version === editing.version);
+  const sendingEnabled = (data.integrations as { newsletterSending?: boolean }).newsletterSending === true;
   const statusText = saveState === "saving" ? "Wird gespeichert …"
     : saveState === "failed" ? "Noch nicht gespeichert"
       : dirty ? "Änderungen werden gleich gespeichert" : "Alle Änderungen gespeichert";
@@ -446,6 +463,17 @@ export default function NewsletterArea({
           ))}
         </ol>
         {messages}
+        {sent && (
+          <div className="newsletter-warning" role="status">
+            Dieser Newsletter ist bereits versendet. Änderungen erreichen niemanden mehr.{" "}
+            <button type="button" className="quiet" disabled={busy} onClick={() => void create(editing)}>Als neue Ausgabe duplizieren</button>
+          </div>
+        )}
+        {scheduled && !sent && (
+          <div className="newsletter-warning" role="status">
+            Der Versand ist geplant. Änderungen hier werden nicht mitgesendet. Für Korrekturen zuerst im Schritt «Versenden» den Versand stoppen.
+          </div>
+        )}
         {saveState === "failed" && saveError && (
           <p role="alert" className="error">Noch nicht gespeichert: {saveError}</p>
         )}
@@ -548,36 +576,12 @@ export default function NewsletterArea({
 
         {step === 3 && (
           <div className="newsletter-mailchimp">
-            <p>StudioONE versendet keine Newsletter. Hier legst du einen Entwurf in Mailchimp an. Empfänger, Testmail und Versandzeit kontrollierst du danach in Mailchimp.</p>
             {!ready && (
               <p role="status" className="notice">Zuerst prüfen: Im Schritt «Prüfen» bestätigst du, dass alles stimmt.</p>
             )}
-            {ready && transfer && (
-              <section className="newsletter-done" aria-label="In Mailchimp">
-                <p role="status">
-                  {transfer.status === "DRAFT"
-                    ? "✓ Als Entwurf in Mailchimp angelegt. Noch nichts versendet."
-                    : "Übertragung unklar. Bitte in Mailchimp nachsehen."}
-                </p>
-                {transfer.status === "DRAFT" && transfer.remoteId && (
-                  <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => {
-                    if (!window.confirm("Testmail nur an deine eigene Anmeldeadresse senden?")) return;
-                    const response = await fetch("/api/mailchimp/test", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ transferId: transfer.id }),
-                    });
-                    const result = await response.json();
-                    if (!response.ok) throw new Error(result.error || "Testmail fehlgeschlagen.");
-                    setNotice(`Testmail an ${result.recipient} angefordert. Bitte Posteingang prüfen. Kein Versand an die Liste.`);
-                  })}>
-                    Testmail an mich
-                  </button>
-                )}
-              </section>
-            )}
             {ready && !transfer && (
               <>
+                <p>Der Newsletter wird zuerst als Entwurf in Mailchimp angelegt. Danach schickst du dir eine Testmail und versendest ihn.</p>
                 {mailchimpError && <p role="alert">Mailchimp nicht erreichbar: {mailchimpError}</p>}
                 {mailchimp && !mailchimp.connected && (
                   <p>Mailchimp ist noch nicht verbunden. Bitte die Betreuung informieren. Du kannst den Newsletter unten herunterladen.</p>
@@ -587,11 +591,19 @@ export default function NewsletterArea({
                     Empfängerliste in Mailchimp
                     <select value={audienceId} onChange={(e) => setAudienceId(e.target.value)}>
                       <option value="">Liste wählen</option>
-                      {mailchimp.audiences.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                      {mailchimp.audiences.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}{typeof a.members === "number" ? ` (${a.members.toLocaleString("de-CH")} Kontakte)` : ""}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 )}
               </>
+            )}
+            {ready && transfer && (
+              <NewsletterSend transfer={transfer} audiences={mailchimp?.audiences || []} sendingEnabled={sendingEnabled}
+                busy={busy} run={run} refresh={async () => { await reload(editing.id); }} />
             )}
             <details className="newsletter-more">
               <summary>Herunterladen</summary>
@@ -630,18 +642,10 @@ export default function NewsletterArea({
           ))}
           {step === 3 && (!ready ? (
             <button type="button" disabled={busy} onClick={() => void goTo(2)}>Zur Prüfung</button>
-          ) : transfer ? (
-            transfer.remoteId ? (
-              <a className="newsletter-link-button" target="_blank" rel="noopener noreferrer"
-                href={transfer.webId ? `https://admin.mailchimp.com/campaigns/show/?id=${transfer.webId}` : "https://admin.mailchimp.com/campaigns/"}>
-                In Mailchimp öffnen ↗
-              </a>
-            ) : null
-          ) : mailchimp?.connected ? (
+          ) : !transfer && mailchimp?.connected ? (
             <button type="button" disabled={busy || dirty || !audienceId} onClick={() => void run(async () => {
-              const result = await post("mailchimp-transfer/" + editing.id, { version: editing.version, audienceId });
+              await post("mailchimp-transfer/" + editing.id, { version: editing.version, audienceId });
               await reload(editing.id);
-              if (result.url) window.open(result.url, "_blank", "noopener,noreferrer");
             }, "Entwurf in Mailchimp angelegt. Es wurde nichts versendet.")}>
               Entwurf in Mailchimp anlegen
             </button>

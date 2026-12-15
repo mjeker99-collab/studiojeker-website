@@ -78,7 +78,7 @@ test("Newsletter in drei Schritten: duplizieren, schreiben, prüfen, bereit, her
   await expect(page.getByRole("status").filter({ hasText: "bereit für Mailchimp" }).first()).toBeVisible();
   await expect(editor.getByText("Bereit", { exact: true })).toBeVisible();
   // Step 3: no Mailchimp in CI, download stays possible. Nothing is sent.
-  await expect(editor).toContainText("StudioONE versendet keine Newsletter");
+  await expect(editor).toContainText("Der Newsletter wird zuerst als Entwurf in Mailchimp angelegt");
   await editor.getByText("Herunterladen", { exact: true }).click();
   const download = page.waitForEvent("download");
   await editor.getByRole("button", { name: "HTML & Text herunterladen" }).click();

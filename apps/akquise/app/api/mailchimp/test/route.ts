@@ -40,6 +40,7 @@ export async function POST(request: Request) {
     if (!response.ok) {
       return Response.json({ error: `Mailchimp-Testmail konnte nicht ausgelöst werden (HTTP ${response.status}).` }, { status: 502 });
     }
+    await db.mailchimpTransfer.update({ where: { id: transfer.id }, data: { testedAt: new Date() } });
     await db.audit.create({ data: { userId: user.id, action: "MAILCHIMP_TEST_REQUESTED", entityId: transfer.contentId, detail: { transferId: transfer.id, version: transfer.version, recipient: user.email } } });
     return Response.json({ requested: true, recipient, notice: "Mailchimp hat die Testmail angenommen. Bitte Posteingang und Links kontrollieren." });
   } catch {

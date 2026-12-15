@@ -129,3 +129,17 @@
   .newsletter-stage { justify-self: start; }
   .newsletter-next button, .newsletter-next a { flex: 1 1 100%; justify-content: center; }
 }
+.stage-scheduled { background: #fff6dd; color: #6b4a00; border-color: #e8cf86; }
+.stage-sent { background: #1d5b2c; color: #fff; border-color: #1d5b2c; }
+.stage-unclear { background: #fbeaea; color: #7c2323; border-color: #e7b7b7; }
+.newsletter-send { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 12px; background: #fbfcfc; }
+.newsletter-send h3 { margin: 0; }
+.newsletter-send fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.newsletter-send legend { font-weight: 700; margin-bottom: 6px; }
+.newsletter-send .radio { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.newsletter-send .radio input { width: 20px; height: 20px; flex: none; }
+.newsletter-send-when { display: flex; flex-wrap: wrap; gap: 10px; }
+.newsletter-send-when label { display: grid; gap: 4px; margin: 0; }
+.newsletter-send .check { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; }
+.newsletter-send .check input { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.newsletter-warning { background: #fff6dd; border: 1px solid #e8cf86; border-radius: 10px; padding: 12px 14px; }
