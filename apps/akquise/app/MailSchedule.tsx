@@ -364,9 +364,9 @@ export default function MailSchedule({
             .
           </p>
           <p className="panel-note">
-            Das Zeitfenster gilt für den laufenden Zeitplan. Mails, die du in
-            Schritt 4 sofort sendest oder auf einen Zeitpunkt planst, gehen zum
-            gewählten Zeitpunkt hinaus, auch ausserhalb dieses Fensters.
+            Alle Mails gehen nur innerhalb dieses Zeitfensters hinaus, auch
+            solche, die du in Schritt 4 sofort sendest oder auf einen Zeitpunkt
+            planst. Ausserhalb des Fensters warten sie bis zum nächsten Öffnen.
           </p>
           <div className="actions">
             {onSendNow && count("QUEUED") > 0 && (
@@ -406,7 +406,7 @@ export default function MailSchedule({
                 disabled={busy || reviewBusy}
                 onClick={() => void mutate("pause", {})}
               >
-                Versand pausieren
+                Automatik pausieren
               </button>
             ) : (
               <button
@@ -418,6 +418,25 @@ export default function MailSchedule({
               </button>
             )}
           </div>
+          {(data.items.some((i) => i.status === "QUEUED") ||
+            data.schedule.enabled) && (
+            <ul className="panel-note">
+              {data.items.some((i) => i.status === "QUEUED") && (
+                <li>
+                  <strong>Alle wartenden Mails stoppen:</strong> Noch nicht
+                  versendete Mails werden aus der Warteschlange genommen. Die
+                  Entwürfe bleiben erhalten und können neu eingeplant werden.
+                </li>
+              )}
+              {data.schedule.enabled && (
+                <li>
+                  <strong>Automatik pausieren:</strong> Der Zeitplan nimmt keine
+                  weiteren freigegebenen Mails auf. Mails, die bereits
+                  eingeplant sind, gehen trotzdem hinaus.
+                </li>
+              )}
+            </ul>
+          )}
           {showStart && !data.schedule.enabled && (
             <fieldset>
               <legend>Automatischen Versand starten</legend>
