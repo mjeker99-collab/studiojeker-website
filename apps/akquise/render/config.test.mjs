@@ -99,8 +99,16 @@ test("sandbox accepts invited testers without production owner emails", async ()
     { SANITY_API_WRITE_TOKEN: "key" },
     { OPENAI_API_KEY: "key" },
     { SITE_CMS_ALLOW_PUBLISH: "true" },
+    { DATABASE_URL: "postgresql://test:synthetic-long-password-12345@dpg-db9lqhe1egvs73fonc10-a/studioone_tester_sandbox_2" },
+    { DATABASE_URL: "postgresql://test:synthetic-long-password-12345@dpg-dc8pnl3l550s73ct72i0-a/akquise_ktcn" },
+    { DATABASE_URL: "postgresql://test:synthetic-long-password-12345@dpg-dc8pnl3l550s73ct72i0-a/studioone_tester_sandbox_x" },
   ])
     assert.throws(() => configureRender({ ...sandbox, ...patch }));
+  // Successor sandbox after the free database expired (SO-Testumgebung, 15.12.2026).
+  configureRender({
+    ...sandbox,
+    DATABASE_URL: "postgresql://test:synthetic-long-password-12345@dpg-dc8pnl3l550s73ct72i0-a/studioone_tester_sandbox_2",
+  });
   assert.equal(
     allowedAccount(
       { name: "KMU Testperson", email: "tester@firma.ch", active: true },
