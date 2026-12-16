@@ -88,7 +88,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
     await editor.getByLabel("Betreff", { exact: true }).fill("MERRY-XMAS");
     await editor.getByLabel("Vorschautext", { exact: true }).fill("Mit Zuversicht ins neue Jahr!");
     await editor.getByRole("button", { name: "Manuell bearbeiten" }).click();
-    await editor.getByText("Kopfzeile", { exact: true }).click();
+    // The first group (Kopfzeile) is open by default.
     await editor.getByLabel(/Kopfzeile · Text/).first().fill("STUDIOJEKER NEWSLETTER · MERRY X-MAS");
     await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
 
