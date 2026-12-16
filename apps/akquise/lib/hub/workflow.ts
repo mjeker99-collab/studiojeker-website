@@ -133,8 +133,8 @@ export async function saveContentInTx(
         409,
       );
   }
-  if (old) {
-    // Saving an unchanged draft again must not create a new version
+  if (old?.kind === "NEWSLETTER") {
+    // Autosave of an unchanged newsletter must not create a new version
     // (and must not invalidate an approval).
     const latest = await tx.marketingVersion.findUnique({
       where: { contentId_version: { contentId: old.id, version: old.version } },
