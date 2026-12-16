@@ -41,3 +41,27 @@ Newsletter aus Kalender und Kampagnen öffnen direkt diesen Bereich (`onOpenNews
 Neutral «KI-Assistent» benannt. Er nutzt weiterhin den konfigurierten Anbieter (derzeit OpenAI).
 Die Umstellung auf Claude ist ein separater Auftrag (Schlüssel, Kosten, Freigabe).
 Kosteneinwilligung wird pro Gerät gemerkt (`localStorage`), statt bei jedem Dialog abgefragt.
+
+## KI-Assistent: Fehleranalyse und Reparatur (16.12.2026)
+Anlass: Weihnachtsnewsletter vom 16.12.2026 (Newsletter `cmxpx7fdc021mu52ko52t5x4f`, Auftrag `cmxpxdm37022cu52kzoumgt5c`).
+- **HTTP 400 (8×, 10:21–10:25):** Beim Neuschreiben war der Betreff kurz leer. Der Server verlangte für jede
+  Newsletter-Fassung einen Betreff; jedes automatische Speichern scheiterte mit einer unverständlichen Meldung.
+  Neu: Entwürfe dürfen ohne Betreff gespeichert werden; Freigabe und Mailchimp verlangen ihn weiterhin.
+- **HTTP 422 (10:25:52):** Die KI erfand eine Bildadresse (`…/images/weihnachten/weihnachten-2024.jpg`). Die
+  Bildprüfung lehnte deshalb die gesamte Antwort ab, auch alle gültigen Texte. Die Vorschau blieb alt.
+  Neu: Bild- und Linkvorschläge werden einzeln geprüft; ungültige werden übersprungen und benannt, Texte gespeichert.
+- **HTTP 409 (10:26:29):** Nach dem Fehler wurde von Hand weitergeschrieben (Fassungen 4 und 5). Die Übernahme
+  verlangte exakt die Fassung 3. Neu: Zusammenführen auf die neueste Fassung; eigene Änderungen bleiben,
+  auf Wunsch «Stattdessen die KI-Fassung übernehmen». Wiederholte Übernahme ist sicher und kostenlos.
+- **Weitere Ursachen:** Die KI kannte das Datum nicht (schrieb 2024/2025) und konnte alte Angebote nicht
+  entfernen. Neu: Datum im Auftrag, Abschnitte ein-/ausblendbar (`newsletter.hidden`), Vorschläge (z. B. drei
+  Betreffzeilen) separat wählbar.
+
+## Regeln für KI-Änderungen
+- Basis = Fassung, die die KI gesehen hat; Ziel = neueste Fassung (Dreiwege-Zusammenführung).
+- Von Hand geänderte Felder (Betreff, Kopfzeile …) bleiben geschützt, ausser der Auftrag nennt sie ausdrücklich.
+- Links und Bilder nur, wenn die Adresse schon im Newsletter steht oder im Auftrag genannt/beigefügt ist.
+- Gleicher Inhalt wird nicht erneut als Fassung gespeichert.
+- Während die KI arbeitet, sind die Eingabefelder gesperrt.
+- Schreiben-Ansicht: KI-Assistent links, grosse Vorschau rechts; Bausteine unter «Manuell bearbeiten».
+- Rücksprung: Stand vor diesem Umbau ist Commit `902fb45` (keine Datenbankänderung).

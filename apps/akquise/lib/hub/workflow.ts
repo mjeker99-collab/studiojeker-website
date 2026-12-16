@@ -133,6 +133,14 @@ export async function saveContentInTx(
         409,
       );
   }
+  if (old?.kind === "NEWSLETTER") {
+    // Autosave of an unchanged newsletter must not create a new version
+    // (and must not invalidate an approval).
+    const latest = await tx.marketingVersion.findUnique({
+      where: { contentId_version: { contentId: old.id, version: old.version } },
+    });
+    if (latest && latest.hash === contentHash(payload) && old.title === payload.title) return old;
+  }
   const version = (old?.version ?? 0) + 1;
   const workspace: ContentWorkspace | undefined = old
     ? undefined
@@ -284,6 +292,8 @@ export async function reviewContent(
       );
     const v = c.versions[0];
     const checkedPayload = contentInput.parse(v.payload);
+    if (decision === "APPROVED" && c.kind === "NEWSLETTER" && !checkedPayload.subject)
+      throw new PolicyError("Bitte zuerst einen Betreff eingeben.");
     if (decision === "APPROVED" && checkedPayload.studio) {
       const s = checkedPayload.studio;
       await validateStudio(tx, s);

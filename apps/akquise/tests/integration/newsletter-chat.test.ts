@@ -63,10 +63,67 @@ test("newsletter dialogue persists, applies once, and keeps old versions without
   assert.equal(contentInput.parse(current.versions[1].payload).subject, "Alt");
 });
 
-test("a late GPT reply cannot overwrite a newer newsletter version", async () => {
-  const { content, payload, job } = await fixture();
+test("a late GPT reply merges: the user's newer edits stay, other AI changes apply", async () => {
+  const { content, payload, job, key } = await fixture();
   await saveContent(actor, { ...payload, subject: "Manuell geändert" }, content.id, 1);
-  await assert.rejects(() => applyNewsletterJob(actor, job.id), /inzwischen geändert/);
-  const latest = await db.marketingVersion.findUniqueOrThrow({ where: { contentId_version: { contentId: content.id, version: 2 } } });
-  assert.equal(contentInput.parse(latest.payload).subject, "Manuell geändert");
+  const result = await applyNewsletterJob(actor, job.id);
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.conflicts, ["Betreff"]);
+  const latest = await db.marketingContent.findUniqueOrThrow({ where: { id: content.id }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+  assert.equal(latest.version, 3);
+  const stored = contentInput.parse(latest.versions[0].payload);
+  assert.equal(stored.subject, "Manuell geändert");
+  assert.equal(stored.newsletter!.fields[key], "Neue Headline");
+  // Repeating is safe and creates no further version.
+  const again = await applyNewsletterJob(actor, job.id);
+  assert.equal(again.repeated, true);
+  assert.equal((await db.marketingContent.findUniqueOrThrow({ where: { id: content.id } })).version, 3);
+  // On request, the AI text replaces the conflicting field.
+  await applyNewsletterJob(actor, job.id, { preferAi: true });
+  const preferred = await db.marketingContent.findUniqueOrThrow({ where: { id: content.id }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+  assert.equal(contentInput.parse(preferred.versions[0].payload).subject, "Neu");
+});
+
+test("an invented image does not block the text change", async () => {
+  const { content, job, key } = await fixture();
+  const image = getNewsletterTemplate("newsletter-02").slots.find((s) => !s.special && s.kind === "image")!;
+  await db.studioJob.update({ where: { id: job.id }, data: { result: { reply: JSON.stringify({
+    reply: "Weihnachten", subject: "Frohe Festtage", preheader: null,
+    changes: [{ key, value: "Frohe Weihnachten" }, { key: image.key, value: "https://www.studiojeker.ch/images/erfunden.jpg" }],
+  }) } } });
+  const result = await applyNewsletterJob(actor, job.id);
+  assert.equal(result.changed, true);
+  assert.equal(result.skipped.length, 1);
+  assert.equal(result.skipped[0].reason, "IMAGE");
+  const latest = await db.marketingContent.findUniqueOrThrow({ where: { id: content.id }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+  const stored = contentInput.parse(latest.versions[0].payload);
+  assert.equal(stored.newsletter!.fields[key], "Frohe Weihnachten");
+  assert.equal(stored.subject, "Frohe Festtage");
+  assert.equal(stored.newsletter!.fields[image.key], newsletterDefaults("newsletter-02").fields[image.key]);
+});
+
+test("an AI answer can hide an outdated section; footer and first block stay", async () => {
+  const { content, job } = await fixture();
+  const { hideableSections, renderNewsletter } = await import("../../lib/hub/newsletter-template");
+  const sections = hideableSections("newsletter-02");
+  await db.studioJob.update({ where: { id: job.id }, data: { result: { reply: JSON.stringify({
+    reply: "Abschnitt entfernt", subject: null, preheader: null, changes: [],
+    hideSections: [sections[sections.length - 2].id, "unbekannt"], showSections: [], suggestions: [], title: null,
+  }) } } });
+  await applyNewsletterJob(actor, job.id);
+  const latest = await db.marketingContent.findUniqueOrThrow({ where: { id: content.id }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+  const stored = contentInput.parse(latest.versions[0].payload);
+  assert.deepEqual(stored.newsletter!.hidden, [sections[sections.length - 2].id]);
+  const html = renderNewsletter({ subject: stored.subject, preheader: stored.preheader, newsletter: stored.newsletter! });
+  assert.ok(html.length < getNewsletterTemplate("newsletter-02").html.length);
+  assert.match(html, /sj-footer-details/);
+});
+
+test("saving the same draft twice creates no new version; empty subject saves but cannot be approved", async () => {
+  const { content, payload } = await fixture();
+  await saveContent(actor, payload, content.id, 1);
+  assert.equal((await db.marketingContent.findUniqueOrThrow({ where: { id: content.id } })).version, 1);
+  await saveContent(actor, { ...payload, subject: "" }, content.id, 1);
+  const { reviewContent } = await import("../../lib/hub/workflow");
+  await assert.rejects(() => reviewContent(actor, content.id, 2, "APPROVED", true), /Betreff/);
 });

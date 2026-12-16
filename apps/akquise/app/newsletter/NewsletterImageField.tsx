@@ -5,6 +5,20 @@ import { LibraryPicker } from "../library/Library";
 
 type Props = { value: string; onChange: (url: string) => void };
 
+/** Uploads an image to Mailchimp's file manager; returns its public HTTPS address. */
+export async function uploadNewsletterImage(file: File): Promise<string> {
+  if (file.size > 8 * 1024 * 1024) throw new Error("Maximal 8 MB pro Bild.");
+  const result = await fetch("/api/mailchimp/images", {
+    method: "POST",
+    headers: { "x-file-name": encodeURIComponent(file.name), "x-rights-confirmed": "true" },
+    body: file,
+    signal: AbortSignal.timeout(35000),
+  });
+  const payload = await result.json().catch(() => ({}));
+  if (!result.ok) throw new Error(payload.error || "Bild konnte nicht hochgeladen werden.");
+  return payload.url;
+}
+
 export default function NewsletterImageField({ value, onChange }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [picker, setPicker] = useState(false);
@@ -20,15 +34,7 @@ export default function NewsletterImageField({ value, onChange }: Props) {
     setError("");
     setNotice("");
     try {
-      const result = await fetch("/api/mailchimp/images", {
-        method: "POST",
-        headers: { "x-file-name": encodeURIComponent(file.name), "x-rights-confirmed": "true" },
-        body: file,
-        signal: AbortSignal.timeout(35000),
-      });
-      const payload = await result.json();
-      if (!result.ok) throw new Error(payload.error || "Bild konnte nicht hochgeladen werden.");
-      onChange(payload.url);
+      onChange(await uploadNewsletterImage(file));
       setNotice("Bild zu Mailchimp hochgeladen und im Newsletter eingefügt. Newsletter noch speichern.");
     } catch (e) {
       setError((e as Error).message);

@@ -29,8 +29,8 @@ export async function studioMutation(
   if (path[1] === "newsletter-session" && path.length === 2)
     return newsletterSession(actor, body);
   if (path[1] === "newsletter-apply" && path.length === 3) {
-    z.object({}).strict().parse(body);
-    return applyNewsletterJob(actor, id);
+    const d = z.object({ preferAi: z.boolean().optional() }).strict().parse(body);
+    return applyNewsletterJob(actor, id, { preferAi: d.preferAi });
   }
   if (path[1] === "series" && path[3] === "assignment" && path.length === 4)
     return assignProject(actor, id, body);
