@@ -97,7 +97,10 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
     const consent = assistant.getByRole("checkbox", { name: /KI-Assistent nutzen/ });
     if (await consent.count()) await consent.click();
     await assistant.getByLabel(/Was soll der Newsletter enthalten/).fill("Erstelle auf Basis des letzten Newsletters einen Weihnachtsnewsletter.");
-    await assistant.getByRole("button", { name: "Mit KI erstellen" }).click();
+    const create = assistant.getByRole("button", { name: "Mit KI erstellen" });
+    await create.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await create.click();
     await expect(editor.getByLabel("Betreff", { exact: true })).toBeDisabled();
     releaseRun();
 
@@ -112,7 +115,11 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     // Test 9: undo restores and saves the previous version.
-    await assistant.getByRole("button", { name: /Rückgängig/ }).click();
+    // Smooth page scrolling: bring the button into view before tapping it.
+    const undo = assistant.getByRole("button", { name: /Rückgängig/ });
+    await undo.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await undo.click();
     await expect(assistant.getByText("Vorherige Fassung wiederhergestellt")).toBeVisible();
     await expect.poll(async () => (await preview.getAttribute("srcdoc")) || "").not.toContain("Frohe Weihnachten und danke");
 

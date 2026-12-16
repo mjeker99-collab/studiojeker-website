@@ -120,7 +120,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
     if (result.conflicts.length && !preferAi) setConflictJob(jobId);
     // On narrow screens (iPad portrait) the preview sits below: show it.
     if (window.innerWidth <= 1180)
-      requestAnimationFrame(() => document.querySelector(".newsletter-write-side")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() => document.querySelector(".newsletter-write-side")?.scrollIntoView({ block: "start" }));
   }
 
   async function send() {
@@ -190,7 +190,10 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
           {busy ? "KI arbeitet …" : first ? "Mit KI erstellen" : "Änderungen ausführen"}
         </button>
         {before && !busy && <button type="button" className="secondary" onClick={() => perform(async () => {
-          await save(before); setBefore(null); setNotice("Vorherige Fassung wiederhergestellt und gespeichert.");
+          const restored = await save(before);
+          // Show the stored previous version (also replaces the AI text in the form).
+          await reload(restored.id);
+          setBefore(null); setNotice("Vorherige Fassung wiederhergestellt und gespeichert.");
         })}>↶ Rückgängig</button>}
         {pending && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => { await refresh(); })}>Neu laden</button>}
       </div>
