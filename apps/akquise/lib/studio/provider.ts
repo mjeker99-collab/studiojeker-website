@@ -107,7 +107,7 @@ export const openAIProvider: AIProvider = {
           schema: newsletterEditJsonSchema,
         } } } : {}),
         instructions:
-          (editingNewsletter ? newsletterEditInstructions : (context as { strategy?: { mode?: string } })?.strategy?.mode ===
+          (editingNewsletter ? newsletterEditInstructions(new Date().toLocaleDateString("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "long", year: "numeric" })) : (context as { strategy?: { mode?: string } })?.strategy?.mode ===
           "STRATEGY"
             ? strategyInstructions + agencyGuidance
             : studioChatInstructions) + JSON.stringify(context),

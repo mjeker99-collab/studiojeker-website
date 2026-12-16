@@ -96,3 +96,48 @@ test("sending is guarded on the server", () => {
   const api = readFileSync(new URL("../lib/hub/api.ts", import.meta.url), "utf8");
   assert.match(api, /confirmed: z\.literal\(true\)/);
 });
+
+test("sections can be hidden: rendering, checks and protected blocks", async () => {
+  const { hideableSections, newsletterSections, renderNewsletter, newsletterSnapshot } = await import("../lib/hub/newsletter-template");
+  const id = "newsletter-kmu-videos-20261203";
+  const template = getNewsletterTemplate(id);
+  const offers = hideableSections(id).find((s) => s.label.startsWith("Angebote"))!;
+  const newsletter = { ...newsletterDefaults(id), hidden: [offers.id] };
+  const html = renderNewsletter({ subject: template.subject, preheader: template.preheader, newsletter });
+  assert.doesNotMatch(html, /1’590|CHF&nbsp;1/);
+  assert.match(html, /sj-footer|footer/i);
+  assert.equal((html.match(/<tr\b/gi) || []).length, (html.match(/<\/tr>/gi) || []).length);
+  // Hidden prices are no longer checked; the first block (issue line) cannot be hidden.
+  assert.ok(newsletterChecks({ subject: "S", preheader: "P", body: "x", newsletter }).every((c) => c.ok));
+  assert.equal(newsletterSnapshot.safeParse({ ...newsletterDefaults(id), hidden: [newsletterSections(id)[0].id] }).success, false);
+  assert.equal(newsletterSnapshot.safeParse({ ...newsletterDefaults(id), hidden: ["erfunden"] }).success, false);
+  // Without hidden sections the output stays byte-identical.
+  assert.equal(renderNewsletter({ subject: template.subject, preheader: template.preheader, newsletter: newsletterDefaults(id) }), template.html);
+});
+
+test("manual edits are protected from AI rewrites unless named in the request", async () => {
+  const { manualNewsletterKeys, releaseNamed, mergeNewsletterEdit } = await import("../lib/hub/newsletter-edit");
+  const { contentInput } = await import("../lib/hub/input");
+  const id = "newsletter-kmu-videos-20261203";
+  const n = newsletterDefaults(id);
+  const v1 = contentInput.parse({ kind: "NEWSLETTER", title: "Kopie", ownerId: "u", campaignId: null, scheduledAt: null,
+    subject: "Alt", preheader: "Alt", body: "x", audience: "a", variants: [], newsletter: n });
+  const v2 = { ...v1, subject: "MERRY-XMAS", newsletter: { ...n, fields: { ...n.fields, "meta_left.text.1": "MERRY X-MAS" } } };
+  const v3 = { ...v2, newsletter: { ...v2.newsletter, fields: { ...v2.newsletter.fields, "hero_headline.text.1": "KI-Headline" } } };
+  // v3 was written by the AI: its headline is not a manual edit.
+  const manual = manualNewsletterKeys([{ version: 1, payload: v1 }, { version: 2, payload: v2 }, { version: 3, payload: v3 }], new Set([3]));
+  assert.deepEqual([...manual].sort(), ["meta_left.text.1", "subject"]);
+  const reply = { reply: "x", subject: "Frohe Festtage", preheader: null,
+    changes: [{ key: "meta_left.text.1", value: "WEIHNACHTEN" }, { key: "hero_headline.text.1", value: "Neue Headline" }] };
+  const kept = mergeNewsletterEdit({ base: v3, current: v3, raw: reply, manual });
+  assert.equal(kept.next.subject, "MERRY-XMAS");
+  assert.equal(kept.next.newsletter!.fields["meta_left.text.1"], "MERRY X-MAS");
+  assert.equal(kept.next.newsletter!.fields["hero_headline.text.1"], "Neue Headline");
+  assert.equal(kept.conflicts.length, 2);
+  const regionOf = (key: string) => key.startsWith("meta_left") ? ["Kopfzeile"] : [];
+  const released = releaseNamed(manual, "Ändere den Betreff auf Frohe Festtage", regionOf);
+  assert.deepEqual([...released], ["meta_left.text.1"]);
+  assert.equal(mergeNewsletterEdit({ base: v3, current: v3, raw: reply, manual: released }).next.subject, "Frohe Festtage");
+  // «KI-Fassung übernehmen» overrides the protection.
+  assert.equal(mergeNewsletterEdit({ base: v3, current: v3, raw: reply, manual, preferAi: true }).next.subject, "Frohe Festtage");
+});

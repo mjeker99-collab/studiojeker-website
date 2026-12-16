@@ -4,11 +4,41 @@ import type { ContentInput } from "@/lib/hub/input";
 import NewsletterImageField from "./NewsletterImageField";
 import {
   getNewsletterTemplate,
+  hiddenKeys,
+  hideableSections,
   newsletterHtml,
   previewDocument,
   type NewsletterSnapshot,
 } from "@/lib/hub/newsletter-template";
 import { regionLabel, slotLabels } from "@/lib/hub/newsletter-labels";
+
+/** Show or hide whole content sections (e.g. last issue's offers). */
+export function NewsletterSectionToggles({
+  value,
+  change,
+}: {
+  value: NewsletterSnapshot;
+  change: (value: NewsletterSnapshot) => void;
+}) {
+  const hidden = new Set(value.hidden || []);
+  return (
+    <fieldset className="newsletter-sections">
+      <legend>Abschnitte im Newsletter</legend>
+      {hideableSections(value.templateId).map((section) => (
+        <label key={section.id} className="check">
+          <input type="checkbox" checked={!hidden.has(section.id)} onChange={(e) => {
+            const next = new Set(hidden);
+            if (e.target.checked) next.delete(section.id); else next.add(section.id);
+            const { hidden: _old, ...rest } = value;
+            void _old;
+            change(next.size ? { ...rest, hidden: [...next] } : rest);
+          }} />
+          {section.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 export function NewsletterFields({
   value,
@@ -18,9 +48,11 @@ export function NewsletterFields({
   change: (value: NewsletterSnapshot) => void;
 }) {
   const template = getNewsletterTemplate(value.templateId);
-  const fields = template.slots.filter((s) => !s.special);
+  const all = template.slots.filter((s) => !s.special);
+  const labels = slotLabels(all);
+  const hidden = hiddenKeys(value);
+  const fields = all.filter((s) => !hidden.has(s.key));
   const groups = [...new Set(fields.map((s) => s.region))];
-  const labels = slotLabels(fields);
   return (
     <section className="newsletter-fields" aria-label="Newsletter-Bausteine">
       <p className="muted">

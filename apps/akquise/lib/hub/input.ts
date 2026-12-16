@@ -63,14 +63,16 @@ export const contentInput = z
         message:
           "Pro Kanal genau eine Variante; mindestens ein Kanal erforderlich.",
       });
+    // Drafts may be saved while the subject is being retyped; the subject is
+    // required for approval and Mailchimp (see reviewContent / transfer).
     if (
       v.kind === "NEWSLETTER" &&
-      (!v.subject || !v.body || !v.audience || v.variants.length)
+      (!v.body || !v.audience || v.variants.length)
     )
       ctx.addIssue({
         code: "custom",
         message:
-          "Newsletter benötigt Betreff, Inhalt und Zielgruppenbeschreibung; keine Social-Varianten.",
+          "Newsletter benötigt Inhalt und Zielgruppenbeschreibung; keine Social-Varianten.",
       });
   });
 export type ContentInput = z.infer<typeof contentInput>;
