@@ -43,6 +43,10 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
     let releaseRun: () => void = () => {};
     const runGate = new Promise<void>((resolve) => { releaseRun = resolve; });
     let editedId = "";
+    // Test 1: duplicate the KMU newsletter.
+    await openWorkspace(page, "Newsletter");
+    await expect(page.getByRole("heading", { name: "Meine Newsletter" })).toBeVisible();
+    // Simulated AI only for the newsletter area (Content-Studio stays real).
     const fulfill = (route: Route, json: unknown) => route.fulfill({ status: 200, json });
     await page.route("**/api/studio/state**", (route) => fulfill(route, { config: { connected: true }, jobs }));
     await page.route("**/api/studio/newsletter-session", (route) => fulfill(route, { seriesId: "" }));
@@ -71,8 +75,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
       return fulfill(route, { changed: true, skipped: [{ label: "Titelbereich · Bild", reason: "IMAGE" }], conflicts: ["Betreff"] });
     });
 
-    // Test 1: duplicate the KMU newsletter.
-    await openWorkspace(page, "Newsletter");
+
     const source = page.locator("article[data-content-id]").filter({
       has: page.getByRole("heading", { name: "Newsletter KMU-Videos · Ein kurzer Film über Ihren Betrieb", exact: true }),
     }).first();
