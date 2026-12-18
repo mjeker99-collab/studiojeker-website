@@ -11,7 +11,7 @@ import {
   newsletterText,
 } from "../lib/hub/newsletter-template";
 
-test("GPT edits only named newsletter fields and rejects unsafe links or invented fields", async () => {
+test("Claude edits only named newsletter fields and rejects unsafe links or invented fields", async () => {
   const { getNewsletterTemplate } = await import("../lib/hub/newsletter-template");
   const newsletter = newsletterDefaults("newsletter-02");
   const source = contentInput.parse({ kind: "NEWSLETTER", title: "Test", ownerId: "user", campaignId: null,

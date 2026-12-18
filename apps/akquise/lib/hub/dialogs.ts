@@ -12,7 +12,7 @@ async function lock(tx: Tx, id: string) {
 }
 
 /**
- * Archive, restore or permanently delete GPT dialog / Content Studio draft stubs.
+ * Archive, restore or permanently delete Claude dialog / Content Studio draft stubs.
  *
  * Deletes only the selected MarketingContent rows and their direct editorial
  * children (versions, approvals, publications, exports, transfers).
@@ -41,7 +41,7 @@ export async function manageDialogs(actor: string, raw: unknown) {
         );
       if (!isManagedDialog(content))
         throw new PolicyError(
-          `«${content.title}» ist kein GPT-Dialog oder Content-Entwurf und kann hier nicht verwaltet werden.`,
+          `«${content.title}» ist kein Claude-Dialog oder Content-Entwurf und kann hier nicht verwaltet werden.`,
           409,
         );
       if (content.workspace === "SOCIAL_POST")

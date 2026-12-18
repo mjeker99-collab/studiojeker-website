@@ -14,7 +14,7 @@ test("Project save restores an unsent campaign after reload and keeps conflicts 
   const open = async () => {
     await openWorkspace(page, "Kampagnen");
     await page
-      .getByRole("button", { name: "GPT beauftragen", exact: true })
+      .getByRole("button", { name: "Claude beauftragen", exact: true })
       .click();
   };
   await open();
@@ -25,7 +25,7 @@ test("Project save restores an unsent campaign after reload and keeps conflicts 
   const prompt = page.getByLabel("Deine Nachricht", { exact: true });
   const title = `Gesichertes Testprojekt ${Date.now()}`;
   await toolbar.getByLabel("Name der Sicherung", { exact: true }).fill(title);
-  await prompt.fill("Kampagne zum Relaunch – noch nicht an GPT gesendet.");
+  await prompt.fill("Kampagne zum Relaunch – noch nicht an Claude gesendet.");
   await toolbar
     .getByRole("button", { name: "Projekt sichern", exact: true })
     .click();
@@ -35,7 +35,7 @@ test("Project save restores an unsent campaign after reload and keeps conflicts 
   await open();
   await toolbar.getByLabel("Projekt öffnen").selectOption(draftId);
   await expect(prompt).toHaveValue(
-    "Kampagne zum Relaunch – noch nicht an GPT gesendet.",
+    "Kampagne zum Relaunch – noch nicht an Claude gesendet.",
   );
   await expect(toolbar.getByRole("status")).toContainText(
     "Gesichertes Projekt geöffnet",
@@ -92,7 +92,7 @@ for (const workspace of [
     nav: "Website",
     area: "Website-Studio",
     title: "Projektname",
-    message: "Dein Auftrag an GPT",
+    message: "Dein Auftrag an Claude",
   },
 ]) {
   test(`${workspace.area}: unfinished project and prompt survive reload`, async ({

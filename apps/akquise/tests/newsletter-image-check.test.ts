@@ -27,7 +27,7 @@ test("no external check for a text-only newsletter patch", async () => {
   }) as typeof fetch);
 });
 
-test("GPT image change is rejected if the asset is missing", async () => {
+test("Claude image change is rejected if the asset is missing", async () => {
   let count = 0;
   await assert.rejects(
     () => verifyNewsletterImageChanges(original, edited(url), (async () => {

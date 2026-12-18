@@ -185,7 +185,7 @@ export default function DriveConnection() {
           )}
           <p className="muted">
             Die Dateien öffnen sich in Google Drive. Im Content-Studio kannst du
-            Bilder aus diesem Ordner und seinen Unterordnern als GPT-Referenz
+            Bilder aus diesem Ordner und seinen Unterordnern als Claude-Referenz
             auswählen. Das Speichern generierter Medien in Drive folgt separat.
           </p>
         </>

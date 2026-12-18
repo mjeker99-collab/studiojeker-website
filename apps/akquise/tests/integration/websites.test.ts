@@ -222,7 +222,7 @@ test("AI proposals persist independently, apply once, isolate projects and preve
     return {
       result: {
         reply: "Vorschlag",
-        document: { ...blankWebsite, name: "GPT Vorschlag" },
+        document: { ...blankWebsite, name: "Claude Vorschlag" },
       },
       usage: {},
       requestId: "synthetic",
@@ -246,7 +246,7 @@ test("AI proposals persist independently, apply once, isolate projects and preve
     version: 1,
     jobId: response.jobId,
   });
-  assert.equal((await websiteState(actor, id)).document.name, "GPT Vorschlag");
+  assert.equal((await websiteState(actor, id)).document.name, "Claude Vorschlag");
   await assert.rejects(
     websiteMutation(actor, ["websites", id, "apply"], {
       version: 2,

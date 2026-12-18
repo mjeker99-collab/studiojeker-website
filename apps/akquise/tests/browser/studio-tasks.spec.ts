@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { browserCredentials } from "./credentials";
 import { mkdirSync } from "node:fs";
 
-test("Content tasks are directly available and preserve drafts when GPT and editor alternate", async ({
+test("Content tasks are directly available and preserve drafts when Claude and editor alternate", async ({
   page,
 }) => {
   const credentials = browserCredentials();
@@ -65,7 +65,7 @@ test("Content tasks are directly available and preserve drafts when GPT and edit
     .getByRole("textbox", { name: "Serientitel", exact: true })
     .fill("Mein ungespeichertes Grafikbriefing");
   await page
-    .getByRole("button", { name: "Mit GPT arbeiten", exact: true })
+    .getByRole("button", { name: "Mit Claude arbeiten", exact: true })
     .click();
   await expect(page.getByLabel("Deine Nachricht", { exact: true })).toHaveValue(
     "Meine noch nicht gesendete Bildkorrektur",
@@ -106,7 +106,7 @@ test("Content tasks are directly available and preserve drafts when GPT and edit
     });
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const gpt = page.getByRole("button", {
-      name: "Mit GPT arbeiten",
+      name: "Mit Claude arbeiten",
       exact: true,
     });
     await expect(gpt).toBeInViewport();

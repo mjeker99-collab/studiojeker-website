@@ -1422,9 +1422,9 @@ test("Studio: Speichern/Wiederladen, bestehende Datenzuordnung und Serien bis se
     /Berechtigung/,
   );
 });
-test("Social workspace: GPT-Dialoge bleiben erhalten und erscheinen erst nach Übernahme", async () => {
+test("Social workspace: Claude-Dialoge bleiben erhalten und erscheinen erst nach Übernahme", async () => {
   const series = await studio.createSeries(martin, {
-    title: "Synthetischer GPT-Dialog",
+    title: "Synthetischer Claude-Dialog",
     topic: "Ideen für Sichtbarkeit",
     offer: "",
     goal: "Im Gespräch klären",
@@ -1468,12 +1468,12 @@ test("Social workspace: GPT-Dialoge bleiben erhalten und erscheinen erst nach Ü
   assert.equal(stillThere.versions.length, 1);
   await assert.rejects(
     hub.promoteToSocialPost(martin, content.id, 1),
-    /Content-Entwürfe und GPT-Dialoge/,
+    /Content-Entwürfe und Claude-Dialoge/,
   );
 });
-test("Social workspace: Übernahme erbt Kampagne aus dem GPT-Projekt", async () => {
+test("Social workspace: Übernahme erbt Kampagne aus dem Claude-Projekt", async () => {
   const campaign = await hub.saveCampaign(martin, {
-    title: "Kampagne für GPT-Übernahme",
+    title: "Kampagne für Claude-Übernahme",
     goal: "Reichweite",
     audience: "B2B",
     startsAt: "2026-10-01T08:00:00.000Z",
@@ -1482,7 +1482,7 @@ test("Social workspace: Übernahme erbt Kampagne aus dem GPT-Projekt", async () 
     customerId: null,
   });
   const series = await studio.createSeries(martin, {
-    title: "GPT mit Kampagne",
+    title: "Claude mit Kampagne",
     topic: "Ideen",
     offer: "",
     goal: "Im Gespräch klären",
@@ -1509,7 +1509,7 @@ test("Social workspace: Übernahme erbt Kampagne aus dem GPT-Projekt", async () 
   assert.equal(promoted.workspace, "SOCIAL_POST");
   assert.equal(promoted.campaignId, campaign.id);
   const overridden = await studio.createSeries(martin, {
-    title: "GPT ohne Kampagnenpflicht",
+    title: "Claude ohne Kampagnenpflicht",
     topic: "Ideen",
     offer: "",
     goal: "Im Gespräch klären",
@@ -1636,7 +1636,7 @@ test("Dialogverwaltung: archivieren, wiederherstellen, löschen ohne Nebenwirkun
       action: "delete",
       items: [{ id: siblingPost.id, version: siblingPost.version }],
     }),
-    /kein GPT-Dialog|Content-Entwurf/,
+    /kein Claude-Dialog|Content-Entwurf/,
   );
   await assert.rejects(
     manageDialogs("unbekannt", {

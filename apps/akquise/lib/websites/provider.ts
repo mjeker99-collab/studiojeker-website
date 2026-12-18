@@ -53,7 +53,7 @@ export async function generateWebsite(context: WebsiteContext, model: string) {
   } catch {
     throw new ProviderFailure(
       false,
-      "GPT hat keinen vollständigen Website-Vorschlag geliefert. Dein gespeicherter Stand bleibt erhalten.",
+      "Claude hat keinen vollständigen Website-Vorschlag geliefert. Dein gespeicherter Stand bleibt erhalten.",
     );
   }
 }

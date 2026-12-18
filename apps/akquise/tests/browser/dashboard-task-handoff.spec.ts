@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("Dashboard keeps the original Content Studio and Newsletter requests in GPT without submitting", async ({
+test("Dashboard keeps the original Content Studio and Newsletter requests in Claude without submitting", async ({
   page,
 }) => {
   const writes: string[] = [];

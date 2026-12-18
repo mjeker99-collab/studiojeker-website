@@ -63,7 +63,7 @@ test("newsletter dialogue persists, applies once, and keeps old versions without
   assert.equal(contentInput.parse(current.versions[1].payload).subject, "Alt");
 });
 
-test("a late GPT reply merges: the user's newer edits stay, other AI changes apply", async () => {
+test("a late Claude reply merges: the user's newer edits stay, other AI changes apply", async () => {
   const { content, payload, job, key } = await fixture();
   await saveContent(actor, { ...payload, subject: "Manuell geändert" }, content.id, 1);
   const result = await applyNewsletterJob(actor, job.id);

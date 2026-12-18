@@ -73,12 +73,12 @@ export default function CustomerAssistant({
   return (
     <section
       className="panel padded"
-      aria-label="GPT-Unterstützung"
+      aria-label="Claude-Unterstützung"
       aria-busy={busy}
     >
-      <h3>Unternehmensprofil mit GPT vorbereiten</h3>
+      <h3>Unternehmensprofil mit Claude vorbereiten</h3>
       <p>
-        Firma und Website eintragen. GPT recherchiert öffentliche Quellen und
+        Firma und Website eintragen. Claude recherchiert öffentliche Quellen und
         erstellt Vorschläge für die Felder darunter. Du prüfst und übernimmst
         die Texte.
       </p>
@@ -94,7 +94,7 @@ export default function CustomerAssistant({
           disabled={disabled || busy || !name.trim() || !website.trim()}
           onClick={() => generate("RESEARCH")}
         >
-          Mit GPT recherchieren &amp; ausfüllen
+          Mit Claude recherchieren &amp; ausfüllen
         </button>
         <button
           type="button"
@@ -111,14 +111,14 @@ export default function CustomerAssistant({
         </button>
       </div>
       {!name.trim() && (
-        <p>Für die GPT-Unterstützung oben den Firmennamen ergänzen.</p>
+        <p>Für die Claude-Unterstützung oben den Firmennamen ergänzen.</p>
       )}
       {!website.trim() && (
         <p>Für die Recherche oben die Firmenwebsite ergänzen.</p>
       )}
       {busy && (
         <p role="status">
-          GPT erstellt Textvorschläge. Das kann bis zu zwei Minuten dauern …
+          Claude erstellt Textvorschläge. Das kann bis zu zwei Minuten dauern …
         </p>
       )}
       {error && (

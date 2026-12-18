@@ -4,6 +4,7 @@ import { strategyInstructions } from "../concepts/input";
 import { agencyGuidance } from "../concepts/agency";
 import { generatedPostSchema, type Briefing } from "./input";
 import { studioConfig } from "./config";
+import { AnthropicFailure, anthropicResponses, type ResponsesBody } from "../ai/anthropic";
 export class ProviderFailure extends Error {
   constructor(
     public uncertain: boolean,
@@ -36,16 +37,31 @@ export interface AIProvider {
     options?: { edit: boolean },
   ): Promise<{ bytes: Buffer; requestId: string | null; usage: unknown }>;
 }
+/**
+ * Zentrale KI-Anfrage. Textanfragen («responses») gehen je nach
+ * AI_TEXT_PROVIDER an Claude oder OpenAI; Bildanfragen immer an OpenAI.
+ */
 export async function openAIRequest(
   path: string,
   body: BodyInit,
   json: boolean,
 ) {
+  const config = studioConfig();
+  if (path === "responses" && config.textProvider === "anthropic") {
+    try {
+      return await anthropicResponses(JSON.parse(body as string) as ResponsesBody, {
+        apiKey: config.anthropicKey,
+      });
+    } catch (e) {
+      if (e instanceof AnthropicFailure) throw new ProviderFailure(e.uncertain, e.message);
+      throw new ProviderFailure(true, "KI-Antwort konnte nicht gelesen werden. Ergebnis/Kosten unklar; keine automatische Wiederholung.");
+    }
+  }
   try {
     const r = await fetch(`https://api.openai.com/v1/${path}`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${studioConfig().key}`,
+        Authorization: `Bearer ${config.key}`,
         ...(json ? { "Content-Type": "application/json" } : {}),
       },
       body,
@@ -54,7 +70,9 @@ export async function openAIRequest(
     if (!r.ok)
       throw new ProviderFailure(
         r.status >= 500,
-        `KI-Anbieter meldet HTTP ${r.status}. Keine automatische Wiederholung.`,
+        path.startsWith("images/") && (r.status === 401 || r.status === 403)
+          ? `Bildanbieter (OpenAI) meldet HTTP ${r.status}. Claude erstellt keine Bilder; für Bilder bleibt ein gültiger OPENAI_API_KEY nötig.`
+          : `KI-Anbieter meldet HTTP ${r.status}. Keine automatische Wiederholung.`,
       );
     return { data: await r.json(), requestId: r.headers.get("x-request-id") };
   } catch (e) {

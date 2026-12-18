@@ -5,7 +5,7 @@ export async function openAcquisitionTools(
   section?: "Kontakte" | "Mails" | "Versand",
 ) {
   if (section === "Mails") {
-    // These mail tests have no connected social or GPT account.
+    // These mail tests have no connected social or Claude account.
     const integrations = /\/api\/(social\/status|integrations\/gpt\/status)$/;
     await page.route(integrations, (route) => route.fulfill({
       status: 503, json: { error: "Im isolierten Mailtest nicht verbunden." },

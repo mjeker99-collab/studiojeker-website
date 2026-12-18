@@ -57,13 +57,13 @@ export default function StudioKnowledge({
   }
   return (
     <details className="studio-knowledge">
-      <summary>Was GPT über dich und die Firma weiss</summary>
+      <summary>Was Claude über dich und die Firma weiss</summary>
       <p>
         <strong>{state.organization?.name || "Studiojeker"}</strong> ·{" "}
         {user?.name || "Dein persönlicher Zugang"}
       </p>
       <p>
-        GPT verwendet das aktuelle Markenprofil mit Leistungen, Zielgruppen,
+        Claude verwendet das aktuelle Markenprofil mit Leistungen, Zielgruppen,
         Tonalität und Gestaltungsregeln. Diese Angaben pflegst du unter
         Bibliothek → Markenprofil.
       </p>
@@ -103,7 +103,7 @@ export default function StudioKnowledge({
           </p>
         ))}
       <label htmlFor="studio-user-context">
-        Was soll GPT über deine Rolle und Arbeitsweise wissen?
+        Was soll Claude über deine Rolle und Arbeitsweise wissen?
       </label>
       <textarea
         id="studio-user-context"
@@ -119,7 +119,7 @@ export default function StudioKnowledge({
       />
       <p>
         Diese Vorgaben gehören zu deinem Benutzerkonto. Sie werden deinen
-        GPT-Aufträgen beigefügt; Antworten im gemeinsamen Projekt können sich
+        Claude-Aufträgen beigefügt; Antworten im gemeinsamen Projekt können sich
         darauf beziehen.
       </p>
       <button

@@ -55,7 +55,7 @@ export function qualifyResearchLead(
   return { ok: true as const, email, teamMailbox: isTeamMailbox(email) };
 }
 export const blockedAiMessage =
-  "BLOCKIERT: GPT ist nicht verbunden. Eine Administratorin setzt CONTENT_AI_ENABLED und OPENAI_API_KEY in den Servereinstellungen. Es wurde nichts recherchiert und nichts versendet.";
+  "BLOCKIERT: Claude ist nicht verbunden. Eine Administratorin setzt CONTENT_AI_ENABLED und den Schlüssel des KI-Anbieters (ANTHROPIC_API_KEY für Claude bzw. OPENAI_API_KEY) in den Servereinstellungen. Es wurde nichts recherchiert und nichts versendet.";
 export const blockedWebMessage =
   "BLOCKIERT: Die Websuche hat keine belegten Quellen geliefert. Eine Administratorin prüft den OpenAI-Webzugang. Es wurde nichts übernommen.";
 export function researchProviderError(error: unknown) {

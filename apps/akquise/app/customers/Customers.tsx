@@ -159,7 +159,7 @@ export default function Customers() {
               } else openCustomer(null, true);
             }}
           >
-            GPT-Assistent
+            Claude-Assistent
           </button>
           <button
             className="secondary"
@@ -354,7 +354,7 @@ export default function Customers() {
                 disabled={busy || assistantBusy || importBusy || !!form}
                 onClick={() => openCustomer(c, true)}
               >
-                Mit GPT bearbeiten
+                Mit Claude bearbeiten
               </button>
               <button
                 className="secondary"

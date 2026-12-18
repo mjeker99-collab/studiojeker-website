@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { browserCredentials } from "./credentials";
 import { emptyKnowledge } from "../../lib/customer-knowledge";
 
-test("GPT customer assistant previews sourced fields, preserves manual text and resets between customers", async ({
+test("Claude customer assistant previews sourced fields, preserves manual text and resets between customers", async ({
   page,
 }) => {
   const credentials = browserCredentials();
@@ -16,7 +16,7 @@ test("GPT customer assistant previews sourced fields, preserves manual text and 
   await openWorkspace(page, "Kunden");
   await page.getByRole("button", { name: /Kunde erfassen/ }).click();
   const research = page.getByRole("button", {
-    name: "Mit GPT recherchieren & ausfüllen",
+    name: "Mit Claude recherchieren & ausfüllen",
     exact: true,
   });
   await expect(research).toBeDisabled();
@@ -116,12 +116,12 @@ test("GPT customer assistant previews sourced fields, preserves manual text and 
     .fill("https://www.example.com");
   await page.unroute("**/api/customers/assist");
   await page.route("**/api/customers/assist", (route) =>
-    route.fulfill({ status: 503, json: { error: "GPT ist nicht verbunden." } }),
+    route.fulfill({ status: 503, json: { error: "Claude ist nicht verbunden." } }),
   );
   await research.click();
   await expect(
-    page.getByRole("region", { name: "GPT-Unterstützung" }).getByRole("alert"),
-  ).toHaveText("GPT ist nicht verbunden.");
+    page.getByRole("region", { name: "Claude-Unterstützung" }).getByRole("alert"),
+  ).toHaveText("Claude ist nicht verbunden.");
   await expect(
     page.getByLabel("Unternehmen & Markt", { exact: true }),
   ).toHaveValue("");

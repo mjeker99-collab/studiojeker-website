@@ -2,7 +2,7 @@ import { openWorkspace } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-test("find an unassigned campaign project, reopen its GPT history and save its association", async ({
+test("find an unassigned campaign project, reopen its Claude history and save its association", async ({
   page,
 }) => {
   const writes: { path: string; body: Record<string, unknown> }[] = [];
@@ -102,17 +102,17 @@ test("find an unassigned campaign project, reopen its GPT history and save its a
   await page.goto("/");
   await openWorkspace(page, "Kampagnen");
   await page
-    .getByRole("button", { name: "Mit GPT weiterarbeiten", exact: true })
+    .getByRole("button", { name: "Mit Claude weiterarbeiten", exact: true })
     .click();
-  const entry = page.getByRole("region", { name: "GPT für Kampagnen" });
-  await expect(entry.getByLabel("Kampagne für GPT")).toHaveValue("campaign");
+  const entry = page.getByRole("region", { name: "Claude für Kampagnen" });
+  await expect(entry.getByLabel("Kampagne für Claude")).toHaveValue("campaign");
   await entry.getByLabel("Gespeichertes Projekt suchen").fill("Visibility");
-  await expect(entry.getByLabel("Gespeichertes GPT-Projekt")).toContainText(
+  await expect(entry.getByLabel("Gespeichertes Claude-Projekt")).toContainText(
     "Noch ohne Kampagne",
   );
-  await entry.getByLabel("Gespeichertes GPT-Projekt").selectOption("series");
+  await entry.getByLabel("Gespeichertes Claude-Projekt").selectOption("series");
   await entry
-    .getByRole("button", { name: "Projekt und GPT-Verlauf öffnen" })
+    .getByRole("button", { name: "Projekt und Claude-Verlauf öffnen" })
     .click();
   await expect(entry.getByRole("log")).toContainText(savedJob.result.reply);
   await expect(
@@ -154,10 +154,10 @@ test("find an unassigned campaign project, reopen its GPT history and save its a
   }
   await page.reload();
   await openWorkspace(page, "Kampagnen");
-  await page.getByRole("button", { name: "Mit GPT weiterarbeiten", exact: true }).click();
-  await expect(entry.getByLabel("Gespeichertes GPT-Projekt")).toHaveValue("series");
+  await page.getByRole("button", { name: "Mit Claude weiterarbeiten", exact: true }).click();
+  await expect(entry.getByLabel("Gespeichertes Claude-Projekt")).toHaveValue("series");
   await entry
-    .getByRole("button", { name: "Projekt und GPT-Verlauf öffnen" })
+    .getByRole("button", { name: "Projekt und Claude-Verlauf öffnen" })
     .click();
   await expect(entry.getByRole("log")).toContainText(savedJob.result.reply);
   await expect(entry.locator(".studio-chat-controls")).toContainText(

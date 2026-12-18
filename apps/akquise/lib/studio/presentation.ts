@@ -53,6 +53,6 @@ export function readableReply(value: string): string {
   }
   return trimmed.replace(
     /```[\s\S]*?```/g,
-    "[Technische Ausgabe ausgeblendet. Bitte GPT um einen ausformulierten Vorschlag bitten.]",
+    "[Technische Ausgabe ausgeblendet. Bitte Claude um einen ausformulierten Vorschlag bitten.]",
   );
 }
