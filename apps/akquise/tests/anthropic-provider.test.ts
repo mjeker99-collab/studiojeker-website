@@ -145,3 +145,20 @@ const noKey = createProvider({
 assert.equal(noKey.mode, "unconfigured");
 
 console.log("anthropic-provider: ok");
+
+// Schlüssel mit Leerzeichen oder Zeilenumbruch aus dem Kopieren wird bereinigt.
+{
+  let sent = "";
+  await anthropicResponses(
+    { model: "m", input: "x" },
+    {
+      apiKey: " sk-ant-test\n",
+      fetchImpl: async (_url, init) => {
+        sent = (init?.headers as Record<string, string>)["x-api-key"];
+        return new Response(JSON.stringify({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn" }), { status: 200 });
+      },
+    },
+  );
+  assert.equal(sent, "sk-ant-test");
+  await assert.rejects(() => anthropicResponses({ model: "m", input: "x" }, { apiKey: "  \n" }), /ANTHROPIC_API_KEY/);
+}
