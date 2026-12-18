@@ -283,7 +283,9 @@ export async function anthropicResponses(
   body: ResponsesBody,
   options: { apiKey: string; fetchImpl?: FetchLike; timeoutMs?: number },
 ) {
-  if (!options.apiKey)
+  // Copied keys often carry a trailing space or line break, which Anthropic rejects with 401.
+  const apiKey = options.apiKey.trim();
+  if (!apiKey)
     throw new AnthropicFailure(false, "Claude ist nicht verbunden: ANTHROPIC_API_KEY fehlt.");
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
   const request = buildAnthropicRequest(body);
@@ -303,7 +305,7 @@ export async function anthropicResponses(
       response = await fetchImpl("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
-          "x-api-key": options.apiKey,
+          "x-api-key": apiKey,
           "anthropic-version": ANTHROPIC_API_VERSION,
           "content-type": "application/json",
         },
