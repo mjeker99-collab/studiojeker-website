@@ -465,3 +465,17 @@ export async function planDraft(
     });
   });
 }
+
+/** Names a stored newsletter version as an intermediate state; content stays unchanged. */
+export async function labelNewsletterVersion(actor: string, id: string, version: number, label: string) {
+  return db.$transaction(async (tx) => {
+    await hubActor(tx, actor);
+    const c = await tx.marketingContent.findFirst({ where: { id, kind: "NEWSLETTER", archivedAt: null } });
+    if (!c) throw new PolicyError("Newsletter nicht gefunden.", 404);
+    const v = await tx.marketingVersion.findUnique({ where: { contentId_version: { contentId: id, version } } });
+    if (!v) throw new PolicyError("Fassung nicht gefunden.", 404);
+    await tx.marketingVersion.update({ where: { id: v.id }, data: { label } });
+    await audit(tx, actor, "NEWSLETTER_CHECKPOINT", id, { version, label });
+    return { version, label };
+  });
+}

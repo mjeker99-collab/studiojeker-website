@@ -19,6 +19,7 @@ import { NewsletterFields, NewsletterPreview, NewsletterSectionToggles } from ".
 import NewsletterLinkTester from "./NewsletterLinkTester";
 import NewsletterWorkspace from "./NewsletterWorkspace";
 import NewsletterSend from "./NewsletterSend";
+import NewsletterVideo from "./NewsletterVideo";
 import "./newsletter-workspace.css";
 import "./newsletter-area.css";
 
@@ -129,6 +130,20 @@ export default function NewsletterArea({
   const saving = useRef<Promise<Content | null> | null>(null);
   const openedInitial = useRef(false);
   const editingRef = useRef<Content | null>(null);
+  // Undo/redo of edits in this session (grouped per pause in typing).
+  const past = useRef<ContentInput[]>([]);
+  const future = useRef<ContentInput[]>([]);
+  const lastPush = useRef(0);
+  const formRef = useRef<ContentInput | null>(null);
+  const [history, setHistory] = useState({ back: 0, forward: 0 });
+  const syncHistory = () => setHistory({ back: past.current.length, forward: future.current.length });
+  useEffect(() => { formRef.current = form; }, [form]);
+  const remember = useCallback((value: ContentInput | null) => {
+    if (!value) return;
+    past.current = [...past.current.slice(-59), value];
+    future.current = [];
+    setHistory({ back: past.current.length, forward: 0 });
+  }, []);
   useEffect(() => { editingRef.current = editing; }, [editing]);
 
   useEffect(() => {
@@ -162,6 +177,9 @@ export default function NewsletterArea({
     const value = payload(content);
     setEditing(content);
     setForm(value);
+    past.current = [];
+    future.current = [];
+    setHistory({ back: 0, forward: 0 });
     setStep(preferredStep || (stage === "DRAFT" || stage === "TRASH" ? 1 : 3));
     setReviewed(false);
     setSaveState("saved");
@@ -219,10 +237,13 @@ export default function NewsletterArea({
     if (current) {
       setEditing(current);
       // Keep anything typed while the save was running.
+      // A change from outside (KI, restored version) can be undone as well.
+      if (!adopt && formRef.current && JSON.stringify(formRef.current) !== JSON.stringify(payload(current)))
+        remember(formRef.current);
       setForm((value) => (!adopt || JSON.stringify(value) === JSON.stringify(adopt) ? payload(current) : value));
     }
     return current;
-  }, []);
+  }, [remember]);
 
   /** Saves the current form as a new version. Returns the stored content. */
   const save = useCallback(async (value: ContentInput): Promise<Content | null> => {
@@ -261,10 +282,58 @@ export default function NewsletterArea({
   }, [form, editing, dirty, aiBusy, busy, save]);
 
   function update(patch: Partial<ContentInput>) {
+    if (Date.now() - lastPush.current > 1500) remember(formRef.current);
+    lastPush.current = Date.now();
     setSaveState("pending");
     setReviewed(false);
     // Older drafts may lack the internal audience note that the server requires.
     setForm((value) => value && { ...value, ...patch, audience: patch.audience || value.audience || DEFAULT_AUDIENCE });
+  }
+
+  function undo() {
+    const previous = past.current.at(-1);
+    if (!previous || !formRef.current) return;
+    past.current = past.current.slice(0, -1);
+    future.current = [...future.current, formRef.current];
+    lastPush.current = 0;
+    setSaveState("pending");
+    setReviewed(false);
+    setForm(previous);
+    syncHistory();
+  }
+  function redo() {
+    const next = future.current.at(-1);
+    if (!next || !formRef.current) return;
+    future.current = future.current.slice(0, -1);
+    past.current = [...past.current, formRef.current];
+    lastPush.current = 0;
+    setSaveState("pending");
+    setForm(next);
+    syncHistory();
+  }
+
+  async function checkpoint() {
+    await run(async () => {
+      const stored = (form && (await save(form))) || editingRef.current;
+      if (!stored) return;
+      const label = "Zwischenstand " + new Date().toLocaleString("de-CH", {
+        timeZone: "Europe/Zurich", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit",
+      });
+      await post("newsletter-checkpoint/" + stored.id, { version: stored.version, label });
+      await reload(stored.id);
+    }, "Zwischenstand gespeichert. Du findest ihn unter «Fassungen».");
+  }
+
+  async function restore(version: { version: number; payload: unknown }) {
+    if (!window.confirm(`Fassung ${version.version} wiederherstellen? Der aktuelle Stand bleibt als eigene Fassung erhalten.`))
+      return false;
+    await run(async () => {
+      await flush();
+      const target = version.payload as ContentInput;
+      remember(formRef.current);
+      await save(target);
+      await reload(editingRef.current!.id);
+    }, `Fassung ${version.version} wiederhergestellt und gespeichert.`);
   }
 
   async function flush() {
@@ -465,6 +534,34 @@ export default function NewsletterArea({
           ))}
         </ol>
         {messages}
+        {step === 1 && (
+          <div className="newsletter-toolbar" role="toolbar" aria-label="Bearbeitung">
+            <button type="button" className="secondary" disabled={!history.back || aiBusy || busy} onClick={undo}>↶ Rückgängig</button>
+            <button type="button" className="secondary" disabled={!history.forward || aiBusy || busy} onClick={redo}>↷ Wiederholen</button>
+            <button type="button" className="secondary" disabled={aiBusy || busy} onClick={() => void checkpoint()}>Zwischenstand speichern</button>
+            <details className="newsletter-versions">
+              <summary>Fassungen</summary>
+              <ul>
+                {editing.versions
+                  .filter((v, i) => i < 8 || (v as { label?: string | null }).label)
+                  .map((v) => {
+                    const label = (v as { label?: string | null }).label;
+                    return (
+                      <li key={v.version}>
+                        <span>
+                          <strong>{label || `Fassung ${v.version}`}</strong>{" "}
+                          <small className="muted">{new Date(v.createdAt).toLocaleString("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}{v.version === editing.version ? " · aktuell" : ""}</small>
+                        </span>
+                        {v.version !== editing.version && (
+                          <button type="button" className="secondary" disabled={aiBusy || busy} onClick={() => void restore(v)}>Wiederherstellen</button>
+                        )}
+                      </li>
+                    );
+                  })}
+              </ul>
+            </details>
+          </div>
+        )}
         {sent && (
           <div className="newsletter-warning" role="status">
             Dieser Newsletter ist bereits versendet. Änderungen erreichen niemanden mehr.{" "}
@@ -526,7 +623,12 @@ export default function NewsletterArea({
                       </div>
                     )}
                   </>
-                ) : (
+                ) : null}
+                {form.newsletter && (
+                  <NewsletterVideo value={form.newsletter} disabled={aiBusy}
+                    change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
+                )}
+                {!form.newsletter && (
                   <label>
                     Newsletter-Inhalt
                     <textarea rows={14} maxLength={30000} value={form.body} onChange={(e) => update({ body: e.target.value })} />

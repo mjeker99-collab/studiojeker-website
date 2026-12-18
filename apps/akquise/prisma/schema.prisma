@@ -340,6 +340,8 @@ model MarketingVersion {
   payload   Json
   hash      String
   authorId  String
+  // Optional name of a saved intermediate state («Zwischenstand»).
+  label     String?
   createdAt DateTime         @default(now())
 
   @@unique([contentId, version])
@@ -735,4 +737,18 @@ model LeadResearchJob {
   updatedAt      DateTime           @updatedAt
 
   @@index([organizationId, dayKey])
+}
+
+// Public, unguessable link to a library video for newsletters (emails cannot
+// embed video). Revocable; the page and file are served under /v/<token>.
+model NewsletterVideoShare {
+  id             String    @id @default(cuid())
+  organizationId String    @default("studiojeker")
+  token          String    @unique
+  assetId        String
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  revokedAt      DateTime?
+
+  @@index([assetId])
 }

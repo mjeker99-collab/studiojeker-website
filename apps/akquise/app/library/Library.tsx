@@ -34,10 +34,12 @@ export function LibraryPicker({
   onSelect,
   onClose,
   imagesOnly = false,
+  videosOnly = false,
 }: {
   onSelect: (item: LibraryEntry) => void;
   onClose: () => void;
   imagesOnly?: boolean;
+  videosOnly?: boolean;
 }) {
   const dialog = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -90,6 +92,7 @@ export function LibraryPicker({
           <LibraryGrid
             state={state}
             imagesOnly={imagesOnly}
+            videosOnly={videosOnly}
             onSelect={onSelect}
           />
         ) : (
@@ -103,6 +106,7 @@ function LibraryGrid({
   state,
   onSelect,
   imagesOnly = false,
+  videosOnly = false,
   folderId: controlledFolder,
   onNavigate,
   trash = false,
@@ -113,6 +117,7 @@ function LibraryGrid({
   state: LibraryState;
   onSelect: (item: LibraryEntry) => void;
   imagesOnly?: boolean;
+  videosOnly?: boolean;
   folderId?: string | null;
   onNavigate?: (id: string | null) => void;
   trash?: boolean;
@@ -142,6 +147,7 @@ function LibraryGrid({
         : !i.deletedAt && (archive ? !!i.archivedAt : !i.archivedAt)) &&
       folderVisible(state.folders, i.folderId) &&
       (!imagesOnly || i.asset?.mime.startsWith("image/")) &&
+      (!videosOnly || i.asset?.mime.startsWith("video/")) &&
       (!kind || i.kind === kind) &&
       (!campaign || i.campaignId === campaign) &&
       (!customer ||

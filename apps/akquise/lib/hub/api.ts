@@ -5,6 +5,7 @@ import {
 } from "./newsletter-library";
 import { conceptInput } from "../concepts/input";
 import { manageNewsletter } from "./newsletter-manage";
+import { revokeNewsletterVideo, shareNewsletterVideo } from "./newsletter-video";
 import { mailchimpSendingEnabled, sendNewsletter, syncNewsletterSend, transferNewsletter, unscheduleNewsletter } from "./mailchimp";
 import { z } from "zod";
 import { db } from "../db";
@@ -16,6 +17,7 @@ import {
   completeContent,
   planDraft,
   promoteToSocialPost,
+  labelNewsletterVersion,
 } from "./workflow";
 import { manageDialogs } from "./dialogs";
 import { exportNewsletter } from "./newsletter";
@@ -136,6 +138,21 @@ export async function hubMutation(
       .strict()
       .parse(body);
     return transferNewsletter(actor, id, d.version, d.audienceId);
+  }
+  if (path[1] === "newsletter-video" && path.length === 2) {
+    const d = z.object({ assetId: z.string().min(1).max(100) }).strict().parse(body);
+    return shareNewsletterVideo(actor, d.assetId);
+  }
+  if (path[1] === "newsletter-video-revoke" && path.length === 2) {
+    const d = z.object({ token: z.string().min(1).max(100) }).strict().parse(body);
+    return revokeNewsletterVideo(actor, d.token);
+  }
+  if (path[1] === "newsletter-checkpoint" && path.length === 3) {
+    const d = z.object({
+      version: z.number().int().positive(),
+      label: z.string().trim().min(1).max(80),
+    }).strict().parse(body);
+    return labelNewsletterVersion(actor, id, d.version, d.label);
   }
   if (path[1] === "newsletter-send" && path.length === 3) {
     const d = z

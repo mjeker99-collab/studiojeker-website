@@ -170,3 +170,20 @@
 @media (max-width: 1180px) {
   .newsletter-write { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Bearbeitung: Rückgängig, Zwischenstand, Fassungen; Video (18.12.2026). */
+.newsletter-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 0 0 16px; }
+.newsletter-toolbar > button { min-height: 44px; }
+.newsletter-versions { position: relative; }
+.newsletter-versions > summary { cursor: pointer; list-style: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--button-radius); font-weight: 600; background: #fff; }
+.newsletter-versions[open] > summary { border-color: var(--cyan); }
+.newsletter-versions ul { list-style: none; margin: 8px 0 0; padding: 8px; display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; min-width: min(420px, 86vw); max-height: 360px; overflow: auto; }
+.newsletter-versions li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid #eef1f2; }
+.newsletter-versions li:last-child { border-bottom: 0; }
+.newsletter-video { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 12px 0; display: grid; gap: 8px; background: #fbfcfc; }
+.newsletter-video h4 { margin: 0; }
+.newsletter-video label { display: grid; gap: 6px; margin: 0; }
+.newsletter-video .check { display: flex; gap: 8px; align-items: flex-start; }
+.newsletter-video .check input { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.newsletter-video-current { margin: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.newsletter-file.is-disabled { opacity: 0.5; pointer-events: none; }
