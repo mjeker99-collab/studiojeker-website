@@ -15,7 +15,7 @@ import {
   stageLabels,
   type NewsletterStage,
 } from "@/lib/hub/newsletter-flow";
-import { NewsletterFields, NewsletterPreview } from "./NewsletterEditor";
+import { NewsletterFields, NewsletterPreview, NewsletterSectionToggles } from "./NewsletterEditor";
 import NewsletterLinkTester from "./NewsletterLinkTester";
 import NewsletterWorkspace from "./NewsletterWorkspace";
 import NewsletterSend from "./NewsletterSend";
@@ -109,6 +109,7 @@ export default function NewsletterArea({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const [manual, setManual] = useState(false);
   const [trash, setTrash] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [templateId, setTemplateId] = useState(templateChoices[0].id);
@@ -252,10 +253,10 @@ export default function NewsletterArea({
 
   // Automatic saving shortly after typing stops.
   useEffect(() => {
-    if (!form || !editing || !dirty || aiBusy || busy) return;
+    if (!form || !editing || !dirty || aiBusy || busy || !form.title.trim()) return;
     const timer = setTimeout(() => {
       save(form).catch(() => { /* shown in saveState */ });
-    }, 1800);
+    }, 3000);
     return () => clearTimeout(timer);
   }, [form, editing, dirty, aiBusy, busy, save]);
 
@@ -439,7 +440,8 @@ export default function NewsletterArea({
   const sendingEnabled = (data.integrations as { newsletterSending?: boolean }).newsletterSending === true;
   const statusText = saveState === "saving" ? "Wird gespeichert …"
     : saveState === "failed" ? "Noch nicht gespeichert"
-      : dirty ? "Änderungen werden gleich gespeichert" : "Alle Änderungen gespeichert";
+      : dirty && !form.title.trim() ? "Name fehlt (unter «Weitere Angaben») – noch nicht gespeichert"
+        : dirty ? "Änderungen werden gleich gespeichert" : "Alle Änderungen gespeichert";
 
   return (
     <div className="newsletter-area" aria-busy={busy}>
@@ -481,47 +483,6 @@ export default function NewsletterArea({
         {step === 1 && (
           <div className="newsletter-write">
             <div className="newsletter-write-main">
-              <label>
-                Betreff
-                <input value={form.subject} maxLength={150} onChange={(e) => update({ subject: e.target.value })} />
-              </label>
-              <div className="newsletter-field">
-                <label htmlFor="newsletter-preheader">Vorschautext</label>
-                <input id="newsletter-preheader" value={form.preheader} maxLength={250} aria-describedby="preheader-hint"
-                  onChange={(e) => update({ preheader: e.target.value })} />
-                <small id="preheader-hint" className="muted">Erscheint im Posteingang direkt nach dem Betreff.</small>
-              </div>
-              {form.newsletter ? (
-                <NewsletterFields value={form.newsletter}
-                  change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
-              ) : (
-                <label>
-                  Newsletter-Inhalt
-                  <textarea rows={14} maxLength={30000} value={form.body} onChange={(e) => update({ body: e.target.value })} />
-                </label>
-              )}
-              <details className="newsletter-more">
-                <summary>Weitere Angaben</summary>
-                <label>
-                  Name (nur intern)
-                  <input maxLength={200} value={form.title} onChange={(e) => update({ title: e.target.value })} />
-                </label>
-                <label>
-                  Kampagne
-                  <select value={form.campaignId || ""} onChange={(e) => update({ campaignId: e.target.value || null })}>
-                    <option value="">Ohne Kampagne</option>
-                    {data.campaigns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Verantwortlich
-                  <select value={form.ownerId} onChange={(e) => update({ ownerId: e.target.value })}>
-                    {data.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                  </select>
-                </label>
-              </details>
-            </div>
-            <aside className="newsletter-write-side">
               {form.newsletter ? (
                 <NewsletterWorkspace key={sessionKey} value={form}
                   saved={{ id: editing.id, version: editing.version, studioSeriesId: editing.studioSeriesId }}
@@ -531,6 +492,7 @@ export default function NewsletterArea({
                     return { id: stored.id, version: stored.version, studioSeriesId: stored.studioSeriesId };
                   }}
                   reload={async (id) => { await reload(id); }}
+                  onSuggestion={(target, text) => update({ [target]: text })}
                   onBusy={setAiBusy} />
               ) : task ? (
                 <section className="panel padded newsletter-task" aria-label="Newsletter-Aufgabe">
@@ -538,6 +500,61 @@ export default function NewsletterArea({
                   <p>{task}</p>
                 </section>
               ) : null}
+              {/* Locked while the AI works, so no typing is lost or overwritten. */}
+              <fieldset className="newsletter-manual" disabled={aiBusy}>
+                <label>
+                  Betreff
+                  <input value={form.subject} maxLength={150} onChange={(e) => update({ subject: e.target.value })} />
+                </label>
+                <div className="newsletter-field">
+                  <label htmlFor="newsletter-preheader">Vorschautext</label>
+                  <input id="newsletter-preheader" value={form.preheader} maxLength={250} aria-describedby="preheader-hint"
+                    onChange={(e) => update({ preheader: e.target.value })} />
+                  <small id="preheader-hint" className="muted">Erscheint im Posteingang direkt nach dem Betreff.</small>
+                </div>
+                {form.newsletter ? (
+                  <>
+                    <button type="button" className="secondary" aria-expanded={manual} onClick={() => setManual(!manual)}>
+                      {manual ? "Manuelle Bearbeitung schliessen" : "Manuell bearbeiten"}
+                    </button>
+                    {manual && (
+                      <div className="newsletter-manual-fields">
+                        <NewsletterSectionToggles value={form.newsletter}
+                          change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
+                        <NewsletterFields value={form.newsletter}
+                          change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <label>
+                    Newsletter-Inhalt
+                    <textarea rows={14} maxLength={30000} value={form.body} onChange={(e) => update({ body: e.target.value })} />
+                  </label>
+                )}
+                <details className="newsletter-more">
+                  <summary>Weitere Angaben</summary>
+                  <label>
+                    Name (nur intern)
+                    <input maxLength={200} value={form.title} onChange={(e) => update({ title: e.target.value })} />
+                  </label>
+                  <label>
+                    Kampagne
+                    <select value={form.campaignId || ""} onChange={(e) => update({ campaignId: e.target.value || null })}>
+                      <option value="">Ohne Kampagne</option>
+                      {data.campaigns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Verantwortlich
+                    <select value={form.ownerId} onChange={(e) => update({ ownerId: e.target.value })}>
+                      {data.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                    </select>
+                  </label>
+                </details>
+              </fieldset>
+            </div>
+            <aside className="newsletter-write-side" aria-label="Vorschau">
               <NewsletterPreview content={form} />
             </aside>
           </div>
@@ -626,7 +643,7 @@ export default function NewsletterArea({
             <button type="button" className="secondary" disabled={busy || aiBusy} onClick={() => void goTo((step - 1) as Step)}>Zurück</button>
           )}
           {step === 1 && (
-            <button type="button" disabled={busy || aiBusy} onClick={() => void goTo(2)}>Weiter zur Prüfung</button>
+            <button type="button" className="secondary" disabled={busy || aiBusy} onClick={() => void goTo(2)}>Weiter zur Prüfung →</button>
           )}
           {step === 2 && (ready ? (
             <button type="button" disabled={busy} onClick={() => void goTo(3)}>Weiter zu Mailchimp</button>

@@ -4,7 +4,9 @@ import { audit } from "../workflow";
 import { ORG, briefingSchema } from "../studio/input";
 import { contentInput } from "./input";
 import { hubActor, saveContentInTx } from "./workflow";
-import { applyNewsletterEdit, newsletterEditTarget } from "./newsletter-edit";
+import { manualNewsletterKeys, mergeNewsletterEdit, newsletterEditTarget, releaseNamed } from "./newsletter-edit";
+import { getNewsletterTemplate, newsletterText } from "./newsletter-template";
+import { regionLabel, slotLabels } from "./newsletter-labels";
 import { verifyNewsletterImageChanges } from "./newsletter-image-check";
 
 export async function newsletterSession(actor: string, raw: unknown) {
@@ -44,32 +46,105 @@ export async function newsletterSession(actor: string, raw: unknown) {
   });
 }
 
-export async function applyNewsletterJob(actor: string, id: string) {
+/**
+ * Applies a stored AI answer to the newsletter. Safe to repeat and never
+ * calls the AI provider again (no new cost).
+ * - Merges onto the latest version: the user's own edits since the AI started
+ *   are kept (preferAi = true replaces them with the AI text).
+ * - Image proposals that cannot be verified are skipped; text still applies.
+ */
+export type NewsletterApplyResult = {
+  id: string; applied: true; changed: boolean; repeated?: boolean; version?: number;
+  skipped: { label: string; reason: string }[]; conflicts: string[];
+};
+type AppliedSummary = { skipped?: { label: string; reason: string }[]; conflicts?: string[]; version?: number };
+
+export async function applyNewsletterJob(
+  actor: string, id: string, options: { preferAi?: boolean } = {},
+): Promise<NewsletterApplyResult> {
+  // Read and verify images outside the transaction (network calls).
+  const prepared = await db.$transaction(async (tx) => {
+    await hubActor(tx, actor);
+    const job = await tx.studioJob.findFirst({ where: { id, organizationId: ORG, kind: "CHAT" } });
+    if (!job || !["SUCCEEDED", "APPLIED"].includes(job.status))
+      throw new PolicyError("Die Antwort des KI-Assistenten ist noch nicht verfügbar.", 409);
+    const input = job.input as { request?: { newsletterEdit?: unknown; message?: string } };
+    const target = newsletterEditTarget.parse(input.request?.newsletterEdit);
+    const content = await tx.marketingContent.findFirst({
+      where: { id: target.id, organizationId: ORG, kind: "NEWSLETTER", studioSeriesId: job.seriesId, archivedAt: null },
+    });
+    if (!content) throw new PolicyError("Newsletter nicht gefunden oder im Papierkorb.", 404);
+    const [base, current] = await Promise.all([
+      tx.marketingVersion.findUnique({ where: { contentId_version: { contentId: content.id, version: target.version } } }),
+      tx.marketingVersion.findUniqueOrThrow({ where: { contentId_version: { contentId: content.id, version: content.version } } }),
+    ]);
+    if (!base) throw new PolicyError("Ausgangsfassung nicht gefunden.", 409);
+    const history = await tx.marketingVersion.findMany({
+      where: { contentId: content.id, version: { lte: target.version } }, select: { version: true, payload: true },
+    });
+    const applied = await tx.studioJob.findMany({
+      where: { seriesId: job.seriesId, organizationId: ORG, kind: "CHAT", status: "APPLIED" }, select: { result: true },
+    });
+    const aiVersions = new Set(applied.map((j) => (j.result as { applied?: { version?: number } })?.applied?.version)
+      .filter((v): v is number => typeof v === "number"));
+    const manual = manualNewsletterKeys(history.map((h) => ({ version: h.version, payload: contentInput.parse(h.payload) })), aiVersions);
+    return { job, target, content, base: contentInput.parse(base.payload), current: contentInput.parse(current.payload),
+      message: input.request?.message || "", manual };
+  });
+  const { job, content, base, current, message } = prepared;
+  const result = job.result as { reply?: string; applied?: AppliedSummary };
+  if (job.status === "APPLIED" && !options.preferAi)
+    return { id: content.id, applied: true, changed: false, repeated: true,
+      skipped: result.applied?.skipped || [], conflicts: result.applied?.conflicts || [], version: result.applied?.version };
+  const slots = getNewsletterTemplate(current.newsletter!.templateId).slots.filter((s) => !s.special);
+  const labels = slotLabels(slots);
+  const regionOf = (key: string) => {
+    const slot = slots.find((s) => s.key === key);
+    return slot ? [regionLabel(slot.region), slot.region] : [];
+  };
+  const merged = mergeNewsletterEdit({
+    base, current, raw: JSON.parse(result.reply || ""), message, preferAi: options.preferAi, labels,
+    manual: releaseNamed(prepared.manual, message, regionOf),
+  });
+  // Verify each new image separately; a failure keeps the previous image only.
+  const next = merged.next;
+  for (const key of merged.imageKeys) {
+    const probe = { ...current, newsletter: { ...current.newsletter!, fields: { ...current.newsletter!.fields, [key]: next.newsletter!.fields[key] } } };
+    try {
+      await verifyNewsletterImageChanges(current, probe);
+    } catch {
+      next.newsletter!.fields[key] = current.newsletter!.fields[key];
+      const region = slots.find((s) => s.key === key)?.region;
+      for (const s of slots) if (s.region === region && s.kind === "alt") next.newsletter!.fields[s.key] = current.newsletter!.fields[s.key];
+      merged.skipped.push({ key, label: labels[key] || key, reason: "IMAGE" });
+    }
+  }
+  const final = contentInput.parse({ ...next, body: newsletterText(next.newsletter!) });
+  const changed = JSON.stringify(final) !== JSON.stringify(current);
+  const summary = {
+    skipped: merged.skipped.map(({ label, reason }) => ({ label, reason })),
+    conflicts: merged.conflicts,
+  };
   return db.$transaction(async (tx) => {
     await hubActor(tx, actor);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-job:" + id}))`;
-    const job = await tx.studioJob.findFirst({ where: { id, organizationId: ORG, kind: "CHAT" } });
-    if (!job || !["SUCCEEDED", "APPLIED"].includes(job.status))
-      throw new PolicyError("Claude-Antwort ist noch nicht verfügbar.", 409);
-    const input = job.input as { request?: { newsletterEdit?: unknown } };
-    const target = newsletterEditTarget.parse(input.request?.newsletterEdit);
-    if (job.status === "APPLIED") return { id: target.id, applied: true };
-    const content = await tx.marketingContent.findFirst({
-      where: { id: target.id, organizationId: ORG, kind: "NEWSLETTER", studioSeriesId: job.seriesId, archivedAt: null },
-      include: { versions: { where: { version: target.version } } },
-    });
-    if (!content || content.version !== target.version || !content.versions[0])
-      throw new PolicyError("Newsletter wurde inzwischen geändert. Claude-Antwort bleibt gespeichert; bitte neu öffnen.", 409);
-    const source = contentInput.parse(content.versions[0].payload);
-    const result = job.result as { reply?: string };
-    const next = applyNewsletterEdit(source, JSON.parse(result.reply || ""));
-    const changed = JSON.stringify(source) !== JSON.stringify(next);
+    const fresh = await tx.studioJob.findUniqueOrThrow({ where: { id } });
+    if (fresh.status === "APPLIED" && !options.preferAi)
+      return { id: content.id, applied: true as const, changed: false, repeated: true, ...summary };
+    let version = content.version;
     if (changed) {
-      await verifyNewsletterImageChanges(source, next);
-      await saveContentInTx(tx, actor, next, content.id, target.version);
+      // Expected version guards against a save that happened in between.
+      const saved = await saveContentInTx(tx, actor, final, content.id, content.version);
+      version = saved.version;
     }
-    await tx.studioJob.update({ where: { id }, data: { status: "APPLIED" } });
-    await audit(tx, actor, "NEWSLETTER_GPT_APPLIED", content.id, { jobId: id, sourceVersion: target.version, changed });
-    return { id: content.id, applied: true, changed };
+    await tx.studioJob.update({
+      where: { id },
+      data: { status: "APPLIED", result: { ...(fresh.result as object), applied: { ...summary, version } } },
+    });
+    await audit(tx, actor, "NEWSLETTER_GPT_APPLIED", content.id, {
+      jobId: id, sourceVersion: prepared.target.version, baseOfMerge: content.version, version, changed,
+      skipped: summary.skipped.length, conflicts: summary.conflicts.length, preferAi: !!options.preferAi,
+    });
+    return { id: content.id, applied: true as const, changed, version, ...summary };
   }, { timeout: 15000 });
 }

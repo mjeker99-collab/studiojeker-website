@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { getNewsletterTemplate, type NewsletterSnapshot } from "@/lib/hub/newsletter-template";
+import { getNewsletterTemplate, hiddenKeys, type NewsletterSnapshot } from "@/lib/hub/newsletter-template";
 import { slotLabels } from "@/lib/hub/newsletter-labels";
 
 type Check = { url: string; status: "reachable" | "broken" | "review"; detail: string };
@@ -19,7 +19,8 @@ export default function NewsletterLinkTester({ newsletter }: { newsletter: Newsl
     const items = new Map<string, Link>();
     const all = getNewsletterTemplate(newsletter.templateId).slots.filter((slot) => !slot.special);
     const names = slotLabels(all);
-    const slots = all.filter((slot) => slot.kind === "link");
+    const hidden = hiddenKeys(newsletter);
+    const slots = all.filter((slot) => slot.kind === "link" && !hidden.has(slot.key));
     for (const slot of slots) {
       const url = newsletter.fields[slot.key]?.trim() || "";
       const label = names[slot.key];

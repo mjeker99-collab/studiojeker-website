@@ -143,3 +143,30 @@
 .newsletter-send .check { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; }
 .newsletter-send .check input { width: 20px; height: 20px; flex: none; margin-top: 1px; }
 .newsletter-warning { background: #fff6dd; border: 1px solid #e8cf86; border-radius: 10px; padding: 12px 14px; }
+
+/* Schreiben: KI-Assistent links, grosse Vorschau rechts (16.12.2026). */
+.newsletter-write { grid-template-columns: minmax(0, 0.9fr) minmax(360px, 1.1fr); }
+.newsletter-assistant textarea { font-size: 16px; line-height: 1.45; min-height: 150px; }
+.newsletter-assistant .actions button { min-height: 48px; }
+.newsletter-manual { border: 0; margin: 18px 0 0; padding: 0; min-width: 0; display: grid; gap: 4px; }
+.newsletter-manual[disabled] { opacity: 0.55; }
+.newsletter-manual > button { justify-self: start; margin: 4px 0 10px; }
+.newsletter-manual-fields { display: grid; gap: 14px; }
+.newsletter-sections { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: grid; gap: 4px; }
+.newsletter-sections legend { font-weight: 700; padding: 0 4px; }
+.newsletter-sections .check { display: flex; gap: 10px; align-items: center; min-height: 40px; margin: 0; }
+.newsletter-sections .check input { width: 20px; height: 20px; flex: none; }
+.newsletter-working { background: #edf7f8; border-radius: 8px; padding: 10px 12px; }
+.newsletter-suggestions { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.newsletter-suggestions li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; }
+.newsletter-suggestions span { flex: 1 1 220px; overflow-wrap: anywhere; }
+.newsletter-attach { margin: 8px 0; }
+.newsletter-attach > summary { cursor: pointer; font-weight: 600; min-height: 44px; padding: 10px 0; }
+.newsletter-attach .check { display: flex; gap: 8px; align-items: flex-start; }
+.newsletter-file { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border: 1px solid var(--line); border-radius: var(--button-radius); cursor: pointer; font-weight: 600; background: #fff; }
+.newsletter-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.newsletter-assistant .notice, .newsletter-assistant .error { margin: 10px 0; }
+.newsletter-dialog-history { margin-top: 14px; }
+@media (max-width: 1180px) {
+  .newsletter-write { grid-template-columns: minmax(0, 1fr); }
+}

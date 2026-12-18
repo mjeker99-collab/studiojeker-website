@@ -16,7 +16,8 @@ import { createHash } from "node:crypto";
 import { db } from "../db";
 import { contentInput, type ContentInput } from "../hub/input";
 import { newsletterEditTarget, applyNewsletterEdit } from "../hub/newsletter-edit";
-import { getNewsletterTemplate } from "../hub/newsletter-template";
+import { getNewsletterTemplate, hideableSections } from "../hub/newsletter-template";
+import { slotLabels } from "../hub/newsletter-labels";
 import { saveContentInTx, hubActor } from "../hub/workflow";
 import { audit } from "../workflow";
 import { PolicyError } from "../policy";
@@ -298,6 +299,11 @@ export async function createSeries(actor: string, raw: unknown) {
     { timeout: 15000 },
   );
 }
+type NewsletterEditContext = {
+  payload: ContentInput;
+  slots: { key: string; kind: string; region: string; label: string }[];
+  sections: { id: string; label: string; keys: string[]; hidden: boolean }[];
+};
 const requestSchema = z
   .object({
     seriesId: z.string().min(1),
@@ -424,7 +430,7 @@ export async function queueJob(actor: string, raw: unknown) {
       },
     });
     if (!series) throw new PolicyError("Serie nicht zugänglich.", 403);
-    let newsletterEdit: { payload: ContentInput; slots: { key: string; kind: string; region: string }[] } | undefined;
+    let newsletterEdit: NewsletterEditContext | undefined;
     if (data.newsletterEdit) {
       const target = data.newsletterEdit;
       const current = await tx.marketingContent.findFirst({
@@ -435,8 +441,16 @@ export async function queueJob(actor: string, raw: unknown) {
         throw new PolicyError("Newsletter wurde geändert. Bitte neu öffnen.", 409);
       const payload = contentInput.parse(current.versions[0].payload);
       if (!payload.newsletter) throw new PolicyError("Newsletter-Vorlage fehlt.");
-      newsletterEdit = { payload, slots: getNewsletterTemplate(payload.newsletter.templateId)
-        .slots.filter((slot) => !slot.special).map(({ key, kind, region }) => ({ key, kind, region })) };
+      const slots = getNewsletterTemplate(payload.newsletter.templateId).slots.filter((slot) => !slot.special);
+      const labels = slotLabels(slots);
+      const hidden = new Set(payload.newsletter.hidden || []);
+      newsletterEdit = {
+        payload,
+        slots: slots.map(({ key, kind, region }) => ({ key, kind, region, label: labels[key] })),
+        sections: hideableSections(payload.newsletter.templateId).map((section) => ({
+          id: section.id, label: section.label, keys: section.keys, hidden: hidden.has(section.id),
+        })),
+      };
     }
     let replyTo: { jobId: string; message: string; reply: string } | undefined;
     if (data.replyToJobId) {
@@ -774,7 +788,7 @@ export async function runJob(
     strategy?: unknown;
     campaignStrategy?: unknown;
     assistant?: unknown;
-    newsletterEdit?: { payload: ContentInput; slots: { key: string; kind: string; region: string }[] };
+    newsletterEdit?: NewsletterEditContext;
   };
   let providerStarted = false;
   const currentMessage = input.replyTo

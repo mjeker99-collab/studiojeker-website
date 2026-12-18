@@ -33,11 +33,14 @@ test("Newsletter in drei Schritten: duplizieren, schreiben, prüfen, bereit, her
   await expect(editor.getByText("Entwurf", { exact: true })).toBeVisible();
   // One primary action, everyday wording, KI-Assistent beside the fields.
   await expect(editor.getByRole("region", { name: "KI-Assistent" })).toBeVisible();
-  await expect(editor.getByLabel("Was soll sich ändern?")).toBeVisible();
+  await expect(editor.getByLabel("Was soll der Newsletter enthalten?")).toBeVisible();
+  // Manual template fields are collapsed by default.
+  await expect(editor.getByLabel(/Titelbereich · Text/)).toHaveCount(0);
   await expect(editor).not.toContainText(/Preheader|Audience|GitHub|GPT/);
   await editor.getByLabel("Betreff", { exact: true }).fill("Browserprüfung Betreff");
   await editor.getByText("Weitere Angaben", { exact: true }).click();
   await editor.getByLabel("Name (nur intern)").fill("Browserprüfung Newsletter");
+  await editor.getByRole("button", { name: "Manuell bearbeiten" }).click();
   await editor.getByText("Titelbereich", { exact: true }).click();
   await editor.getByLabel(/Titelbereich · Text/).first().fill("Unsere neue Headline");
   const iframe = editor.frameLocator('iframe[title="Newsletter HTML-Vorschau"]');
@@ -66,7 +69,7 @@ test("Newsletter in drei Schritten: duplizieren, schreiben, prüfen, bereit, her
   expect(results.violations).toEqual([]);
 
   // Step 2: check and mark as ready.
-  const next = editor.getByRole("button", { name: "Weiter zur Prüfung" });
+  const next = editor.getByRole("button", { name: /Weiter zur Prüfung/ });
   await next.scrollIntoViewIfNeeded();
   await next.click();
   await expect(editor.getByRole("heading", { name: "Automatische Kontrolle" })).toBeVisible();

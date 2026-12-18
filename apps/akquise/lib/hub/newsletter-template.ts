@@ -31,10 +31,53 @@ export function newsletterDefaults(id: string) {
     ),
   };
 }
+export type NewsletterSection = { id: string; label: string; start: number; end: number; keys: string[] };
+const sectionCache = new Map<string, NewsletterSection[]>();
+
+/**
+ * Content blocks of a template: the top-level table rows that hold editable
+ * slots. The first block (issue line) and blocks without slots (logo, footer,
+ * unsubscribe) can never be hidden.
+ */
+export function newsletterSections(templateId: string): NewsletterSection[] {
+  const cached = sectionCache.get(templateId);
+  if (cached) return cached;
+  const template = getNewsletterTemplate(templateId);
+  const slots = template.slots.filter((s) => !s.special);
+  const re = /<(\/?)tr\b[^>]*>/gi;
+  const stack: number[] = [];
+  const ranges: { start: number; end: number }[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(template.html))) {
+    if (!m[1]) stack.push(m.index);
+    else if (stack.length) ranges.push({ start: stack.pop()!, end: m.index + m[0].length });
+  }
+  const inside = (r: { start: number; end: number }) => slots.filter((x) => x.start >= r.start && x.end <= r.end);
+  const blocks = ranges.filter((r) => { const n = inside(r).length; return n > 0 && n < slots.length; });
+  const outer = blocks
+    .filter((b) => !blocks.some((o) => o !== b && o.start <= b.start && o.end >= b.end))
+    .sort((a, b) => a.start - b.start);
+  const sections = outer.map((r) => {
+    const keys = inside(r).map((x) => x.key);
+    const regions = [...new Set(inside(r).map((x) => x.region))];
+    return { id: keys[0], label: regions.join(" · "), start: r.start, end: r.end, keys };
+  });
+  sectionCache.set(templateId, sections);
+  return sections;
+}
+export const hideableSections = (templateId: string) => newsletterSections(templateId).slice(1);
+/** Field keys that are currently not shown because their section is hidden. */
+export function hiddenKeys(snapshot: { templateId: string; hidden?: string[] }) {
+  const hidden = new Set(snapshot.hidden || []);
+  return new Set(newsletterSections(snapshot.templateId).filter((s) => hidden.has(s.id)).flatMap((s) => s.keys));
+}
+
 export const newsletterSnapshot = z
   .object({
     templateId: z.string().max(80),
     fields: z.record(z.string().max(100), z.string().max(8000)),
+    // Optional: sections the author removed for this issue (e.g. old offers).
+    hidden: z.array(z.string().max(100)).max(20).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -56,6 +99,11 @@ export const newsletterSnapshot = z
         message: "Vorlagenfelder fehlen oder wurden verändert.",
       });
       return;
+    }
+    if (value.hidden?.length) {
+      const allowed = new Set(hideableSections(value.templateId).map((x) => x.id));
+      if (value.hidden.some((id) => !allowed.has(id)) || new Set(value.hidden).size !== value.hidden.length)
+        ctx.addIssue({ code: "custom", message: "Unbekannter oder geschützter Newsletter-Abschnitt." });
     }
     for (const s of slots) {
       const field = value.fields[s.key];
@@ -138,16 +186,30 @@ export function renderNewsletter(input: {
 }) {
   const snapshot = newsletterSnapshot.parse(input.newsletter);
   const template = getNewsletterTemplate(snapshot.templateId);
+  const hidden = new Set(snapshot.hidden || []);
+  const cut = newsletterSections(snapshot.templateId).filter((s) => hidden.has(s.id));
+  // Copy template HTML between two positions, leaving out hidden sections.
+  const copy = (from: number, to: number) => {
+    let out = "", at = from;
+    for (const s of cut) {
+      if (s.end <= at || s.start >= to) continue;
+      out += template.html.slice(at, Math.max(at, s.start));
+      at = Math.max(at, s.end);
+    }
+    return out + template.html.slice(at, Math.max(at, to));
+  };
+  const skip = (slot: { start: number }) => cut.some((s) => slot.start >= s.start && slot.start < s.end);
   let result = "",
     cursor = 0;
   for (const slot of template.slots) {
+    if (skip(slot)) continue;
     const value =
       slot.special === "subject"
         ? input.subject
         : slot.special === "preheader"
           ? input.preheader
           : snapshot.fields[slot.key];
-    result += template.html.slice(cursor, slot.start);
+    result += copy(cursor, slot.start);
     // Unedited slots retain even the original entity spelling and whitespace.
     result +=
       value === slot.value
@@ -157,7 +219,7 @@ export function renderNewsletter(input: {
           : escapeHtml(value);
     cursor = slot.end;
   }
-  const rendered = result + template.html.slice(cursor);
+  const rendered = result + copy(cursor, template.html.length);
   // Existing V4 video drafts must show the contact heading before its body,
   // without altering stored slot content or the immutable source template.
   return [
@@ -185,8 +247,9 @@ export function v4ContactHeadlineFirst(html: string): string {
 }
 export function newsletterText(snapshot: NewsletterSnapshot) {
   const template = getNewsletterTemplate(snapshot.templateId);
+  const hidden = hiddenKeys(snapshot);
   return template.slots
-    .filter((s) => !s.special && (s.kind === "text" || s.kind === "link"))
+    .filter((s) => !s.special && (s.kind === "text" || s.kind === "link") && !hidden.has(s.key))
     .map((s) => snapshot.fields[s.key])
     .join("\n\n");
 }

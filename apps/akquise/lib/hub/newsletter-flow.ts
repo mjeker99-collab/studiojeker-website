@@ -1,4 +1,4 @@
-import { getNewsletterTemplate, type NewsletterSnapshot } from "./newsletter-template";
+import { getNewsletterTemplate, hiddenKeys, type NewsletterSnapshot } from "./newsletter-template";
 import { slotLabels } from "./newsletter-labels";
 
 export type NewsletterStage = "DRAFT" | "READY" | "MAILCHIMP" | "SCHEDULED" | "SENT" | "UNCLEAR" | "TRASH";
@@ -68,8 +68,10 @@ export function newsletterChecks(input: {
     );
     return checks;
   }
-  const slots = getNewsletterTemplate(input.newsletter.templateId).slots.filter((s) => !s.special);
-  const labels = slotLabels(slots);
+  const all = getNewsletterTemplate(input.newsletter.templateId).slots.filter((s) => !s.special);
+  const labels = slotLabels(all);
+  const hidden = hiddenKeys(input.newsletter);
+  const slots = all.filter((s) => !hidden.has(s.key));
   const fields = input.newsletter.fields;
   const empty = slots.filter((s) => !fields[s.key]?.trim());
   const invalid = slots.filter((s) => (s.kind === "image" || s.kind === "link") && !httpsUrl(fields[s.key] || ""));

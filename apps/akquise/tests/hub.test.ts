@@ -28,10 +28,23 @@ test("Claude edits only named newsletter fields and rejects unsafe links or inve
   for (const [key, value] of Object.entries(newsletter.fields))
     if (key !== textSlot.key) assert.equal(next.newsletter!.fields[key], value);
   assert.equal(source.newsletter!.fields[textSlot.key], newsletter.fields[textSlot.key]);
-  assert.throws(() => applyNewsletterEdit(source, { ...reply, changes: [{ key: "footer", value: "" }] }));
-  assert.throws(() => applyNewsletterEdit(source, { ...reply, changes: [...reply.changes, ...reply.changes] }));
+  // Unknown keys, duplicates and unconfirmed links are skipped, never applied.
+  const { mergeNewsletterEdit } = await import("../lib/hub/newsletter-edit");
+  const footer = mergeNewsletterEdit({ base: source, current: source, raw: { ...reply, changes: [{ key: "footer", value: "" }] } });
+  assert.equal(footer.changed, false);
+  assert.equal(footer.skipped[0].reason, "UNKNOWN");
+  const twice = mergeNewsletterEdit({ base: source, current: source, raw: { ...reply, changes: [...reply.changes, { ...reply.changes[0], value: "Anders" }] } });
+  assert.equal(twice.next.newsletter!.fields[textSlot.key], "Neue Headline");
   const link = slots.find((s) => s.kind === "link")!;
-  assert.throws(() => applyNewsletterEdit(source, { ...reply, changes: [{ key: link.key, value: "javascript:alert(1)" }] }));
+  for (const value of ["javascript:alert(1)", "https://www.studiojeker.ch/erfunden"]) {
+    const bad = mergeNewsletterEdit({ base: source, current: source, raw: { ...reply, changes: [{ key: link.key, value }] } });
+    assert.equal(bad.next.newsletter!.fields[link.key], source.newsletter!.fields[link.key]);
+    assert.equal(bad.skipped[0].reason, "LINK");
+  }
+  // A link the user names in the request is allowed.
+  const named = mergeNewsletterEdit({ base: source, current: source, message: "Verlinke https://www.studiojeker.ch/neu bitte",
+    raw: { ...reply, changes: [{ key: link.key, value: "https://www.studiojeker.ch/neu" }] } });
+  assert.equal(named.next.newsletter!.fields[link.key], "https://www.studiojeker.ch/neu");
   assert.throws(() => applyNewsletterEdit(source, { ...reply, status: "APPROVED" }));
   assert.deepEqual(applyNewsletterEdit(source, { ...reply, changes: [] }), source);
 });
