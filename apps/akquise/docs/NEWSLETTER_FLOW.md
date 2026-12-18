@@ -65,3 +65,10 @@ Anlass: Weihnachtsnewsletter vom 16.12.2026 (Newsletter `cmxpx7fdc021mu52ko52t5x
 - Während die KI arbeitet, sind die Eingabefelder gesperrt.
 - Schreiben-Ansicht: KI-Assistent links, grosse Vorschau rechts; Bausteine unter «Manuell bearbeiten».
 - Rücksprung: Stand vor diesem Umbau ist Commit `902fb45` (keine Datenbankänderung).
+
+## Bearbeitungswerkzeuge (18.12.2026)
+
+- **↶ Rückgängig / ↷ Wiederholen** im Schritt «Schreiben»: Verlauf im Browser für Tippen, manuelle Felder und übernommene KI-Antworten. Wird beim Öffnen eines anderen Newsletters geleert.
+- **Zwischenstand speichern**: speichert sofort und benennt die Fassung «Zwischenstand Datum Zeit» (`MarketingVersion.label`).
+- **Fassungen**: letzte 8 Fassungen plus alle Zwischenstände. «Wiederherstellen» speichert die gewählte Fassung als neue Fassung; nichts wird überschrieben.
+- **Video einfügen**: MP4/MOV bis 64 MB hochladen oder aus der Bibliothek wählen (Rechtebestätigung nötig). E-Mails spielen kein Video ab; StudioONE erstellt eine eigene Abspielseite `/v/<token>` (32 zufällige Zeichen, `noindex`, Range-Unterstützung für Safari) und setzt den Link in den gewählten Knopf/Link. «Link sperren» macht die Seite sofort unerreichbar (404). Tabelle `NewsletterVideoShare`, Audit `NEWSLETTER_VIDEO_SHARED` / `NEWSLETTER_VIDEO_REVOKED`.
