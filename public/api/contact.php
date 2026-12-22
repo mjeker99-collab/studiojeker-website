@@ -32,7 +32,9 @@ function respond(int $status, array $payload): void
         && !str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
         $english = ($_POST['locale'] ?? '') === 'en';
         $contactPath = $english ? '/en/contact/' : '/contact/';
-        $returnPath = ($_POST['returnPath'] ?? '') === '/kmu-videos/' ? '/kmu-videos/' : $contactPath;
+        $landingPaths = ['/kmu-videos/', '/ai-content/'];
+        $requestedPath = $_POST['returnPath'] ?? '';
+        $returnPath = in_array($requestedPath, $landingPaths, true) ? $requestedPath : $contactPath;
         if ($status === 200 && $payload['ok'] === true) {
             header('Location: ' . $returnPath . '#contact-received', true, 303);
             exit;

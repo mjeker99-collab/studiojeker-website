@@ -70,7 +70,7 @@ export function ServiceHero({ content, titleId }: ServiceHeroProps) {
                     : undefined
                 }
               />
-            ) : (
+            ) : content.media.src ? (
               <Image
                 src={mediaPath(content.media.src)}
                 alt={content.media.alt}
@@ -79,7 +79,7 @@ export function ServiceHero({ content, titleId }: ServiceHeroProps) {
                 sizes="(max-width: 1024px) 100vw, 64vw"
                 className={heroStyles.image}
               />
-            )}
+            ) : null}
           </HeroMediaFrame>
         </Reveal>
       </div>

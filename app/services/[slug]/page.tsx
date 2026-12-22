@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AiContentTeaser } from "@/components/ai-content/AiContentTeaser";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { ServicePageLive } from "@/components/services/ServicePageLive";
 import {
@@ -7,6 +8,7 @@ import {
   servicePageSlugs,
 } from "@/lib/content/services";
 import { getResolvedServiceContent } from "@/lib/content/service-sanity";
+import { fetchAiContent } from "@/lib/sanity/ai-content";
 import { serviceSlugToPath } from "@/lib/content/services/paths";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 
@@ -44,7 +46,15 @@ export default async function GermanServicePage({ params }: PageProps) {
 
   return (
     <SiteChrome locale="de">
-      <ServicePageLive key={slug} locale="de" slug={slug} content={content} />
+      <ServicePageLive
+        key={slug}
+        locale="de"
+        slug={slug}
+        content={content}
+        offer={slug === "digital-marketing"
+          ? <AiContentTeaser initial={await fetchAiContent()} placement="serviceTeaser" />
+          : undefined}
+      />
     </SiteChrome>
   );
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Locale } from "@/types/i18n";
 import type { ServicePageContent } from "@/types/service-page";
 import { KmuVideosTeaser } from "@/components/kmu-videos/KmuVideosTeaser";
@@ -16,6 +17,8 @@ import styles from "./ServicePage.module.css";
 type ServicePageProps = {
   content: ServicePageContent;
   locale: Locale;
+  /** Optional offer block below the service overview. */
+  offer?: ReactNode;
 };
 
 /**
@@ -28,7 +31,7 @@ type ServicePageProps = {
  * Legacy project teasers remain only when no media gallery items exist
  * (e.g. Digital Marketing until galleries are filled).
  */
-export function ServicePage({ content, locale }: ServicePageProps) {
+export function ServicePage({ content, locale, offer }: ServicePageProps) {
   const titleBase = `service-${content.slug}`;
   const mediaSections = visibleMediaSections(content.media.sections);
   const showLegacyProjects =
@@ -44,6 +47,7 @@ export function ServicePage({ content, locale }: ServicePageProps) {
       {locale === "de" && content.slug === "business-communication" && (
         <KmuVideosTeaser />
       )}
+      {offer}
       <ShowreelSection content={content.showreel} />
       <ServiceMediaSections
         label={content.media.label}
