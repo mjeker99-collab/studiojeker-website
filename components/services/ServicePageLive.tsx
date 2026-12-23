@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Locale } from "@/types/i18n";
 import type { ServicePageContent, ServicePageSlug } from "@/types/service-page";
 import type { SanityService } from "@/lib/sanity/service";
@@ -13,6 +13,8 @@ type ServicePageLiveProps = {
   slug: ServicePageSlug;
   /** Build-time content used until the live Sanity proxy responds. */
   content: ServicePageContent;
+  /** Optional offer block below the service overview. */
+  offer?: ReactNode;
 };
 
 type ServiceProxyResponse = {
@@ -29,6 +31,7 @@ export function ServicePageLive({
   locale,
   slug,
   content,
+  offer,
 }: ServicePageLiveProps) {
   const [live, setLive] = useState<ServicePageContent | null>(null);
   const resolved = live ?? content;
@@ -121,5 +124,5 @@ export function ServicePageLive({
     resolved.clients.logos.map((logo) => logo.src).join(","),
   ].join("|");
 
-  return <ServicePage key={contentKey} content={resolved} locale={locale} />;
+  return <ServicePage key={contentKey} content={resolved} locale={locale} offer={offer} />;
 }

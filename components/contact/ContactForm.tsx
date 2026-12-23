@@ -34,6 +34,7 @@ type ContactFormProps = {
   privacyHref: string;
   locale: Locale;
   returnPath?: string;
+  inquiryTopic?: string;
 };
 
 function resolveContactEndpoint(): string {
@@ -47,12 +48,13 @@ function resolveContactEndpoint(): string {
  * Optional NEXT_PUBLIC_CONTACT_FORM_ENDPOINT overrides the path for tests.
  */
 export function ContactForm({
-  labels, privacyHref, locale, returnPath = locale === "en" ? "/en/contact/" : "/contact/",
+  labels, privacyHref, locale, returnPath = locale === "en" ? "/en/contact/" : "/contact/", inquiryTopic,
 }: ContactFormProps) {
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">(
     "idle",
   );
   const endpoint = resolveContactEndpoint();
+  const topicPrefix = inquiryTopic?.trim() ? `Paket: ${inquiryTopic.trim().slice(0, 200)}\n\n` : "";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,12 +63,13 @@ export function ContactForm({
     const form = event.currentTarget;
     const data = new FormData(form);
 
+    const message = data.get("message");
     const validated = validateContactPayload({
       name: data.get("name"),
       company: data.get("company"),
       email: data.get("email"),
       phone: data.get("phone"),
-      message: data.get("message"),
+      message: typeof message === "string" && message.trim() ? `${topicPrefix}${message}` : message,
       website: data.get("website"),
       turnstileToken: data.get("cf-turnstile-response") || undefined,
       locale,
@@ -188,7 +191,7 @@ export function ContactForm({
           required
           rows={5}
           placeholder={labels.message}
-          maxLength={CONTACT_FIELD_LIMITS.message}
+          maxLength={CONTACT_FIELD_LIMITS.message - topicPrefix.length}
         />
       </label>
       <p className={styles.privacy}>

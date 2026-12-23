@@ -2,6 +2,7 @@ import type { SchemaTypeDefinition } from "sanity";
 import { abo } from "./abo";
 import { about } from "./about";
 import { ai } from "./ai";
+import { aiContent } from "./aiContent";
 import { client } from "./client";
 import { contact } from "./contact";
 import { globalSettings } from "./globalSettings";
@@ -45,6 +46,7 @@ export const schemaTypes: SchemaTypeDefinition[] = [
   about,
   abo,
   kmuVideos,
+  aiContent,
   ai,
   contact,
   work,

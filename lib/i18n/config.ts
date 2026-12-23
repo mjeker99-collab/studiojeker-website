@@ -96,6 +96,11 @@ export function getAlternateLocalePath(
     return "/en/services/business-communication/";
   }
 
+  // AI Content is a German offer; its English sibling is the matching service page.
+  if (normalized === "/ai-content" && targetLocale === "en") {
+    return "/en/services/digital-marketing/";
+  }
+
   for (const pair of translatedPathPairs) {
     if (normalized === pair.de || normalized === pair.en) {
       return localizePathname(

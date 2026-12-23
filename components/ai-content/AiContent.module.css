@@ -1,0 +1,123 @@
+.teaser {
+  background: var(--color-white);
+  padding-block: clamp(3rem, 7vw, 7rem);
+}
+
+.teaserGrid {
+  display: grid;
+  gap: var(--space-5);
+  align-items: center;
+}
+
+.teaserCopy {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.teaserCopy h2,
+.teaserCopy p {
+  margin: 0;
+}
+
+.teaserCopy p {
+  max-width: 65ch;
+}
+
+.teaserCopy .subtitle {
+  font-size: clamp(1.0625rem, 1.7vw, 1.3125rem);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
+}
+
+.teaserCopy a {
+  margin-top: var(--space-1);
+}
+
+.section + .section {
+  padding-top: 0;
+}
+
+.anchor {
+  scroll-margin-top: 8rem;
+}
+
+.items {
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.item h3,
+.item p {
+  margin: 0;
+}
+
+.item .number {
+  color: var(--color-cyan);
+  font-weight: var(--font-weight-bold);
+}
+
+@media (min-width: 64rem) {
+  .teaserWithMedia {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.startingPrice,
+.teaserCopy .startingPrice {
+  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+}
+.offerGrid {
+  gap: clamp(1rem, 3vw, 2rem);
+  align-items: stretch;
+}
+.offer {
+  display: flex;
+  flex-direction: column;
+  padding: 1.3rem clamp(.75rem, 2vw, 1.5rem) 1.5rem;
+}
+.featured {
+  border: 1px solid var(--color-cyan);
+  border-top-width: 3px;
+}
+.offer .offerPrice strong {
+  font-size: clamp(1.65rem, 3.2vw, 2.5rem);
+  line-height: 1.2;
+}
+.offer ul {
+  flex: 1;
+}
+.offer a {
+  align-self: start;
+  margin-top: 1rem;
+}
+.references {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1rem, 3vw, 2rem);
+  max-width: 54rem;
+  margin-block: 2rem;
+}
+.references > li {
+  min-width: 0;
+}
+.references .referencePlaceholder {
+  aspect-ratio: 9 / 16;
+}
+.selectedPackage {
+  margin-block: 1rem;
+}
+@media (max-width: 47.9375rem) {
+  .references {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 22rem;
+  }
+}

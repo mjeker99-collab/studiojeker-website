@@ -20,6 +20,7 @@ import styles from "./ProjectMediaCard.module.css";
 type ProjectMediaCardProps = {
   item: WorkProjectItem;
   locale: Locale;
+  portrait?: boolean;
 };
 
 const MEDIA_SIZES =
@@ -567,7 +568,7 @@ function SlideshowMedia({
 /**
  * Interactive portfolio tile — never navigates off /work.
  */
-export function ProjectMediaCard({ item, locale }: ProjectMediaCardProps) {
+export function ProjectMediaCard({ item, locale, portrait = false }: ProjectMediaCardProps) {
   const media = item.media;
   const playLabel =
     locale === "de" ? `Video abspielen: ${item.title}` : `Play video: ${item.title}`;
@@ -595,7 +596,7 @@ export function ProjectMediaCard({ item, locale }: ProjectMediaCardProps) {
     );
 
   return (
-    <article className={styles.card} aria-label={item.title}>
+    <article className={`${styles.card}${portrait ? ` ${styles.portrait}` : ""}`} aria-label={item.title}>
       <div className={styles.mediaFrame}>
         <div className={styles.media}>{inner}</div>
       </div>

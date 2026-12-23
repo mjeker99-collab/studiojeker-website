@@ -12,13 +12,14 @@ import styles from "./ServiceHero.module.css";
 type ServiceHeroProps = {
   content: ServicePageContent["hero"];
   titleId: string;
+  startingPrice?: string;
 };
 
 /**
  * Service hero — same cyan+photo grid coupling as the homepage HeroSection
  * (approved media chrome). Supports Sanity image or muted Vimeo loop.
  */
-export function ServiceHero({ content, titleId }: ServiceHeroProps) {
+export function ServiceHero({ content, titleId, startingPrice }: ServiceHeroProps) {
   return (
     <section
       className={styles.section}
@@ -40,6 +41,7 @@ export function ServiceHero({ content, titleId }: ServiceHeroProps) {
               <p key={paragraph}>{paragraph}</p>
             ))}
           </div>
+          {startingPrice && <p className={styles.startingPrice}>{startingPrice}</p>}
           <div className={styles.actions}>
             <Button href={content.primaryCta.href} variant="outline" fullWidthMobile>
               {content.primaryCta.label}
@@ -70,7 +72,7 @@ export function ServiceHero({ content, titleId }: ServiceHeroProps) {
                     : undefined
                 }
               />
-            ) : (
+            ) : content.media.src ? (
               <Image
                 src={mediaPath(content.media.src)}
                 alt={content.media.alt}
@@ -79,7 +81,7 @@ export function ServiceHero({ content, titleId }: ServiceHeroProps) {
                 sizes="(max-width: 1024px) 100vw, 64vw"
                 className={heroStyles.image}
               />
-            )}
+            ) : null}
           </HeroMediaFrame>
         </Reveal>
       </div>

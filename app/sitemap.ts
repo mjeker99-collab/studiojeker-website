@@ -162,5 +162,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   });
 
+  const aiContentDe = absolute("/ai-content/");
+  entries.push({
+    url: aiContentDe,
+    changeFrequency: "monthly",
+    priority: 0.7,
+    alternates: {
+      languages: { "de-CH": aiContentDe, "x-default": aiContentDe },
+    },
+  });
+
   return entries;
 }
