@@ -1,4 +1,5 @@
 "use client";
+import { senderLabel } from "../lib/workspace-company";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import "./mailstudio-visual.css";
 import MailPreview from "./MailPreview";
@@ -1647,7 +1648,7 @@ export default function MailStudio({
                   </div>
                   <div>
                     <dt>Absender</dt>
-                    <dd>Nora Jeker · njeker@studiojeker.ch</dd>
+                    <dd>{senderLabel()}</dd>
                   </div>
                   <div>
                     <dt>Versand</dt>

@@ -41,6 +41,7 @@ enum DeliveryStatus {
 }
 
 model User {
+  organizationId String @default(dbgenerated("app_current_org()"))
   projectDrafts ProjectDraft[]
   studioContext      String              @default("")
   studioContextRevision Int               @default(1)
@@ -49,6 +50,15 @@ model User {
   email              String              @unique
   passwordHash       String
   active             Boolean             @default(true)
+  // Roles apply only while STUDIOONE_MULTI_TENANT is on.
+  role               UserRole            @default(MEMBER)
+  // Encrypted authenticator secret; set but unconfirmed until totpEnabledAt.
+  totpSecret         String?
+  totpEnabledAt      DateTime?
+  totpLastStep       Int?
+  recoveryCodes      String[]            @default([])
+  createdAt          DateTime            @default(now())
+  lastLoginAt        DateTime?
   sessions           Session[]
   approvals          Approval[]
   audits             Audit[]
@@ -59,12 +69,62 @@ model User {
 }
 
 model Session {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id        String   @id
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String   @default("")
 
   @@index([expiresAt])
+}
+
+enum UserRole {
+  PLATFORM_ADMIN
+  ORG_ADMIN
+  MEMBER
+}
+
+// Single-use links and the second login step. Only the SHA-256 is stored.
+model AccountToken {
+  id             String    @id
+  organizationId String
+  kind           String // RESET, INVITE, MFA
+  userId         String?
+  email          String    @default("")
+  role           UserRole  @default(MEMBER)
+  createdBy      String?
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, kind])
+}
+
+// Account mails wait here. No sender is connected; nothing leaves the system.
+model AccountMail {
+  id             String   @id @default(cuid())
+  organizationId String
+  recipient      String
+  subject        String
+  body           String
+  status         String   @default("NOT_SENT")
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+// Company-owned access data, encrypted and bound to company and provider.
+model OrganizationIntegration {
+  organizationId String   @default(dbgenerated("app_current_org()"))
+  provider       String
+  encrypted      String
+  label          String   @default("")
+  updatedBy      String
+  updatedAt      DateTime @updatedAt
+
+  @@id([organizationId, provider])
 }
 
 model LoginAttempt {
@@ -74,7 +134,7 @@ model LoginAttempt {
 }
 
 model Contact {
-  organizationId     String             @default("studiojeker")
+  organizationId     String             @default(dbgenerated("app_current_org()"))
   organization       StudioOrganization @relation(fields: [organizationId], references: [id])
   id                 String             @id @default(cuid())
   organisation       String
@@ -85,7 +145,7 @@ model Contact {
   salutation         String             @default("")
   position           String             @default("")
   email              String             @default("")
-  personKey          String             @unique
+  personKey          String
   website            String             @default("")
   sourceUrl          String             @default("")
   verifiedAt         DateTime?
@@ -110,10 +170,12 @@ model Contact {
   drafts             Draft[]
   legalReviews       LegalReview[]
 
+  @@unique([organizationId, personKey])
   @@index([email])
 }
 
 model LegalReview {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id                  String   @id @default(cuid())
   contactId           String
   contact             Contact  @relation(fields: [contactId], references: [id])
@@ -126,7 +188,7 @@ model LegalReview {
 }
 
 model Draft {
-  organizationId   String             @default("studiojeker")
+  organizationId   String             @default(dbgenerated("app_current_org()"))
   organization     StudioOrganization @relation(fields: [organizationId], references: [id])
   campaignId       String?
   campaign         Campaign?          @relation(fields: [campaignId], references: [id], onDelete: SetNull)
@@ -146,6 +208,7 @@ model Draft {
 }
 
 model DraftVersion {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id              String   @id @default(cuid())
   draftId         String
   draft           Draft    @relation(fields: [draftId], references: [id])
@@ -162,6 +225,7 @@ model DraftVersion {
 }
 
 model Approval {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id        String         @id @default(cuid())
   draftId   String
   draft     Draft          @relation(fields: [draftId], references: [id])
@@ -175,13 +239,17 @@ model Approval {
 }
 
 model Suppression {
-  email     String   @id
+  organizationId String @default(dbgenerated("app_current_org()"))
+  email     String
   reason    String
   userId    String
   createdAt DateTime @default(now())
+
+  @@id([organizationId, email])
 }
 
 model Delivery {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id                 String         @id @default(cuid())
   draftId            String
   draft              Draft          @relation(fields: [draftId], references: [id])
@@ -204,6 +272,7 @@ model Delivery {
 
 // Explicitly selected immutable versions, never an implicit send of all contacts.
 model MailQueueItem {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id String @id @default(cuid())
   draftId String
   version Int
@@ -240,6 +309,7 @@ model MailSchedule {
 }
 
 model InboundMessage {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id                String   @id @default(cuid())
   messageId         String   @unique
   inReplyTo         String?
@@ -249,6 +319,7 @@ model InboundMessage {
 }
 
 model Audit {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id])
@@ -282,7 +353,7 @@ enum ContentWorkspace {
 model Campaign {
   customerId     String?
   customer       Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  organizationId String             @default("studiojeker")
+  organizationId String             @default(dbgenerated("app_current_org()"))
   organization   StudioOrganization @relation(fields: [organizationId], references: [id])
   id             String             @id @default(cuid())
   title          String
@@ -304,7 +375,7 @@ model Campaign {
 model MarketingContent {
   studioSeriesId String?
   studioSeries   StudioSeries?       @relation(fields: [studioSeriesId], references: [id])
-  organizationId String              @default("studiojeker")
+  organizationId String              @default(dbgenerated("app_current_org()"))
   organization   StudioOrganization  @relation(fields: [organizationId], references: [id])
   id             String              @id @default(cuid())
   kind           ContentKind
@@ -333,6 +404,7 @@ model MarketingContent {
 }
 
 model MarketingVersion {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id        String           @id @default(cuid())
   contentId String
   content   MarketingContent @relation(fields: [contentId], references: [id])
@@ -348,6 +420,7 @@ model MarketingVersion {
 }
 
 model MarketingApproval {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id        String           @id @default(cuid())
   contentId String
   content   MarketingContent @relation(fields: [contentId], references: [id])
@@ -360,6 +433,7 @@ model MarketingApproval {
 }
 
 model ManualPublication {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id          String           @id @default(cuid())
   contentId   String
   content     MarketingContent @relation(fields: [contentId], references: [id])
@@ -374,6 +448,7 @@ model ManualPublication {
 }
 
 model NewsletterExport {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id        String           @id @default(cuid())
   contentId String
   content   MarketingContent @relation(fields: [contentId], references: [id])
@@ -386,6 +461,7 @@ model NewsletterExport {
 // A version can be transferred once. UNKNOWN requires manual reconciliation
 // because a timed-out create request may have succeeded remotely.
 model MailchimpTransfer {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id         String           @id @default(cuid())
   contentId  String
   content    MarketingContent @relation(fields: [contentId], references: [id])
@@ -406,11 +482,18 @@ model MailchimpTransfer {
   @@unique([contentId, version])
 }
 
-// Internal Studiojeker workspace only. Customer authentication is deliberately not enabled.
+// One row per company workspace. Everything a company owns points here.
 model StudioOrganization {
   id            String             @id
   name          String
   brand         Json
+  plan          String             @default("pro")
+  status        String             @default("ACTIVE")
+  // Company profile used by every AI request; same fields as customer knowledge.
+  knowledge     Json               @default("{}")
+  // Address, sender and website of the company.
+  profile       Json               @default("{}")
+  profileRevision Int              @default(1)
   createdAt     DateTime           @default(now())
   library       LibraryItem[]
   libraryFolders LibraryFolder[]
@@ -430,7 +513,7 @@ model StudioOrganization {
 model Customer {
   knowledge      Json               @default("{}")
   id             String             @id @default(cuid())
-  organizationId String             @default("studiojeker")
+  organizationId String             @default(dbgenerated("app_current_org()"))
   organization   StudioOrganization @relation(fields: [organizationId], references: [id])
   name           String
   website        String             @default("")
@@ -450,7 +533,7 @@ model Customer {
 // Concepts keep immutable content versions; approval is tied to a version.
 model StrategyConcept {
   id String @id @default(cuid())
-  organizationId String @default("studiojeker")
+  organizationId String @default(dbgenerated("app_current_org()"))
   seriesId String @unique
   series StudioSeries @relation(fields: [seriesId], references: [id])
   version Int @default(1)
@@ -461,6 +544,7 @@ model StrategyConcept {
 }
 
 model StrategyVersion {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id String @id @default(cuid())
   conceptId String
   concept StrategyConcept @relation(fields: [conceptId], references: [id])
@@ -479,7 +563,7 @@ model StudioSeries {
   customerId     String?
   customer       Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
   id             String             @id @default(cuid())
-  organizationId String             @default("studiojeker")
+  organizationId String             @default(dbgenerated("app_current_org()"))
   organization   StudioOrganization @relation(fields: [organizationId], references: [id])
   title          String
   briefing       Json
@@ -493,7 +577,7 @@ model StudioSeries {
 
 model StudioAsset {
   id             String             @id @default(cuid())
-  organizationId String             @default("studiojeker")
+  organizationId String             @default(dbgenerated("app_current_org()"))
   organization   StudioOrganization @relation(fields: [organizationId], references: [id])
   libraryItem    LibraryItem?
   objectKey      String             @unique
@@ -513,7 +597,7 @@ model StudioAsset {
 
 model StudioJob {
   id                String             @id @default(cuid())
-  organizationId    String             @default("studiojeker")
+  organizationId    String             @default(dbgenerated("app_current_org()"))
   organization      StudioOrganization @relation(fields: [organizationId], references: [id])
   seriesId          String?
   series            StudioSeries?      @relation(fields: [seriesId], references: [id], onDelete: Restrict)
@@ -536,6 +620,7 @@ model StudioJob {
 }
 
 model DriveConnection {
+  organizationId String @default(dbgenerated("app_current_org()"))
   userId String @id
   encryptedToken String
   email String
@@ -545,6 +630,7 @@ model DriveConnection {
 }
 
 model DriveOAuthState {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id String @id
   userId String
   sessionId String
@@ -553,6 +639,7 @@ model DriveOAuthState {
 }
 
 model SocialOAuthState {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id        String   @id
   provider  String
   userId    String
@@ -561,6 +648,7 @@ model SocialOAuthState {
 }
 
 model SocialConnection {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id             String   @id @default(cuid())
   provider       String
   accountId      String
@@ -570,13 +658,13 @@ model SocialConnection {
   ownerId        String
   updatedAt      DateTime @updatedAt
 
-  @@unique([provider, accountId])
+  @@unique([organizationId, provider, accountId])
   @@index([ownerId, provider])
 }
 
 model LibraryFolder {
   id String @id @default(cuid())
-  organizationId String @default("studiojeker")
+  organizationId String @default(dbgenerated("app_current_org()"))
   organization StudioOrganization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   name String
   parentId String?
@@ -594,7 +682,7 @@ model LibraryFolder {
 
 model LibraryItem {
   id               String             @id @default(cuid())
-  organizationId   String             @default("studiojeker")
+  organizationId   String             @default(dbgenerated("app_current_org()"))
   organization     StudioOrganization @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   folderId         String?
   folder           LibraryFolder? @relation(fields: [folderId], references: [id], onDelete: Restrict)
@@ -624,7 +712,7 @@ model LibraryItem {
 // Versioned website drafts; public hosting is separate from internal editing.
 model WebsiteProject {
   id String @id @default(cuid())
-  organizationId String @default("studiojeker")
+  organizationId String @default(dbgenerated("app_current_org()"))
   customerId String?
   name String
   version Int @default(1)
@@ -637,6 +725,7 @@ model WebsiteProject {
 }
 
 model WebsitePublication {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id String @id @default(cuid())
   projectId String @unique
   project WebsiteProject @relation(fields: [projectId], references: [id])
@@ -650,6 +739,7 @@ model WebsitePublication {
   publishedAt DateTime @default(now())
 }
 model WebsiteVersion {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id String @id @default(cuid())
   projectId String
   project WebsiteProject @relation(fields: [projectId], references: [id])
@@ -662,6 +752,7 @@ model WebsiteVersion {
 
 // User-owned resumable workspaces; separate from approvals and publication.
 model ProjectDraft {
+  organizationId String @default(dbgenerated("app_current_org()"))
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   id        String   @id @default(cuid())
   userId    String
@@ -688,6 +779,7 @@ model GptIntegration {
 
 // Explicit content grants for the read-only ChatGPT connector.
 model GptShare {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id         String   @id @default(cuid())
   entityType String
   entityId   String
@@ -700,6 +792,7 @@ model GptShare {
 
 // Explicit write grants for ChatGPT draft writes (separate from read shares).
 model GptWriteGrant {
+  organizationId String @default(dbgenerated("app_current_org()"))
   id         String   @id @default(cuid())
   entityType String
   entityId   String
@@ -712,6 +805,7 @@ model GptWriteGrant {
 
 // Idempotency keys for ChatGPT draft creates (avoid duplicate drafts).
 model GptIdempotency {
+  organizationId String @default(dbgenerated("app_current_org()"))
   key       String   @id
   draftKind String
   draftId   String
@@ -724,7 +818,7 @@ model GptIdempotency {
 // The JSON state is the checkpoint. Lease columns keep a single worker.
 model LeadResearchJob {
   id             String             @id
-  organizationId String             @default("studiojeker")
+  organizationId String             @default(dbgenerated("app_current_org()"))
   organization   StudioOrganization @relation(fields: [organizationId], references: [id])
   idempotencyKey String             @unique
   dayKey         String
@@ -743,7 +837,7 @@ model LeadResearchJob {
 // embed video). Revocable; the page and file are served under /v/<token>.
 model NewsletterVideoShare {
   id             String    @id @default(cuid())
-  organizationId String    @default("studiojeker")
+  organizationId String    @default(dbgenerated("app_current_org()"))
   token          String    @unique
   assetId        String
   createdBy      String

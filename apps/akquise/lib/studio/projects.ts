@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "../db";
@@ -5,7 +6,6 @@ import { hubActor, saveContentInTx } from "../hub/workflow";
 import { contentInput } from "../hub/input";
 import { PolicyError } from "../policy";
 import { audit } from "../workflow";
-import { ORG } from "./input";
 
 const selection = z
   .object({
@@ -27,7 +27,7 @@ export async function assignProject(actor: string, id: string, raw: unknown) {
       async (tx) => {
         await hubActor(tx, actor);
         const series = await tx.studioSeries.findFirst({
-          where: { id, organizationId: ORG, concept: { is: null } },
+          where: { id, organizationId: orgId(), concept: { is: null } },
           include: {
             contents: {
               include: { versions: { orderBy: { version: "desc" }, take: 1 } },
@@ -50,7 +50,7 @@ export async function assignProject(actor: string, id: string, raw: unknown) {
           !(await tx.customer.findFirst({
             where: {
               id: data.customerId,
-              organizationId: ORG,
+              organizationId: orgId(),
               status: "ACTIVE",
             },
           }))
@@ -61,7 +61,7 @@ export async function assignProject(actor: string, id: string, raw: unknown) {
           !(await tx.campaign.findFirst({
             where: {
               id: data.campaignId,
-              organizationId: ORG,
+              organizationId: orgId(),
               customerId: data.customerId,
             },
           }))

@@ -247,7 +247,8 @@ export function createProvider(env: NodeJS.ProcessEnv = process.env): ResearchPr
       "Die Suchquelle ist nicht eingerichtet. Recherche startet erst nach serverseitiger Freigabe und erzeugt keine Beispiel-Leads.",
     );
   }
-  const provider = textProvider(env);
+  // Studiojeker only; never simulated.
+  const provider = textProvider(env) === "anthropic" ? "anthropic" : "openai";
   const apiKey = (provider === "anthropic" ? env.ANTHROPIC_API_KEY : env.OPENAI_API_KEY) || "";
   const allowSearch = env.CONTENT_AI_ENABLED === "true" && Boolean(apiKey);
   const allowFetch = env.LEAD_RESEARCH_FETCH === "live";

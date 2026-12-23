@@ -1,3 +1,5 @@
+import { db } from "@/lib/db";
+import { inOwner } from "@/lib/tenancy/session";
 import { publicVideoBytes } from "@/lib/hub/newsletter-video";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +16,10 @@ export async function GET(req: Request, context: { params: Promise<{ token: stri
   };
   try {
     const { token } = await context.params;
-    const { asset, bytes } = await publicVideoBytes(token);
+    const { asset, bytes } = await inOwner(
+      () => db.newsletterVideoShare.findUnique({ where: { token } }),
+      () => publicVideoBytes(token),
+    );
     const total = bytes.length;
     const headers = { ...base, "Content-Type": asset.mime };
     const range = req.headers.get("range")?.match(/^bytes=(\d*)-(\d*)$/);

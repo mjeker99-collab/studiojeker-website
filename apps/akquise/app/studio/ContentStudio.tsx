@@ -1,4 +1,5 @@
 "use client";
+import { companyLabel } from "../../lib/workspace-company";
 import StudioChat, {
   type StudioChatHandle,
   type StudioChatRequest,
@@ -623,7 +624,7 @@ export default function ContentStudio({
               checked={rights}
               onChange={(e) => setRights(e.target.checked)}
             />
-            Ich darf diese Dateien für Studiojeker verwenden.
+            Ich darf diese Dateien für {companyLabel()} verwenden.
           </label>
           <label>
             Datei hochladen

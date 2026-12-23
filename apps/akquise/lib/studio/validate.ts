@@ -1,11 +1,14 @@
+import { orgId } from "../tenancy/context";
 import type { Tx } from "../workflow";
 import { PolicyError } from "../policy";
 import { logoHash } from "./config";
-import { ORG, type StudioSnapshot } from "./input";
+import {  type StudioSnapshot } from "./input";
 export async function validateStudio(tx: Tx, s: StudioSnapshot) {
+  if (s.organizationId !== orgId())
+    throw new PolicyError("Serie nicht zugänglich.", 403);
   if (
     !(await tx.studioSeries.findFirst({
-      where: { id: s.seriesId, organizationId: ORG },
+      where: { id: s.seriesId, organizationId: orgId() },
     }))
   )
     throw new PolicyError("Serie nicht zugänglich.", 403);
@@ -15,7 +18,7 @@ export async function validateStudio(tx: Tx, s: StudioSnapshot) {
     const logo = await tx.studioAsset.findFirst({
       where: {
         id: s.brandProfile.logoAssetId,
-        organizationId: ORG,
+        organizationId: orgId(),
         deletedAt: null,
         mime: { startsWith: "image/" },
       },
@@ -33,7 +36,7 @@ export async function validateStudio(tx: Tx, s: StudioSnapshot) {
       continue;
     }
     const a = await tx.studioAsset.findFirst({
-      where: { id, organizationId: ORG, deletedAt: null },
+      where: { id, organizationId: orgId(), deletedAt: null },
     });
     if (
       !a ||

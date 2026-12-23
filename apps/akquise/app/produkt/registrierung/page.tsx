@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { multiTenant } from "@/lib/tenancy/mode.mjs";
 import { page, PageHead } from "../parts";
 import SignupFlow from "./Signup";
 
@@ -12,6 +14,7 @@ export default async function Registrierung({
   searchParams: Promise<{ abo?: string | string[] }>;
 }) {
   const { abo } = await searchParams;
+  if (multiTenant()) redirect("/registrieren");
   return (
     <>
       <PageHead

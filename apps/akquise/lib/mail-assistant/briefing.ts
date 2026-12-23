@@ -8,3 +8,10 @@ export const defaultMailWriteBriefing =
   "Keine Floskeln, keine erfundenen Informationen, Projekte oder persönlichen Beziehungen. " +
   "Falls ein individueller Bezug fehlt, erfinde keinen. Nora ist die einzige Absenderin. " +
   "Beste Grüsse. Vor dem Versand muss jede neue Version geprüft und ausdrücklich freigegeben werden.";
+
+export const customerMailWriteBriefing =
+  "Bitte überarbeite die ausgewählten Mails in meinem Namen und mit den Angaben aus unserem Firmenprofil. " +
+  "Formuliere jede Mail persönlich, mit circa 130–180 Wörtern in drei bis vier gut lesbaren Absätzen. " +
+  "Beginne mit der Anrede «Guten Tag Herr/Frau Nachname» ohne Vornamen (ohne bekannte Anrede nur «Guten Tag») und beziehe dich auf den belegten Anknüpfungspunkt. " +
+  "Keine Floskeln, keine erfundenen Informationen, Projekte oder Beziehungen. " +
+  "Vor dem Versand prüfe und gebe ich jede Fassung frei.";

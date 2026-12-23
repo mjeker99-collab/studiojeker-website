@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import sharp, { type OverlayOptions } from "sharp";
 import { ZipArchive } from "archiver";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -12,7 +13,7 @@ import { audit } from "../workflow";
 import { readAsset, storeAsset } from "./assets";
 import { logoBytes, logoHash } from "./config";
 import {
-  ORG,
+  
   dimensions,
   type StudioFormat,
   type StudioSnapshot,
@@ -284,7 +285,7 @@ export async function exportContent(
       await hubActor(tx, actor);
       if (!preview) return (await approvedContent(tx, id, version)).payload;
       const c = await tx.marketingContent.findFirst({
-        where: { id, organizationId: ORG, version },
+        where: { id, organizationId: orgId(), version },
         include: { versions: { where: { version } } },
       });
       if (!c) throw new PolicyError("Version wurde geändert.", 409);
@@ -310,7 +311,7 @@ export async function exportContent(
       store,
     );
     await db.libraryItem.updateMany({
-      where: { assetId: asset.id, organizationId: ORG },
+      where: { assetId: asset.id, organizationId: orgId() },
       data: {
         parentAssetId: payload.studio.motifAssetId,
         campaignId: payload.campaignId,
@@ -345,7 +346,7 @@ export async function exportSeries(
     const snapshots = await db.$transaction(async (tx) => {
       await hubActor(tx, actor);
       const series = await tx.studioSeries.findFirst({
-        where: { id, organizationId: ORG },
+        where: { id, organizationId: orgId() },
         include: { contents: { orderBy: { createdAt: "asc" } } },
       });
       if (!series || !series.contents.length)
@@ -414,7 +415,7 @@ export async function exportSeries(
         store,
       );
       await db.libraryItem.updateMany({
-        where: { assetId: asset.id, organizationId: ORG },
+        where: { assetId: asset.id, organizationId: orgId() },
         data: {
           source: `Studio-Serie ${id}`,
           description: `ZIP aus ${snapshots.map((c) => `${c.id} v${c.version}`).join(", ")}`,
@@ -453,7 +454,7 @@ export async function exportMotif(
   try {
     await db.$transaction((tx) => hubActor(tx, actor));
     const c = await db.marketingContent.findFirst({
-      where: { id, organizationId: ORG, version },
+      where: { id, organizationId: orgId(), version },
       include: { versions: { where: { version } } },
     });
     if (!c) throw new PolicyError("Version wurde geändert.", 409);
@@ -481,7 +482,7 @@ export async function exportMotif(
       store,
     );
     await db.libraryItem.updateMany({
-      where: { assetId: asset.id, organizationId: ORG },
+      where: { assetId: asset.id, organizationId: orgId() },
       data: {
         parentAssetId: s.motifAssetId,
         description: `Reines Motiv aus Beitrag ${id}, Version ${version}`,

@@ -1,10 +1,10 @@
+import { orgId } from "../tenancy/context";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { contactInput } from "../import";
 import { PolicyError } from "../policy";
 import { importContacts } from "../workflow";
 import { db } from "../db";
-import { ORG } from "../studio/input";
 import { emailDomain, normalizeEmail } from "./normalize";
 import { assessTabs, type DedupeRecord } from "./dedupe";
 import { leadResearchEnabled, researchConfig } from "./config";
@@ -33,16 +33,16 @@ function store(): LeadStore {
 async function localRecords(dayKey: string): Promise<{ records: DedupeRecord[]; legacyOpen: number }> {
   const [contacts, customers, suppressions, previous] = await Promise.all([
     db.contact.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: { email: true, organisation: true, firstName: true, lastName: true, website: true },
     }),
     db.customer.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: { name: true, contactEmail: true, website: true },
     }),
     db.suppression.findMany({ select: { email: true, reason: true } }),
     db.leadResearchJob.findMany({
-      where: { organizationId: ORG, dayKey: { not: dayKey } },
+      where: { organizationId: orgId(), dayKey: { not: dayKey } },
       select: { state: true },
     }),
   ]);

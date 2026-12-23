@@ -1909,3 +1909,5 @@ button.dashboard-status:hover { background: #f2f8fd; border-color: var(--cyan); 
 .library-move label { min-width:0; }
 .library-move select { max-width:100%; }
 @media(max-width:600px) { .library-folder-grid { grid-template-columns:1fr; } .library-move { align-items:stretch; flex-direction:column; } }
+
+.sidebar .company-link { display: block; padding: 12px; min-height: 44px; box-sizing: border-box; text-decoration: none; }

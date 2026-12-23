@@ -8,12 +8,27 @@ import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { resolve } from "node:path";
 import { studioConfig } from "./config";
 import { PolicyError } from "../policy";
+import { orgId } from "../tenancy/context";
 export interface ObjectStore {
   put(key: string, data: Buffer, mime: string): Promise<void>;
   get(key: string): Promise<Buffer>;
   remove(key: string): Promise<void>;
 }
 export function objectStore(): ObjectStore {
+  const store = connectedStore();
+  // Keys start with the company; a foreign key is refused before any read.
+  const own = (key: string) => {
+    if (!key.startsWith(`${orgId()}/`))
+      throw new PolicyError("Datei nicht gefunden.", 404);
+    return key;
+  };
+  return {
+    put: async (key, data, mime) => store.put(own(key), data, mime),
+    get: async (key) => store.get(own(key)),
+    remove: async (key) => store.remove(own(key)),
+  };
+}
+function connectedStore(): ObjectStore {
   const mode = studioConfig().storage;
   if (mode === "DISCONNECTED")
     throw new PolicyError(
@@ -23,7 +38,7 @@ export function objectStore(): ObjectStore {
   if (mode === "LOCAL") {
     const root = resolve(process.cwd(), ".local/studio-assets");
     const path = (key: string) => {
-      if (!/^studiojeker\/[a-f0-9-]+$/.test(key))
+      if (!/^[a-z0-9_-]{1,60}\/[a-f0-9-]+$/.test(key))
         throw new Error("Ungültiger Objektschlüssel");
       return resolve(root, key);
     };

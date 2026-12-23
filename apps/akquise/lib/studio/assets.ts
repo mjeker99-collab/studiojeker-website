@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import sharp from "sharp";
 import { accessibleFolder, lockLibrary } from "../library/folders";
 import { createHash, randomUUID } from "node:crypto";
@@ -6,7 +7,6 @@ import { hubActor } from "../hub/workflow";
 import { PolicyError } from "../policy";
 import { audit } from "../workflow";
 import { objectStore, type ObjectStore } from "./storage";
-import { ORG } from "./input";
 import { MAX_UPLOAD, isVideoUpload, uploadLimit } from "./upload-policy";
 import { videoUploadMime } from "./video-upload";
 export { MAX_UPLOAD } from "./upload-policy";
@@ -90,7 +90,7 @@ export async function storeAsset(
   }
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const id = randomUUID(),
-    objectKey = `${ORG}/${id}`;
+    objectKey = `${orgId()}/${id}`;
   let uploaded = false;
   try {
     return await db.$transaction(
@@ -98,9 +98,9 @@ export async function storeAsset(
         await hubActor(tx, actor);
         await lockLibrary(tx);
         if (folderId !== undefined) await accessibleFolder(tx, folderId);
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"asset:" + ORG + sha256}))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"asset:" + orgId() + sha256}))`;
         const existing = await tx.studioAsset.findFirst({
-          where: { organizationId: ORG, sha256, kind, deletedAt: null },
+          where: { organizationId: orgId(), sha256, kind, deletedAt: null },
         });
         if (existing && kind !== "EXPORT") {
           const original = await store.get(existing.objectKey);
@@ -118,7 +118,7 @@ export async function storeAsset(
         const a = await tx.studioAsset.create({
           data: {
             id,
-            organizationId: ORG,
+            organizationId: orgId(),
             objectKey,
             name: name.replace(/[^\p{L}\p{N}_. -]/gu, "_").slice(0, 150),
             mime: mime!,
@@ -134,7 +134,7 @@ export async function storeAsset(
           data: {
             assetId: id,
             folderId: folderId ?? null,
-            organizationId: ORG,
+            organizationId: orgId(),
             title: a.name,
             kind:
               kind === "FONT"
@@ -175,7 +175,7 @@ export async function readAsset(
 ) {
   await db.$transaction((tx) => hubActor(tx, actor));
   const asset = await db.studioAsset.findFirst({
-    where: { id, organizationId: ORG, deletedAt: null },
+    where: { id, organizationId: orgId(), deletedAt: null },
   });
   if (!asset) throw new PolicyError("Datei nicht gefunden.", 404);
   const bytes = await store.get(asset.objectKey);

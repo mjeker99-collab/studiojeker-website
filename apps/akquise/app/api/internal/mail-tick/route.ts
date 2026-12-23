@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { forEachTenant } from "../../../../lib/tenancy/session";
 import { runMailSchedule } from "../../../../lib/mail-schedule";
 export const runtime = "nodejs";
 export async function POST(req: Request) {
@@ -12,7 +13,7 @@ export async function POST(req: Request) {
   )
     return new Response(null, { status: 401 });
   try {
-    await runMailSchedule();
+    await forEachTenant(() => runMailSchedule());
     return Response.json({ ok: true });
   } catch {
     console.error("Mail scheduler tick failed; no automatic SMTP retry.");

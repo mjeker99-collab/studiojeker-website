@@ -8,6 +8,8 @@ import { cookies } from "next/headers";
 import { db } from "./db";
 import { allowedAccount, sessionCookieName } from "./config.mjs";
 import { PolicyError } from "./policy";
+import type { Prisma } from "@prisma/client";
+import { multiTenant, runAsSystem } from "./tenancy/context";
 export function hashPassword(password: string) {
   if (password.length < 14)
     throw new PolicyError("Passwort: mindestens 14 Zeichen.");
@@ -39,7 +41,41 @@ export async function requireUser() {
     throw new PolicyError("Sitzung abgelaufen.", 401);
   return session.user;
 }
-export async function login(email: string, password: string) {
+/** Neue Sitzung; der lesbare Schlüssel verlässt den Server nur als Cookie. */
+export async function createSession(
+  tx: Prisma.TransactionClient,
+  user: { id: string; organizationId: string },
+  userAgent = "",
+) {
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + 8 * 3600000);
+  await tx.session.create({
+    data: {
+      id: tokenHash(token),
+      userId: user.id,
+      organizationId: user.organizationId,
+      expiresAt,
+      userAgent: userAgent.slice(0, 200),
+    },
+  });
+  await tx.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  // createMany: the login may write the log but not read it back.
+  await tx.audit.createMany({
+    data: { userId: user.id, organizationId: user.organizationId, action: "LOGIN", entityId: user.id, detail: {} },
+  });
+  return { token, expiresAt };
+}
+export type LoginResult =
+  | { error: string }
+  | { challenge: string }
+  | { token: string; expiresAt: Date };
+export function login(email: string, password: string, userAgent = ""): Promise<LoginResult> {
+  // Before the login no company is known; accounts are looked up platform-wide.
+  return multiTenant()
+    ? runAsSystem(() => checkLogin(email, password, userAgent))
+    : checkLogin(email, password, userAgent);
+}
+async function checkLogin(email: string, password: string, userAgent: string): Promise<LoginResult> {
   const key = tokenHash(email.trim().toLowerCase());
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
@@ -73,14 +109,26 @@ export async function login(email: string, password: string) {
       return { error: "Anmeldung nicht möglich." };
     }
     await tx.loginAttempt.deleteMany({ where: { key } });
-    const token = randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + 8 * 3600000);
-    await tx.session.create({
-      data: { id: tokenHash(token), userId: user.id, expiresAt },
-    });
-    await tx.audit.create({
-      data: { userId: user.id, action: "LOGIN", entityId: user.id, detail: {} },
-    });
-    return { token, expiresAt };
+    if (multiTenant()) {
+      const org = await tx.studioOrganization.findUnique({
+        where: { id: user.organizationId },
+      });
+      if (org?.status !== "ACTIVE")
+        return { error: "Diese Firma ist zurzeit gesperrt. Bitte melde dich beim Support." };
+      if (user.totpEnabledAt) {
+        const challenge = randomBytes(32).toString("base64url");
+        await tx.accountToken.create({
+          data: {
+            id: tokenHash(challenge),
+            organizationId: user.organizationId,
+            kind: "MFA",
+            userId: user.id,
+            expiresAt: new Date(Date.now() + 10 * 60000),
+          },
+        });
+        return { challenge };
+      }
+    }
+    return createSession(tx, user, userAgent);
   });
 }

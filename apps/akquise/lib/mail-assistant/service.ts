@@ -1,9 +1,9 @@
+import { orgId } from "../tenancy/context";
 import { Prisma } from "@prisma/client";
 import { greetingFor, withGreeting } from "../salutation";
 import { db } from "../db";
 import { hubActor } from "../hub/workflow";
 import { PolicyError } from "../policy";
-import { ORG } from "../studio/input";
 import { studioConfig } from "../studio/config";
 import { ProviderFailure } from "../studio/provider";
 import { audit } from "../workflow";
@@ -29,13 +29,13 @@ export async function assistMail(
   const config = studioConfig();
   const reservation = await db.$transaction(async (tx) => {
     await hubActor(tx, actor);
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + ORG}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + orgId()}))`;
     const existing = await tx.studioJob.findUnique({
       where: { requestKey: input.requestKey },
     });
     if (existing) {
       if (
-        existing.organizationId !== ORG ||
+        existing.organizationId !== orgId() ||
         existing.userId !== actor ||
         existing.kind !== kind ||
         JSON.stringify(assistantInput.parse(existing.input)) !==
@@ -56,7 +56,7 @@ export async function assistMail(
     if (!config.connected) throw new PolicyError(blockedAiMessage, 503);
     await tx.studioJob.updateMany({
       where: {
-        organizationId: ORG,
+        organizationId: orgId(),
         kind,
         status: "RUNNING",
         startedAt: { lt: new Date(Date.now() - 180000) },
@@ -71,7 +71,7 @@ export async function assistMail(
     const since = new Date();
     since.setUTCHours(0, 0, 0, 0);
     const jobs = await tx.studioJob.findMany({
-      where: { organizationId: ORG, createdAt: { gte: since } },
+      where: { organizationId: orgId(), createdAt: { gte: since } },
       select: { reserveUsd: true },
     });
     const reserveUsd = config.textReserve * (input.mode === "RESEARCH" ? 3 : 1);
@@ -86,7 +86,7 @@ export async function assistMail(
       );
     if (
       await tx.studioJob.count({
-        where: { organizationId: ORG, status: { in: ["QUEUED", "RUNNING"] } },
+        where: { organizationId: orgId(), status: { in: ["QUEUED", "RUNNING"] } },
       })
     )
       throw new PolicyError(
@@ -95,7 +95,7 @@ export async function assistMail(
       );
     const job = await tx.studioJob.create({
       data: {
-        organizationId: ORG,
+        organizationId: orgId(),
         requestKey: input.requestKey,
         kind,
         status: "RUNNING",
@@ -117,7 +117,7 @@ export async function assistMail(
     const known =
       input.mode === "RESEARCH"
         ? await db.contact.findMany({
-            where: { organizationId: ORG },
+            where: { organizationId: orgId() },
             orderBy: { updatedAt: "desc" },
             take: 500,
             select: {
@@ -133,7 +133,7 @@ export async function assistMail(
       const facts = await db.draft.findMany({
         where: {
           id: { in: input.items.map((i) => i.id) },
-          contact: { organizationId: ORG },
+          contact: { organizationId: orgId() },
         },
         include: {
           contact: true,
@@ -210,7 +210,7 @@ export async function assistMail(
 export async function mailAssistantHistory(actor: string) {
   await db.$transaction((tx) => hubActor(tx, actor));
   return db.studioJob.findMany({
-    where: { organizationId: ORG, userId: actor, kind },
+    where: { organizationId: orgId(), userId: actor, kind },
     orderBy: { createdAt: "desc" },
     take: 20,
     select: {
@@ -246,7 +246,7 @@ export async function applyMailAssistant(
     where: {
       id: input.id,
       userId: actor,
-      organizationId: ORG,
+      organizationId: orgId(),
       kind,
       status: "SUCCEEDED",
     },
@@ -264,7 +264,7 @@ export async function applyMailAssistant(
     const candidates = indices.map((i) => result.leads[i]);
     const existing = await db.contact.findMany({
       where: {
-        organizationId: ORG,
+        organizationId: orgId(),
         OR: [
           {
             personKey: {
@@ -333,7 +333,7 @@ export async function applyMailAssistant(
     if (freshTeamKeys.length)
       await db.contact.updateMany({
         where: {
-          organizationId: ORG,
+          organizationId: orgId(),
           personKey: { in: freshTeamKeys },
           confidence: "UNCONFIRMED",
         },
@@ -349,7 +349,7 @@ export async function applyMailAssistant(
   for (const m of result.mails) {
     try {
       const d = await db.draft.findFirst({
-        where: { id: m.id, contact: { organizationId: ORG } },
+        where: { id: m.id, contact: { organizationId: orgId() } },
         include: {
           contact: true,
           versions: { orderBy: { version: "desc" }, take: 1 },

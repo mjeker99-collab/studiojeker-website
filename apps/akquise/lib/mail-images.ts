@@ -1,9 +1,9 @@
+import { orgId } from "./tenancy/context";
 import sharp from "sharp";
 import { createHash } from "node:crypto";
 import { db } from "./db";
 import { objectStore } from "./studio/storage";
 import { storeAsset } from "./studio/assets";
-import { ORG } from "./studio/input";
 import { mailImageIds } from "./mail-content";
 import { PolicyError } from "./policy";
 export async function optimizeMailImage(bytes: Buffer) {
@@ -51,7 +51,7 @@ export async function mailImageAttachments(body: string) {
   return Promise.all(
     ids.map(async (id) => {
       const asset = await db.studioAsset.findFirst({
-        where: { id, organizationId: ORG, deletedAt: null },
+        where: { id, organizationId: orgId(), deletedAt: null },
       });
       if (!asset || !asset.mime.startsWith("image/"))
         throw new PolicyError(

@@ -1,3 +1,4 @@
+import { isOperator } from "../tenancy/context";
 import { PolicyError } from "../policy";
 
 export const linkedinOrganizationPattern =
@@ -70,7 +71,7 @@ export async function studiojekerOrganizations(
     for (const id of batch) {
       const org = record(results[id]);
       // Exact official page identity, never a similarly named third-party page.
-      if (String(org.id) !== id || org.vanityName !== "studiojeker") continue;
+      if (String(org.id) !== id || (isOperator() && org.vanityName !== "studiojeker")) continue;
       candidates.push({
         accountId: `urn:li:organization:${id}`,
         accountName:

@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import { z } from "zod";
 import { newsletterSession, applyNewsletterJob } from "../hub/newsletter-chat";
 import {
@@ -13,7 +14,7 @@ import {
   channelTexts,
   exportMotif,
 } from "./render";
-import { formats, ORG } from "./input";
+import { formats,  } from "./input";
 import { db } from "../db";
 import { contentInput } from "../hub/input";
 import { hubActor } from "../hub/workflow";
@@ -86,7 +87,7 @@ export async function studioMutation(
       .parse(body);
     await db.$transaction((tx) => hubActor(tx, actor));
     const c = await db.marketingContent.findFirst({
-      where: { id, organizationId: ORG, version: d.version },
+      where: { id, organizationId: orgId(), version: d.version },
       include: { versions: { where: { version: d.version } } },
     });
     if (!c) throw new PolicyError("Version wurde geändert.", 409);

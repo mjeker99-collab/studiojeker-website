@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import { newsletterText } from "./newsletter-template";
 import { validateStudio } from "../studio/validate";
 import { createHash } from "node:crypto";
@@ -63,7 +64,7 @@ export async function saveCampaign(
         !(await tx.customer.findFirst({
           where: {
             id: data.customerId,
-            organizationId: "studiojeker",
+            organizationId: orgId(),
             status: "ACTIVE",
           },
         }))
@@ -74,7 +75,7 @@ export async function saveCampaign(
       !(await tx.customer.findFirst({
         where: {
           id: data.customerId,
-          organizationId: "studiojeker",
+          organizationId: orgId(),
           status: "ACTIVE",
         },
       }))
@@ -231,7 +232,7 @@ export async function promoteToSocialPost(
     }
     if (nextCampaignId) {
       const campaign = await tx.campaign.findFirst({
-        where: { id: nextCampaignId, organizationId: "studiojeker" },
+        where: { id: nextCampaignId, organizationId: orgId() },
       });
       if (!campaign)
         throw new PolicyError("Kampagne nicht zugänglich.", 403);

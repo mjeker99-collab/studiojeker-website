@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import {
   importNewsletters,
   duplicateNewsletter,
@@ -6,7 +7,7 @@ import {
 import { conceptInput } from "../concepts/input";
 import { manageNewsletter } from "./newsletter-manage";
 import { revokeNewsletterVideo, shareNewsletterVideo } from "./newsletter-video";
-import { mailchimpSendingEnabled, sendNewsletter, syncNewsletterSend, transferNewsletter, unscheduleNewsletter } from "./mailchimp";
+import { mailchimpConfiguration, mailchimpSendingEnabled, sendNewsletter, syncNewsletterSend, transferNewsletter, unscheduleNewsletter } from "./mailchimp";
 import { z } from "zod";
 import { db } from "../db";
 import {
@@ -60,7 +61,7 @@ export async function hubState() {
         select: { provider: true, accountId: true, expiresAt: true },
       }),
       db.customer.findMany({
-        where: { organizationId: "studiojeker" },
+        where: { organizationId: orgId() },
         orderBy: { name: "asc" },
         select: { id: true, name: true, status: true },
       }),
@@ -69,7 +70,7 @@ export async function hubState() {
     where: {
       handoffCampaignId: { in: campaigns.map((c) => c.id) },
       approvedAt: { not: null },
-      concept: { organizationId: "studiojeker" },
+      concept: { organizationId: orgId() },
     },
   });
   return {
@@ -113,7 +114,7 @@ export async function hubState() {
       )
         ? "CONNECTED"
         : "NOT_CONNECTED",
-      mailchimp: process.env.MAILCHIMP_API_KEY ? "CONFIGURED" : "NOT_CONNECTED",
+      mailchimp: mailchimpConfiguration().ok ? "CONFIGURED" : "NOT_CONNECTED",
       newsletterSending: mailchimpSendingEnabled(),
     },
   };

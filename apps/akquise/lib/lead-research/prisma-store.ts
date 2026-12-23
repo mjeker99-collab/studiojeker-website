@@ -1,6 +1,6 @@
+import { orgId } from "../tenancy/context";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { ORG } from "../studio/input";
 import type { LeadStore } from "./pipeline";
 import type { JobRecord } from "./types";
 
@@ -38,7 +38,7 @@ export class PrismaLeadStore implements LeadStore {
   }
   async listDay(dayKey: string) {
     const rows = await db.leadResearchJob.findMany({
-      where: { organizationId: ORG, dayKey },
+      where: { organizationId: orgId(), dayKey },
       orderBy: { createdAt: "asc" },
     });
     return rows.map(fromRow);
@@ -47,7 +47,7 @@ export class PrismaLeadStore implements LeadStore {
     await db.leadResearchJob.create({
       data: {
         id: job.id,
-        organizationId: ORG,
+        organizationId: orgId(),
         idempotencyKey: job.idempotencyKey,
         dayKey: job.dayKey,
         status: job.status,

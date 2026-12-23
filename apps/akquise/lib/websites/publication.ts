@@ -1,10 +1,10 @@
+import { orgId } from "../tenancy/context";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { db } from "../db";
 import { hubActor } from "../hub/workflow";
 import { audit } from "../workflow";
 import { PolicyError } from "../policy";
-import { ORG } from "../studio/input";
 import { readAsset } from "../studio/assets";
 import { objectStore, type ObjectStore } from "../studio/storage";
 import { validatedDocument, type WebsiteDocument } from "./input";
@@ -68,7 +68,7 @@ export async function publicationMutation(
     await hubActor(tx, actor);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"website:" + id}))`;
     const project = await tx.websiteProject.findFirst({
-      where: { id, organizationId: ORG },
+      where: { id, organizationId: orgId() },
       include: {
         publication: true,
         versions: { orderBy: { version: "desc" }, take: 1 },
@@ -112,7 +112,7 @@ export async function publicationMutation(
       const asset = await tx.studioAsset.findFirst({
         where: {
           id: assetId,
-          organizationId: ORG,
+          organizationId: orgId(),
           deletedAt: null,
           mime: { in: imageTypes },
         },
@@ -161,7 +161,7 @@ export async function publicWebsite(
   store?: ObjectStore,
 ) {
   const publication = await db.websitePublication.findFirst({
-    where: { slug, active: true, project: { organizationId: ORG } },
+    where: { slug, active: true, project: { organizationId: orgId() } },
   });
   if (!publication) throw new PolicyError("Seite nicht gefunden.", 404);
   const media = manifestSchema.parse(publication.media);
@@ -171,7 +171,7 @@ export async function publicWebsite(
     const asset = await db.studioAsset.findFirst({
       where: {
         id: entry.id,
-        organizationId: ORG,
+        organizationId: orgId(),
         deletedAt: null,
         sha256: entry.sha256,
         mime: entry.mime,

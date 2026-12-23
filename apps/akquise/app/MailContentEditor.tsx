@@ -111,7 +111,7 @@ export default function MailContentEditor({
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://studiojeker.ch/work"
+            placeholder="https://www.beispiel.ch/angebot"
           />
         </label>
         {url && (

@@ -1,11 +1,11 @@
+import { orgId } from "./tenancy/context";
 import { db } from "./db";
-import { ORG } from "./studio/input";
 
 // Only project metadata is needed on the start page, not assets or editor history.
 export async function dashboardState() {
   const [campaigns, series, websites] = await Promise.all([
     db.campaign.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       orderBy: { updatedAt: "desc" },
       take: 12,
       select: {
@@ -16,7 +16,7 @@ export async function dashboardState() {
       },
     }),
     db.studioSeries.findMany({
-      where: { organizationId: ORG, concept: { is: null } },
+      where: { organizationId: orgId(), concept: { is: null } },
       orderBy: { createdAt: "desc" },
       take: 12,
       select: {
@@ -27,7 +27,7 @@ export async function dashboardState() {
       },
     }),
     db.websiteProject.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       orderBy: { updatedAt: "desc" },
       take: 12,
       select: { id: true, name: true, updatedAt: true },

@@ -1,8 +1,8 @@
+import { orgId } from "./tenancy/context";
 import { z } from "zod";
 import { db } from "./db";
 import { hubActor } from "./hub/workflow";
 import { PolicyError } from "./policy";
-import { ORG } from "./studio/input";
 import { audit } from "./workflow";
 import { customerKnowledgeSchema } from "./customer-knowledge";
 
@@ -32,7 +32,7 @@ const customerInput = z
 export async function customerState(actor: string) {
   await db.$transaction((tx) => hubActor(tx, actor));
   return db.customer.findMany({
-    where: { organizationId: ORG },
+    where: { organizationId: orgId() },
     orderBy: { name: "asc" },
     include: { _count: { select: { campaigns: true, series: true } } },
   });
@@ -48,10 +48,10 @@ export async function saveCustomer(actor: string, raw: unknown, id?: string) {
   const data = envelope?.data ?? customerInput.parse(raw);
   return db.$transaction(async (tx) => {
     await hubActor(tx, actor);
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"customers:" + ORG}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"customers:" + orgId()}))`;
     if (id) {
       const updated = await tx.customer.updateMany({
-        where: { id, organizationId: ORG, revision: envelope!.revision },
+        where: { id, organizationId: orgId(), revision: envelope!.revision },
         data: { ...data, revision: { increment: 1 } },
       });
       if (!updated.count)
@@ -62,7 +62,7 @@ export async function saveCustomer(actor: string, raw: unknown, id?: string) {
       return tx.customer.findUniqueOrThrow({ where: { id } });
     }
     const customer = await tx.customer.create({
-      data: { ...data, organizationId: ORG },
+      data: { ...data, organizationId: orgId() },
     });
     await audit(tx, actor, "CUSTOMER_CREATED", customer.id, {});
     return customer;
@@ -79,7 +79,7 @@ export async function customerMasterlist(actor: string) {
   await db.$transaction((tx) => hubActor(tx, actor));
   const [contacts, customers] = await Promise.all([
     db.contact.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       orderBy: [{ organisation: "asc" }, { id: "asc" }],
       select: {
         id: true,
@@ -91,7 +91,7 @@ export async function customerMasterlist(actor: string) {
       },
     }),
     db.customer.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: { name: true },
     }),
   ]);
@@ -113,9 +113,9 @@ export async function importCustomers(actor: string, raw: unknown) {
   return db.$transaction(
     async (tx) => {
       await hubActor(tx, actor);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"customers:" + ORG}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"customers:" + orgId()}))`;
       const contacts = await tx.contact.findMany({
-        where: { organizationId: ORG, id: { in: ids } },
+        where: { organizationId: orgId(), id: { in: ids } },
       });
       if (contacts.length !== ids.length)
         throw new PolicyError(
@@ -125,7 +125,7 @@ export async function importCustomers(actor: string, raw: unknown) {
       const existing = new Set(
         (
           await tx.customer.findMany({
-            where: { organizationId: ORG },
+            where: { organizationId: orgId() },
             select: { name: true },
           })
         ).map((c) => customerKey(c.name)),
@@ -156,7 +156,7 @@ export async function importCustomers(actor: string, raw: unknown) {
           /* An unknown website stays empty and can be added later. */
         }
         data.push({
-          organizationId: ORG,
+          organizationId: orgId(),
           name: c.organisation.trim(),
           website,
           contactName: [c.firstName, c.lastName].filter(Boolean).join(" "),
@@ -166,7 +166,7 @@ export async function importCustomers(actor: string, raw: unknown) {
         });
       }
       if (data.length) await tx.customer.createMany({ data });
-      await audit(tx, actor, "CUSTOMERS_IMPORTED", ORG, {
+      await audit(tx, actor, "CUSTOMERS_IMPORTED", orgId(), {
         created: data.length,
         skipped,
         contactIds: ids,

@@ -1,4 +1,5 @@
 "use client";
+import { companyLabel } from "../../lib/workspace-company";
 import { useEffect, useState } from "react";
 import ProjectSave from "../projects/ProjectSave";
 import {
@@ -341,7 +342,7 @@ export default function WebsiteBuilder({
               disabled={!!project}
               onChange={(e) => setCustomerId(e.target.value || null)}
             >
-              <option value="">Studiojeker</option>
+              <option value="">{companyLabel()}</option>
               {list?.customers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

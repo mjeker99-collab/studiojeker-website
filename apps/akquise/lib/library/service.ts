@@ -1,9 +1,9 @@
+import { orgId } from "../tenancy/context";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { hubActor } from "../hub/workflow";
 import { audit } from "../workflow";
 import { PolicyError } from "../policy";
-import { ORG } from "../studio/input";
 import { publicConfig } from "../studio/config";
 import { itemInput, brandInput, brandDefaults } from "./input";
 import { z } from "zod";
@@ -21,7 +21,7 @@ export async function libraryState(actor: string) {
     projects,
   ] = await Promise.all([
     db.libraryItem.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       include: {
         asset: {
           select: {
@@ -36,13 +36,13 @@ export async function libraryState(actor: string) {
       },
       orderBy: { createdAt: "desc" },
     }),
-    db.studioOrganization.findUniqueOrThrow({ where: { id: ORG } }),
+    db.studioOrganization.findUniqueOrThrow({ where: { id: orgId() } }),
     db.campaign.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: { id: true, title: true },
     }),
     db.marketingContent.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: {
         id: true,
         title: true,
@@ -50,23 +50,23 @@ export async function libraryState(actor: string) {
       },
     }),
     db.studioSeries.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: {
         briefing: true,
         contents: { select: { id: true, title: true, version: true } },
       },
     }),
     db.libraryFolder.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       orderBy: { name: "asc" },
     }),
     db.customer.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
     db.studioSeries.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: { id: true, title: true, customerId: true },
       orderBy: { title: "asc" },
     }),
@@ -138,7 +138,7 @@ export async function saveLibraryItem(actor: string, raw: unknown) {
     if (
       d.campaignId &&
       !(await tx.campaign.findFirst({
-        where: { id: d.campaignId, organizationId: ORG },
+        where: { id: d.campaignId, organizationId: orgId() },
       }))
     )
       throw new PolicyError("Kampagne nicht zugänglich.", 403);
@@ -147,7 +147,7 @@ export async function saveLibraryItem(actor: string, raw: unknown) {
       !(await tx.studioAsset.findFirst({
         where: {
           id: d.thumbnailAssetId,
-          organizationId: ORG,
+          organizationId: orgId(),
           deletedAt: null,
           mime: { startsWith: "image/" },
         },
@@ -158,7 +158,7 @@ export async function saveLibraryItem(actor: string, raw: unknown) {
       if (!d.revision)
         throw new PolicyError("Inhaltstand fehlt. Neu laden.", 409);
       const old = await tx.libraryItem.findFirst({
-        where: { id: d.id, organizationId: ORG },
+        where: { id: d.id, organizationId: orgId() },
       });
       if (!old) throw new PolicyError("Inhalt nicht zugänglich.", 403);
       if (old.deletedAt)
@@ -170,7 +170,7 @@ export async function saveLibraryItem(actor: string, raw: unknown) {
       if (old.kind !== d.kind)
         throw new PolicyError("Inhaltstyp kann nicht geändert werden.");
       const r = await tx.libraryItem.updateMany({
-        where: { id: d.id, revision: d.revision, organizationId: ORG },
+        where: { id: d.id, revision: d.revision, organizationId: orgId() },
         data: {
           ...d,
           id: undefined,
@@ -193,7 +193,7 @@ export async function saveLibraryItem(actor: string, raw: unknown) {
     if (d.kind === "TEXT" ? !d.text : !d.url)
       throw new PolicyError("Text beziehungsweise Link fehlt.");
     const item = await tx.libraryItem.create({
-      data: { ...d, id: undefined, revision: 1, organizationId: ORG },
+      data: { ...d, id: undefined, revision: 1, organizationId: orgId() },
     });
     await audit(tx, actor, "LIBRARY_CREATED", item.id, { kind: d.kind });
     return item;
@@ -211,7 +211,7 @@ export async function archiveItem(actor: string, raw: unknown) {
   return db.$transaction(async (tx) => {
     await hubActor(tx, actor);
     const r = await tx.libraryItem.updateMany({
-      where: { id: d.id, organizationId: ORG, revision: d.revision },
+      where: { id: d.id, organizationId: orgId(), revision: d.revision },
       data: {
         archivedAt: d.archived ? new Date() : null,
         revision: { increment: 1 },
@@ -231,7 +231,7 @@ export async function saveBrand(actor: string, raw: unknown) {
       Boolean,
     )) {
       const a = await tx.studioAsset.findFirst({
-        where: { id: id!, organizationId: ORG, deletedAt: null },
+        where: { id: id!, organizationId: orgId(), deletedAt: null },
       });
       if (
         !a ||
@@ -247,7 +247,7 @@ export async function saveBrand(actor: string, raw: unknown) {
     if (b.fontAssetId && !b.fontLicense)
       throw new PolicyError("Schriftlizenz dokumentieren.");
     const r = await tx.studioOrganization.updateMany({
-      where: { id: ORG, brandRevision: revision },
+      where: { id: orgId(), brandRevision: revision },
       data: {
         brand: b as Prisma.InputJsonValue,
         brandRevision: { increment: 1 },
@@ -258,7 +258,7 @@ export async function saveBrand(actor: string, raw: unknown) {
         "Markenprofil wurde inzwischen geändert. Neu laden.",
         409,
       );
-    await audit(tx, actor, "BRAND_UPDATED", ORG, {
+    await audit(tx, actor, "BRAND_UPDATED", orgId(), {
       revision: revision + 1,
       profile: b,
     });

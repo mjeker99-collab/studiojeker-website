@@ -1,7 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
-import { allowedAccount, readMailConfig } from "./config.mjs";
+import { allowedAccount } from "./config.mjs";
+import { readMailConfig } from "./tenancy/mail";
 import { PolicyError } from "./policy";
 import { smtpSender, type SmtpSender } from "./mail";
 

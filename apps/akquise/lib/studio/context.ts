@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "../db";
@@ -6,7 +7,6 @@ import { brandDefaults } from "../library/input";
 import { customerKnowledgeContext } from "../customer-knowledge";
 import { PolicyError } from "../policy";
 import { audit } from "../workflow";
-import { ORG } from "./input";
 
 export const preferencesInput = z
   .object({
@@ -48,20 +48,20 @@ export async function assistantContext(
   useProjectMemory: boolean,
 ) {
   const [organization, user, customer, projects] = await Promise.all([
-    tx.studioOrganization.findUniqueOrThrow({ where: { id: ORG } }),
+    tx.studioOrganization.findUniqueOrThrow({ where: { id: orgId() } }),
     tx.user.findUniqueOrThrow({
       where: { id: actor },
       select: { name: true, studioContext: true, studioContextRevision: true },
     }),
     customerId
       ? tx.customer.findFirst({
-          where: { id: customerId, organizationId: ORG, status: "ACTIVE" },
+          where: { id: customerId, organizationId: orgId(), status: "ACTIVE" },
         })
       : null,
     useProjectMemory
       ? tx.studioSeries.findMany({
           where: {
-            organizationId: ORG,
+            organizationId: orgId(),
             customerId,
             id: { not: seriesId },
             concept: { is: null },

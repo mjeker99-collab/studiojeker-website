@@ -4,6 +4,7 @@ import { designatedMasterlistActor } from "@/lib/drive/service";
 import { masterlistActorOrder } from "@/lib/masterlist-actor";
 import { PolicyError } from "@/lib/policy";
 import { readSheetContacts } from "@/lib/sheets";
+import { asOperator } from "@/lib/tenancy/session";
 import { importContacts } from "@/lib/workflow";
 
 export const runtime = "nodejs";
@@ -11,7 +12,10 @@ export const dynamic = "force-dynamic";
 
 // Dedicated secret, distinct from the SMTP scheduler token.
 // The endpoint only adds missing contacts; it cannot approve or send messages.
-export async function POST(req: Request) {
+export function POST(req: Request) {
+  return asOperator(() => sync(req));
+}
+async function sync(req: Request) {
   const expected = process.env.INTERNAL_CONTACT_SYNC_TOKEN ?? "";
   const actual = req.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
   if (!expected || Buffer.byteLength(expected) !== Buffer.byteLength(actual) ||

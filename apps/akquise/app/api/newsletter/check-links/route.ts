@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth";
+import { inSession } from "@/lib/tenancy/session";
 import { z } from "zod";
 import { checkNewsletterLink, type Result } from "@/lib/hub/newsletter-link-check";
 
@@ -9,7 +10,10 @@ const input = z.object({
   urls: z.array(z.string().max(2000)).min(1).max(20),
 }).strict();
 
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  return inSession(() => handle(request));
+}
+async function handle(request: Request) {
   try { await requireUser(); }
   catch { return Response.json({ error: "Bitte anmelden." }, { status: 401 }); }
   if (request.headers.get("origin") !== new URL(request.url).origin)

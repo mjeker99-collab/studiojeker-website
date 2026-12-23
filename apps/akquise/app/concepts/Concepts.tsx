@@ -1,4 +1,5 @@
 "use client";
+import { companyLabel } from "../../lib/workspace-company";
 import { useEffect, useState } from "react";
 import ProjectSave from "../projects/ProjectSave";
 import { agencyStarters } from "@/lib/concepts/agency";
@@ -556,7 +557,7 @@ export default function Concepts({
                         setConsent(false);
                       }}
                     >
-                      <option value="">Studiojeker · Eigenes Konzept</option>
+                      <option value="">{companyLabel()} · Eigenes Konzept</option>
                       {index.customers.map((customer) => (
                         <option
                           key={customer.id}

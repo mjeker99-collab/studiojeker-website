@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import { z } from "zod";
 import { db } from "../db";
 import { PolicyError } from "../policy";
@@ -18,7 +19,7 @@ export async function manageNewsletter(actor: string, id: string, raw: unknown) 
     await hubActor(tx, actor);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"hub:" + id}))`;
     const draft = await tx.marketingContent.findFirst({
-      where: { id, organizationId: "studiojeker", kind: "NEWSLETTER" },
+      where: { id, organizationId: orgId(), kind: "NEWSLETTER" },
       include: {
         publications: { select: { id: true }, take: 1 },
         mailchimpTransfers: { select: { id: true }, take: 1 },

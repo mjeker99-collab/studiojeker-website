@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { sectionAvailable } from "../lib/workspace-company";
 import "./studioone-dashboard.css";
 import type { dashboardState } from "@/lib/dashboard";
 
@@ -50,7 +51,10 @@ export default function Dashboard({
       label: "Bilder & Videos erstellen",
       prompt: "Ich möchte ein neues Bild erstellen.",
     },
-  ];
+  ].filter(
+    ({ label }) =>
+      label !== "Newsletter erstellen" || sectionAvailable("Newsletter"),
+  );
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/dashboard", { cache: "no-store", signal: controller.signal })

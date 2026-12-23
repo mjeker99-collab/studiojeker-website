@@ -1,3 +1,4 @@
+import { currentTenant, isOperator } from "../tenancy/context";
 import { db } from "../db";
 import { PolicyError } from "../policy";
 import { audit } from "../workflow";
@@ -33,10 +34,14 @@ export class MailchimpReadError extends PolicyError {
 export function mailchimpConfiguration():
   | { ok: true; serverPrefix: string; authorization: string }
   | { ok: false; errorClass: "not_configured" | "invalid_configuration" } {
-  const key = process.env.MAILCHIMP_API_KEY?.trim() || "";
+  const operator = isOperator();
+  const key = (operator
+    ? process.env.MAILCHIMP_API_KEY
+    : currentTenant()?.integrations.MAILCHIMP?.apiKey
+  )?.trim() || "";
   if (!key) return { ok: false, errorClass: "not_configured" };
   const suffix = key.match(/-([a-z]{2,4}\d{1,3})$/i)?.[1]?.toLowerCase() || "";
-  const explicit = process.env.MAILCHIMP_SERVER_PREFIX?.trim().toLowerCase() || "";
+  const explicit = (operator && process.env.MAILCHIMP_SERVER_PREFIX?.trim().toLowerCase()) || "";
   if (!SERVER_PREFIX.test(suffix) || (explicit && explicit !== suffix))
     return { ok: false, errorClass: "invalid_configuration" };
   return {
@@ -243,7 +248,8 @@ export async function transferNewsletter(actor: string, id: string, version: num
 // required on the server; without it nothing can leave StudioONE.
 
 export function mailchimpSendingEnabled() {
-  return process.env.MAILCHIMP_SENDING_ENABLED?.trim() === "true";
+  // Approved for Studiojeker only; customer companies stay blocked.
+  return isOperator() && process.env.MAILCHIMP_SENDING_ENABLED?.trim() === "true";
 }
 
 /** Remote write that reports the HTTP status instead of hiding it. Never returns provider text. */

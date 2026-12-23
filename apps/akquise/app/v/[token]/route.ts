@@ -1,3 +1,5 @@
+import { db } from "@/lib/db";
+import { inOwner } from "@/lib/tenancy/session";
 import { publicVideo } from "@/lib/hub/newsletter-video";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +20,10 @@ export async function GET(_req: Request, context: { params: Promise<{ token: str
   };
   try {
     const { token } = await context.params;
-    const asset = await publicVideo(token);
+    const asset = await inOwner(
+      () => db.newsletterVideoShare.findUnique({ where: { token } }),
+      () => publicVideo(token),
+    );
     const title = escape(asset.name.replace(/\.[a-z0-9]+$/i, ""));
     const html = `<!doctype html><html lang="de-CH"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">

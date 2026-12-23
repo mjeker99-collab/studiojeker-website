@@ -1,16 +1,10 @@
 import { acquisitionAddressIssue } from "./mail-address";
 import { isTeamMailbox } from "./contact-identity";
 import { createHash } from "node:crypto";
-import { readMailConfig } from "./config.mjs";
-import { signedMessage, signatureAssets } from "./mail-signature";
-export class PolicyError extends Error {
-  constructor(
-    message: string,
-    public status = 400,
-  ) {
-    super(message);
-  }
-}
+import { PolicyError } from "./policy-error";
+import { readMailConfig } from "./tenancy/mail";
+import { signedMessage, signatureAssets, currentSender } from "./mail-signature";
+export { PolicyError };
 export const normalizeEmail = (email: string) =>
   email.normalize("NFKC").trim().toLowerCase();
 export const personKey = (first: string, last: string, org: string) =>
@@ -25,7 +19,8 @@ export const messageHash = (recipient: string, subject: string, body: string) =>
         subject,
         body,
         signedMessage(body),
-        signatureAssets,
+        // A company sender has its own signature without the Studiojeker images.
+        currentSender() ? [] : signatureAssets,
       ]),
     )
     .digest("hex");

@@ -1,9 +1,9 @@
+import { orgId } from "../tenancy/context";
 import { z } from "zod";
 import { db } from "../db";
 import { hubActor } from "../hub/workflow";
 import { audit, type Tx } from "../workflow";
 import { PolicyError } from "../policy";
-import { ORG } from "../studio/input";
 
 const id = z.string().trim().min(1).max(200);
 const folderInput = z
@@ -20,7 +20,7 @@ const folderInput = z
 // Serialize tree changes with uploads and item moves to prevent cycles and
 // writes into a folder that is being trashed in another request.
 export async function lockLibrary(tx: Tx) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"library:" + ORG}))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"library:" + orgId()}))`;
 }
 export async function accessibleFolder(tx: Tx, folderId: string | null) {
   const seen = new Set<string>();
@@ -30,7 +30,7 @@ export async function accessibleFolder(tx: Tx, folderId: string | null) {
       throw new PolicyError("Ungültige Ordnerstruktur.", 409);
     seen.add(current);
     const folder = await tx.libraryFolder.findFirst({
-      where: { id: current, organizationId: ORG, deletedAt: null },
+      where: { id: current, organizationId: orgId(), deletedAt: null },
     });
     if (!folder)
       throw new PolicyError(
@@ -49,7 +49,7 @@ async function uniqueName(
 ) {
   const duplicate = await tx.libraryFolder.findFirst({
     where: {
-      organizationId: ORG,
+      organizationId: orgId(),
       parentId,
       deletedAt: null,
       name: { equals: name, mode: "insensitive" },
@@ -78,13 +78,13 @@ export async function saveLibraryFolder(actor: string, raw: unknown) {
     if (
       d.customerId &&
       !(await tx.customer.findFirst({
-        where: { id: d.customerId, organizationId: ORG },
+        where: { id: d.customerId, organizationId: orgId() },
       }))
     )
       throw new PolicyError("Kunde nicht zugänglich.", 403);
     if (d.projectId) {
       const project = await tx.studioSeries.findFirst({
-        where: { id: d.projectId, organizationId: ORG },
+        where: { id: d.projectId, organizationId: orgId() },
       });
       if (!project) throw new PolicyError("Projekt nicht zugänglich.", 403);
       if (
@@ -100,7 +100,7 @@ export async function saveLibraryFolder(actor: string, raw: unknown) {
       if (!revision)
         throw new PolicyError("Ordnerstand fehlt. Neu laden.", 409);
       const updated = await tx.libraryFolder.updateMany({
-        where: { id: folderId, organizationId: ORG, revision },
+        where: { id: folderId, organizationId: orgId(), revision },
         data: { ...data, revision: { increment: 1 } },
       });
       if (!updated.count)
@@ -114,7 +114,7 @@ export async function saveLibraryFolder(actor: string, raw: unknown) {
       return { id: folderId };
     }
     const folder = await tx.libraryFolder.create({
-      data: { ...data, organizationId: ORG },
+      data: { ...data, organizationId: orgId() },
     });
     await audit(tx, actor, "LIBRARY_FOLDER_CREATED", folder.id, {});
     return folder;
@@ -135,7 +135,7 @@ export async function moveLibraryItems(actor: string, raw: unknown) {
     await accessibleFolder(tx, d.folderId);
     for (const entry of d.items) {
       const item = await tx.libraryItem.findFirst({
-        where: { ...entry, organizationId: ORG, deletedAt: null },
+        where: { ...entry, organizationId: orgId(), deletedAt: null },
       });
       if (!item)
         throw new PolicyError(
@@ -148,7 +148,7 @@ export async function moveLibraryItems(actor: string, raw: unknown) {
         data: { folderId: d.folderId, revision: { increment: 1 } },
       });
     }
-    await audit(tx, actor, "LIBRARY_ITEMS_MOVED", ORG, {
+    await audit(tx, actor, "LIBRARY_ITEMS_MOVED", orgId(), {
       ids: d.items.map((i) => i.id),
       folderId: d.folderId,
     });
@@ -168,7 +168,7 @@ export async function trashLibraryEntry(actor: string, raw: unknown) {
   return db.$transaction(async (tx) => {
     await hubActor(tx, actor);
     await lockLibrary(tx);
-    const where = { id: d.id, organizationId: ORG, revision: d.revision };
+    const where = { id: d.id, organizationId: orgId(), revision: d.revision };
     if (d.type === "folder") {
       const folder = await tx.libraryFolder.findFirst({ where });
       if (!folder || Boolean(folder.deletedAt) !== d.restore)

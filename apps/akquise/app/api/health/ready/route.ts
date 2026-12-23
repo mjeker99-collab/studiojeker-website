@@ -1,7 +1,10 @@
 import { db } from "@/lib/db";
+import { multiTenant, runAsSystem } from "@/lib/tenancy/context";
+import { assertSeparation } from "@/lib/tenancy/guard";
 import { deployIdentity } from "@/lib/deploy-identity";
 export const dynamic = "force-dynamic";
-export async function GET() {
+export const GET = () => (multiTenant() ? runAsSystem(check) : check());
+async function check() {
   const deploy = deployIdentity();
   try {
     await db.$queryRaw`SELECT "lastWriteAccessAt" FROM "GptIntegration" LIMIT 0`;
@@ -16,6 +19,7 @@ export async function GET() {
     await db.$queryRaw`SELECT "parentId", "revision", "deletedAt" FROM "LibraryFolder" LIMIT 0`;
     await db.$queryRaw`SELECT "brandRevision" FROM "StudioOrganization" LIMIT 0`;
     await db.$queryRaw`SELECT "studioContext", "studioContextRevision" FROM "User" LIMIT 0`;
+    if (multiTenant()) await assertSeparation();
     return Response.json(
       { status: "ready", deploy },
       { headers: { "Cache-Control": "no-store" } },

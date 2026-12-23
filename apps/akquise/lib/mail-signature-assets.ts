@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { signatureAssets } from "./mail-signature";
+import { currentSender, signatureAssets } from "./mail-signature";
 import sharp from "sharp";
 
 export async function signatureAttachments() {
+  if (currentSender()) return [];
   return Promise.all(
     signatureAssets.map(async (asset) => {
       const content = await readFile(

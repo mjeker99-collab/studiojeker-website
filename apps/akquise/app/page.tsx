@@ -1,4 +1,12 @@
 "use client";
+import {
+  companyLabel,
+  isCustomerCompany,
+  sectionAvailable,
+  senderLabel,
+  setWorkspaceCompany,
+  type WorkspaceCompany,
+} from "../lib/workspace-company";
 import ContactFilters from "./ContactFilters";
 import { suggestSalutation } from "../lib/salutation";
 import {
@@ -70,6 +78,7 @@ type State = {
   mailMode: string;
   smtpPort: number | null;
   smtpSecure: boolean;
+  company: WorkspaceCompany | null;
 };
 const acquisitionTabs = [
   "Kontakte finden",
@@ -198,6 +207,7 @@ export default function App() {
       destination === "Newsletter" ||
       destination === "Content-Studio";
     navigate({ section: destination });
+    if (!sectionAvailable(destination)) return;
     if (assisted) {
       setDashboardTask((previous) => ({
         prompt,
@@ -213,6 +223,12 @@ export default function App() {
     }
   }
   function navigate(target: DashboardTarget) {
+    if (!sectionAvailable(target.section)) {
+      setNotice(
+        `${workspaceLabel(target.section)} ist für deine Firma noch nicht verfügbar.`,
+      );
+      return;
+    }
     if (
       conceptDirty &&
       !window.confirm("Ungespeicherte Konzeptänderungen verwerfen?")
@@ -262,13 +278,15 @@ export default function App() {
   }
   async function refresh() {
     const r = await fetch("/api/state", { cache: "no-store" });
+    const json = await r.json();
     if (r.status === 401) {
+      if (json.login) return window.location.assign(json.login);
       setData(null);
       setLoaded(true);
       return;
     }
-    const json = await r.json();
     if (!r.ok) throw new Error(json.error);
+    setWorkspaceCompany(json.company);
     setData(json);
     setLoaded(true);
   }
@@ -276,12 +294,14 @@ export default function App() {
     const controller = new AbortController();
     fetch("/api/state", { cache: "no-store", signal: controller.signal })
       .then(async (r) => {
+        const json = await r.json();
         if (r.status === 401) {
+          if (json.login) return window.location.assign(json.login);
           setLoaded(true);
           return;
         }
-        const json = await r.json();
         if (!r.ok) throw new Error(json.error);
+        setWorkspaceCompany(json.company);
         setData(json);
         setLoaded(true);
       })
@@ -597,6 +617,11 @@ export default function App() {
           >
             Einstellungen
           </button>
+          {data.company && (
+            <a className="quiet company-link" href="/konto">
+              Firma und Konto
+            </a>
+          )}
           <div className="profile">
             <span className="avatar">
               {data.user.name
@@ -606,7 +631,11 @@ export default function App() {
             </span>
             <div>
               <strong>{data.user.name}</strong>
-              <small>Verwaltung & Freigabe</small>
+              <small>
+                {data.company && !data.company.admin
+                  ? "Mitarbeit"
+                  : "Verwaltung & Freigabe"}
+              </small>
             </div>
           </div>
           <button
@@ -620,7 +649,8 @@ export default function App() {
       <div className="workspace" inert={showContact || !!draft}>
         <header>
           <span>
-            STUDIOJEKER GMBH <span className="muted">/ StudioONE</span>
+            {isCustomerCompany() ? companyLabel() : "STUDIOJEKER GMBH"}{" "}
+            <span className="muted">/ StudioONE</span>
           </span>
           <span className="test-tag">● {mailLabel}</span>
         </header>
@@ -661,7 +691,9 @@ export default function App() {
               className="hub-subnav simple-subnav"
               aria-label={`${workspaceGroup(tab)!.label}-Navigation`}
             >
-              {workspaceGroup(tab)!.sections.map((item) => (
+              {workspaceGroup(tab)!
+                .sections.filter((item) => sectionAvailable(item.section))
+                .map((item) => (
                 <button
                   key={item.section}
                   className="secondary"
@@ -789,7 +821,7 @@ export default function App() {
           )}
           {acquisitionTabs.includes(tab) && (
             <>
-              <GoogleReconnectNotice />
+              {!isCustomerCompany() && <GoogleReconnectNotice />}
               <div
                 hidden={tab !== "Kontakte finden"}
                 className="acquisition-research"
@@ -808,7 +840,7 @@ export default function App() {
                     Liste übernehmen.
                   </p>
                 </section>
-                <LeadResearchPanel />
+                {!isCustomerCompany() && <LeadResearchPanel />}
                 <MailAssistant
                   mode="RESEARCH"
                   expanded
@@ -863,6 +895,7 @@ export default function App() {
                   <button
                     className="secondary"
                     disabled={busy}
+                    hidden={!sectionAvailable("Kontakte finden")}
                     onClick={() => setTab("Kontakte finden")}
                   >
                     Kontakte recherchieren
@@ -897,6 +930,7 @@ export default function App() {
                     type="button"
                     className="secondary"
                     disabled={busy}
+                    hidden={isCustomerCompany()}
                     onClick={() =>
                       action(async () => {
                         const result = await post("contacts/sheets", {});
@@ -1135,7 +1169,20 @@ export default function App() {
           {tab === "Einstellungen" && (
             <>
               <div className="settings-grid">
-                <section className="panel padded">
+                {isCustomerCompany() && (
+                  <section className="panel padded">
+                    <h2>Firma und Konto</h2>
+                    <p>
+                      Firmenprofil, Benutzer, Verbindungen und Sicherheit
+                      verwaltest du an einem Ort.
+                    </p>
+                    <a href="/konto">Firma und Konto öffnen</a>
+                  </section>
+                )}
+                <section
+                  className="panel padded"
+                  hidden={isCustomerCompany()}
+                >
                   <h2>Verbindungen & Sicherheit</h2>
                   <button
                     className="secondary"
@@ -1285,8 +1332,12 @@ export default function App() {
             </>
           )}
           <footer>
-            STUDIOJEKER · WE CREATE VISIBILITY.{" "}
-            <span>StudioONE V1 / intern</span>
+            {isCustomerCompany()
+              ? companyLabel()
+              : "STUDIOJEKER · WE CREATE VISIBILITY."}{" "}
+            <span>
+              {isCustomerCompany() ? "StudioONE" : "StudioONE V1 / intern"}
+            </span>
           </footer>
         </main>
       </div>
@@ -1746,7 +1797,7 @@ export default function App() {
                 data.contacts.find((c) => c.id === draft.contactId)
                   ?.organisation
               }{" "}
-              · Absender: Nora Jeker, njeker@studiojeker.ch
+              · Absender: {senderLabel()}
             </p>
             <form
               onSubmit={(e) => {

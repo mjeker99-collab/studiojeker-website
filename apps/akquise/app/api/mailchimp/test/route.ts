@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth";
+import { inSession } from "@/lib/tenancy/session";
 import { db } from "@/lib/db";
 import { mailchimpConfiguration, mailchimpEndpoint } from "@/lib/hub/mailchimp";
 import { z } from "zod";
@@ -8,7 +9,10 @@ export const dynamic = "force-dynamic";
 const input = z.object({ transferId: z.string().cuid() }).strict();
 
 /** Only test the approved, already transferred Mailchimp draft to the signed-in editor. */
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  return inSession(() => handle(request));
+}
+async function handle(request: Request) {
   let user: Awaited<ReturnType<typeof requireUser>>;
   try { user = await requireUser(); }
   catch { return Response.json({ error: "Bitte anmelden." }, { status: 401 }); }
