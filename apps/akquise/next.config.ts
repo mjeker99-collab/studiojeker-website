@@ -1,5 +1,10 @@
 import type { NextConfig } from "next";
 import { fileURLToPath } from "node:url";
+import {
+  productOnlyRedirects,
+  productOnlyRewrites,
+  productSiteOnly,
+} from "./lib/product/site.mjs";
 const root = fileURLToPath(new URL(".", import.meta.url));
 const development = process.env.NODE_ENV === "development";
 const config: NextConfig = {
@@ -11,6 +16,17 @@ const config: NextConfig = {
   turbopack: { root },
   serverExternalPackages: ["exceljs", "sharp", "archiver"],
   outputFileTracingIncludes: { "/*": ["./brand/**"] },
+  // Nur für die separate Testumgebung der Produktwebsite; sonst unverändert.
+  ...(productSiteOnly()
+    ? {
+        redirects: async () => productOnlyRedirects,
+        rewrites: async () => ({
+          beforeFiles: productOnlyRewrites,
+          afterFiles: [],
+          fallback: [],
+        }),
+      }
+    : {}),
   async headers() {
     return [
       {
