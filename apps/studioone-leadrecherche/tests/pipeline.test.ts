@@ -329,3 +329,15 @@ test("Nachtrags-Import: Datei einmal übernehmen, Register füllen, Nachträge s
   assert.equal(status.legacyGaps, 1);
   assert.ok(!(await db.lead.findMany({ where: { day: DAY, verification: "VERIFIED" } })).some((l) => l.email === "hans.muster@musterhaustechnik.ch"));
 });
+
+test("Masterabgleich wird nachgeholt, wenn der Schlüssel erst später gültig ist", async () => {
+  const ctx = context(db, web(), null);
+  ctx.config.requireMaster = true;
+  await runDay(ctx);
+  assert.equal((await db.run.findUniqueOrThrow({ where: { day: DAY } })).status, "PAUSED");
+  ctx.sheets = memorySheets(master());
+  await runDay(ctx);
+  const run = await db.run.findUniqueOrThrow({ where: { day: DAY } });
+  assert.equal((run.checkpoint as { masterSynced?: boolean }).masterSynced, true);
+  assert.ok((await db.lead.count({ where: { verification: "VERIFIED" } })) > 0, "nach dem Abgleich wird recherchiert");
+});

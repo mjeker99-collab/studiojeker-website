@@ -421,7 +421,14 @@ export async function startOrResume(ctx: PipelineContext, day: string, trigger: 
     await prisma.run.update({ where: { day }, data: { status: "RUNNING", finishedAt: null, pausedReason: "", target: Math.max(existing.target, settings.dailyTarget) } });
     await logEvent(ctx, day, "INFO", "RUN_RESUME", `Tageslauf fortgesetzt (${trigger}).`);
   }
-  await enqueue(prisma, { key: `dedupe:${day}`, type: "DEDUPE_SYNC", day, payload: {}, maxAttempts: 3 });
+  // Masterabgleich: einmal je Tag, und erneut, solange er nicht gelungen ist (z. B. Schlüssel erst später gültig).
+  const run = await prisma.run.findUniqueOrThrow({ where: { day } });
+  const synced = Boolean(((run.checkpoint ?? {}) as { masterSynced?: boolean }).masterSynced);
+  const pendingSync = await prisma.job.count({ where: { day, type: "DEDUPE_SYNC", status: { in: ["QUEUED", "RUNNING"] } } });
+  if (!synced && !pendingSync) {
+    const created = await enqueue(prisma, { key: `dedupe:${day}`, type: "DEDUPE_SYNC", day, payload: {}, maxAttempts: 3 });
+    if (!created && ctx.sheets) await enqueue(prisma, { key: `dedupe:${day}:${Date.now()}`, type: "DEDUPE_SYNC", day, payload: {}, maxAttempts: 3 });
+  }
   const pool = await inScopePoolSize(prisma);
   if (pool < ctx.config.poolTarget) {
     for (const canton of CANTONS) {
