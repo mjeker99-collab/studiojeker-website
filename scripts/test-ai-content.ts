@@ -13,6 +13,9 @@ assert.deepEqual(
 );
 assert.equal(formatAiContentPrice(1290.5), "CHF 1290.50");
 assert.equal(defaults.references.length, 3, "placeholders before first publication");
+assert.equal(defaults.startingPrice, "Ab CHF 190.– / Monat");
+assert.equal(defaults.offers.find(({ _key }) => _key === "plus")?.featured, true);
+assert.equal(getAiContent({ ...doc, offers: [] }).startingPrice, undefined);
 
 const edited = getAiContent({
   ...doc,
@@ -23,6 +26,7 @@ const edited = getAiContent({
 });
 assert.equal(edited.heroTitle, "Neuer Titel");
 assert.deepEqual(edited.offers.map(({ price }) => price), [210]);
+assert.equal(edited.startingPrice, "Ab CHF 210.– / Monat");
 assert.equal(edited.homeTeaser.enabled, false);
 assert.equal(edited.serviceTeaser.title, "Nur Service");
 assert.equal(edited.serviceTeaser.link, "/ai-content/", "missing teaser fields keep their default");

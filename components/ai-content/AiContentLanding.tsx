@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { ContactForm } from "@/components/contact/ContactForm";
 import kmuStyles from "@/components/kmu-videos/KmuVideos.module.css";
 import { Container } from "@/components/layout/Container";
@@ -25,10 +27,12 @@ type Props = {
 
 export function AiContentLanding({ initial, heroImage }: Props) {
   const page = useAiContent(initial);
+  const [selectedOffer, setSelectedOffer] = useState<string>();
+  const selectedPackage = page.offers.find(({ _key }) => _key === selectedOffer)?.name;
   const hero = resolveSanityMedia(page.heroMedia, heroImage);
   return (
     <>
-      <ServiceHero titleId="ai-content-hero" content={{
+      <ServiceHero titleId="ai-content-hero" startingPrice={page.startingPrice} content={{
         label: page.heroLabel,
         // One sentence per line, so "KI-powered" is not split at its hyphen.
         headline: page.heroTitle.replace(/\.$/, "").replace(/\. /g, ".\n"),
@@ -40,28 +44,40 @@ export function AiContentLanding({ initial, heroImage }: Props) {
         videoId: hero.videoId,
         mobilePoster: hero.mobileMedia,
       }} />
+      {page.references.length > 0 && (
+        <section className={sectionClass} aria-labelledby="ai-content-arbeitsproben">
+          <Container>
+            <h2 id="ai-content-arbeitsproben" className={kmuStyles.heading}>{page.referencesTitle}</h2>
+            <ul className={`${styles.references} ${styles.items}`}>
+              {page.references.map(({ _key, title, media }) => (
+                <li key={_key}><AiContentReference id={_key} title={title} media={media} /></li>
+              ))}
+            </ul>
+          </Container>
+        </section>
+      )}
       <section id="pakete" className={`${sectionClass} ${styles.anchor}`} aria-labelledby="ai-content-pakete">
         <Container>
           <h2 id="ai-content-pakete" className={kmuStyles.heading}>{page.offersTitle}</h2>
-          <div className={kmuStyles.packages}>
-            {page.offers.map(({ _key, name, price, details }) => (
-              <article key={_key} className={kmuStyles.package}>
+          <div className={`${kmuStyles.packages} ${styles.offerGrid}`}>
+            {page.offers.map(({ _key, name, price, details, featured }) => (
+              <article key={_key} className={`${kmuStyles.package} ${styles.offer}${(featured ?? _key === "plus") ? ` ${styles.featured}` : ""}`}>
                 <h3>{name}</h3>
-                <p className={kmuStyles.price}>
+                <p className={`${kmuStyles.price} ${styles.offerPrice}`}>
                   <strong>{formatAiContentPrice(price)}</strong> {page.priceUnit}
                 </p>
                 <ul>
                   {details?.map((detail, index) => <li key={index}>{detail}</li>)}
                 </ul>
+                <Button href={sanitizeHref(page.offersLink) || "#anfrage"} variant={(featured ?? _key === "plus") ? "primary" : "ghost"} fullWidthMobile aria-label={`${page.offersButton}: ${name}`} onClick={() => setSelectedOffer(_key)}>
+                  {page.offersButton}
+                </Button>
               </article>
             ))}
           </div>
           {page.notes?.split(/\n\s*\n/).filter(Boolean).map((note, index) => (
             <p key={index} className={kmuStyles.note}>{note}</p>
           ))}
-          <Button href={sanitizeHref(page.offersLink) || "#anfrage"} variant="outline">
-            {page.offersButton}
-          </Button>
         </Container>
       </section>
       <section className={sectionClass} aria-labelledby="ai-content-ablauf">
@@ -78,18 +94,6 @@ export function AiContentLanding({ initial, heroImage }: Props) {
           </ol>
         </Container>
       </section>
-      {page.references.length > 0 && (
-        <section className={sectionClass} aria-labelledby="ai-content-arbeitsproben">
-          <Container>
-            <h2 id="ai-content-arbeitsproben" className={kmuStyles.heading}>{page.referencesTitle}</h2>
-            <ul className={`${kmuStyles.packages} ${styles.items}`}>
-              {page.references.map(({ _key, title, media }) => (
-                <li key={_key}><AiContentReference id={_key} title={title} media={media} /></li>
-              ))}
-            </ul>
-          </Container>
-        </section>
-      )}
       <section className={sectionClass} aria-labelledby="ai-content-vorteile">
         <Container>
           <h2 id="ai-content-vorteile" className={kmuStyles.heading}>{page.benefitsTitle}</h2>
@@ -108,7 +112,8 @@ export function AiContentLanding({ initial, heroImage }: Props) {
           <div id="anfrage" className={kmuStyles.form}>
             <h2 id="ai-content-anfrage" className={kmuStyles.heading}>{page.contactTitle}</h2>
             <p>{page.contactText}</p>
-            <ContactForm locale="de" returnPath="/ai-content/" privacyHref={contact.privacyHref} labels={{
+            {selectedPackage && <p className={styles.selectedPackage} role="status">Gewähltes Paket: <strong>{selectedPackage}</strong></p>}
+            <ContactForm locale="de" inquiryTopic={selectedPackage} returnPath="/ai-content/" privacyHref={contact.privacyHref} labels={{
               ...contact.form, id: "ai-content-formular", message: page.contactMessage, submit: page.contactSubmit,
             }} />
           </div>

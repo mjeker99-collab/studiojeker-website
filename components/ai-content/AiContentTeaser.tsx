@@ -18,7 +18,8 @@ import styles from "./AiContent.module.css";
 type Props = { initial: AiContentDocument | null; placement: AiContentPlacement };
 
 export function AiContentTeaser({ initial, placement }: Props) {
-  const teaser = useAiContent(initial)[placement];
+  const page = useAiContent(initial);
+  const teaser = page[placement];
   if (!teaser.enabled) return null;
 
   const { media, videoId } = resolveSanityMedia(teaser.media, {
@@ -38,6 +39,7 @@ export function AiContentTeaser({ initial, placement }: Props) {
             {teaser.text.split(/\n\s*\n/).filter(Boolean).map((paragraph, index) => (
               <p key={index}>{paragraph}</p>
             ))}
+            {page.startingPrice && <p className={styles.startingPrice}>{page.startingPrice}</p>}
             <Button href={sanitizeHref(teaser.link) || "/ai-content/"} variant="outline">
               {teaser.button}
             </Button>

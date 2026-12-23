@@ -45,6 +45,7 @@ export const aiContentDefaults = {
       _key: "plus",
       _type: "aiContentOffer",
       name: "AI Content Plus",
+      featured: true,
       price: 390,
       details: [
         "4 Beiträge",
@@ -72,7 +73,8 @@ export const aiContentDefaults = {
     },
   ],
   notes: "Alle Preise exkl. MWST.\n\nKomplexe KI-Produktionen auf Anfrage.",
-  offersButton: "AI Content anfragen",
+  startingPricePrefix: "Ab",
+  offersButton: "Paket anfragen",
   offersLink: "#anfrage",
   stepsTitle: "In drei Schritten zum fertigen Beitrag",
   steps: [
@@ -83,9 +85,9 @@ export const aiContentDefaults = {
   referencesTitle: "KI-Videos und Bilder von Studiojeker",
   // Entries without a medium render as neutral placeholders until one is uploaded.
   references: [
-    { _key: "video", _type: "aiContentReference", title: "KI-Video" },
-    { _key: "bild", _type: "aiContentReference", title: "KI-Bild" },
-    { _key: "beitrag", _type: "aiContentReference", title: "Social-Media-Beitrag" },
+    { _key: "video", _type: "aiContentReference", title: "Gastronomie" },
+    { _key: "bild", _type: "aiContentReference", title: "Gewerbe & Industrie" },
+    { _key: "beitrag", _type: "aiContentReference", title: "Immobilien" },
   ],
   benefitsTitle: "Was Ihnen AI Content bringt",
   benefits: [

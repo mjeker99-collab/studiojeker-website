@@ -79,6 +79,7 @@ export const aiContent = defineType({
     }),
     line("offersTitle", "Titel über den Paketen", "offers"),
     line("priceUnit", "Zusatz nach dem Preis", "offers"),
+    defineField({ name: "startingPricePrefix", title: "Wort vor dem Einstiegspreis", type: "string", group: "offers", description: "Der Einstiegspreis von Hero und Teasern wird automatisch aus dem günstigsten Paket berechnet." }),
     defineField({
       name: "offers", title: "Angebotspakete", type: "array", group: "offers",
       validation: (rule) => rule.required().min(1),
@@ -86,6 +87,7 @@ export const aiContent = defineType({
         name: "aiContentOffer", title: "Paket", type: "object",
         fields: [
           line("name", "Paketname"),
+          defineField({ name: "featured", title: "Paket hervorheben", type: "boolean", description: "Betont dieses Paket visuell." }),
           defineField({ name: "price", title: "Preis in CHF", type: "number", validation: (rule) => rule.required().min(0).precision(2) }),
           defineField({ name: "details", title: "Leistungen", type: "array", of: [{ type: "string" }], validation: (rule) => rule.required().min(1) }),
         ],

@@ -462,3 +462,8 @@
     transform: none;
   }
 }
+
+/* Optional portrait covers for AI Content reels; Work keeps its 3:2 tiles. */
+.portrait .mediaFrame {
+  aspect-ratio: 9 / 16;
+}
