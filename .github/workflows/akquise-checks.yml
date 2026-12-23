@@ -36,6 +36,7 @@ jobs:
       MAIL_MODE: disabled
       SMTP_CONFIGURATION_CONFIRMED: 'false'
       NEXT_TELEMETRY_DISABLED: '1'
+      PRODUCT_SITE_ENABLED: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
