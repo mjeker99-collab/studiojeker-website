@@ -237,7 +237,7 @@ export const INDUSTRIES: Industry[] = [
     key: "immobilien",
     label: "Immobilienwirtschaft",
     quota: 8,
-    keywords: /immobilienbewirtschaftung|immobilienverwaltung|liegenschaftsverwaltung|immobilienvermittlung|immobilienmakler|maklerdienst|immobilienentwicklung|immobiliendienstleist|immobilientreuhand|bewirtschaftung von liegenschaften|vermarktung von (immobilien|liegenschaften)/i,
+    keywords: /immobilienbewirtschaftung|immobilienverwaltung|liegenschaftsverwaltung|immobilienvermittlung|immobilienmakler|maklerdienst|immobilienentwicklung|immobiliendienstleist|immobilientreuhand|(bewirtschaftung|vermittlung|verwaltung|vermarktung|entwicklung) von (immobilien|liegenschaften)/i,
     services: [
       [/bewirtschaftung|verwaltung/i, "Bewirtschaftung"], [/vermarktung|verkauf/i, "Vermarktung"], [/vermietung/i, "Vermietung"],
       [/entwicklung/i, "Projektentwicklung"], [/schätzung|bewertung/i, "Immobilienbewertung"], [/erstvermietung/i, "Erstvermietung"],

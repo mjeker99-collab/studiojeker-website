@@ -143,7 +143,9 @@ export function qualityIssues(draft: { subject: string; body: string }, ev: Qual
   if (/(sehr geehrte|liebe[r]?)\s/i.test(firstLine)) issues.push("Anrede nicht im vereinbarten Stil.");
   if (!all.includes(shortName(ev.organisation))) issues.push("Kein konkreter Unternehmensbezug.");
   if (!ev.services.length || !ev.services.some((s) => body.includes(s))) issues.push("Kein belegter Leistungsbezug im Text.");
-  const named = ev.industry.services.map(([, label]) => label).filter((label) => body.includes(label));
+  // Leistungsbehauptungen über das Unternehmen stehen im Betreff und im Einleitungsabsatz; Ideen und Nutzen beschreiben Studiojeker.
+  const claimText = `${subject}\n${body.split("\n\n").slice(0, 2).join("\n")}`;
+  const named = ev.industry.services.map(([, label]) => label).filter((label) => claimText.includes(label));
   const unproven = named.filter((label) => !ev.services.includes(label));
   if (unproven.length) issues.push(`Nicht belegte Leistungen genannt: ${unproven.join(", ")}.`);
   const ideaLines = body.split("\n").filter((l) => l.startsWith("– "));

@@ -113,12 +113,15 @@ test("Zefix: Holding, Liquidation und Orte ausserhalb werden übersprungen", () 
     sparqlResult([
       { ehra: 30, name: "Muster Haustechnik GmbH", purpose: "Sanitär und Heizung", zip: "4500", city: "Solothurn", uid: "CHE123456789" },
       { ehra: 20, name: "Beispiel Holding AG", purpose: "Halten von Beteiligungen", zip: "4500", city: "Solothurn" },
+      { ehra: 15, name: "Eigen Immobilien AG", purpose: "Erwerb und Halten von Liegenschaften", zip: "4500", city: "Solothurn" },
+      { ehra: 12, name: "Aktiv Immobilien GmbH", purpose: "Bewirtschaftung und Vermittlung von Immobilien", zip: "4500", city: "Solothurn" },
       { ehra: 10, name: "Alt AG in Liquidation", purpose: "Metallbau", zip: "4500", city: "Solothurn" },
       { ehra: 5, name: "Zürich Bau AG", purpose: "Hochbau", zip: "8000", city: "Zürich" },
     ]),
     500,
   );
-  assert.equal(page.entries.length, 1);
+  assert.deepEqual(page.entries.map((e) => e.name), ["Muster Haustechnik GmbH", "Aktiv Immobilien GmbH"], "aktive Immobiliendienstleister bleiben, passive Liegenschaftsfirmen nicht");
+  assert.equal(classifyIndustry("Bewirtschaftung und Vermittlung von Immobilien")?.key, "immobilien");
   assert.equal(page.entries[0].uid, "CHE-123.456.789");
   assert.equal(page.nextBelow, 5);
   assert.equal(page.exhausted, true);

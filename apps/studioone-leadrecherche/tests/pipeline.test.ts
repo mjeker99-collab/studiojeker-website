@@ -88,16 +88,16 @@ test("vollständiger Nutzerablauf: starten → finden → verifizieren → Duble
 
   const leads = await db.lead.findMany({ where: { day: DAY }, orderBy: { email: "asc" } });
   const verified = leads.filter((l) => l.verification === "VERIFIED");
-  assert.deepEqual(verified.map((l) => l.email).sort(), ["hans.muster@musterhaustechnik.ch", "marketing@probeinformatik.ch"].sort());
+  assert.deepEqual(verified.map((l) => l.email).sort(), ["hans.muster@musterhaustechnik.ch", "karl.ohnefunktion@beispieltransport.ch", "marketing@probeinformatik.ch"].sort());
   for (const lead of verified) {
     assert.equal(lead.contactStatus, CONTACT_STATUS);
     assert.ok(lead.subject.length > 20 && lead.body.includes("CHF 650"));
     assert.ok(lead.sourceUrl.startsWith("https://"));
     assert.equal(lead.sheetsState, "CONFIRMED");
   }
-  const open = leads.filter((l) => l.verification === "OPEN");
-  assert.equal(open.length, 1, "Kontakt ohne Funktion bleibt offene Verifikation");
-  assert.equal(open[0].sheetsState, "SKIPPED");
+  const karl = verified.find((l) => l.email.startsWith("karl."));
+  assert.match(karl?.verificationNote ?? "", /Funktion nicht veröffentlicht/, "Funktion «sofern vorhanden»: Lead gültig, Fehlen markiert");
+  assert.equal(leads.filter((l) => l.verification === "OPEN").length, 0);
 
   const companies = await db.company.findMany();
   const byName = Object.fromEntries(companies.map((c) => [c.name, c]));
@@ -106,15 +106,15 @@ test("vollständiger Nutzerablauf: starten → finden → verifizieren → Duble
   assert.equal(byName["Kaputt Metallbau AG"].status, "NO_WEBSITE", "fehlerhafte Quelle bricht den Lauf nicht ab");
 
   const kontakte = sheets.tabs[0].rows;
-  assert.equal(kontakte.length, 1 + 1 + 2, "genau zwei neue Zeilen angehängt");
+  assert.equal(kontakte.length, 1 + 1 + 3, "genau drei neue Zeilen angehängt");
   const appended = kontakte.slice(2);
   assert.ok(appended.every((r) => r[10] === CONTACT_STATUS && r[11] && r[12]));
 
   const status = await dayStatus(db, DAY, { sheetsConfigured: true });
-  assert.equal(status.verifiedNew, 2);
-  assert.equal(status.sheetsConfirmed, 2);
-  assert.equal(status.xlsxSaved, 2);
-  assert.equal(status.shortfall, 98, "Fehlmenge wird ausgewiesen, nicht aufgefüllt");
+  assert.equal(status.verifiedNew, 3);
+  assert.equal(status.sheetsConfirmed, 3);
+  assert.equal(status.xlsxSaved, 3);
+  assert.equal(status.shortfall, 97, "Fehlmenge wird ausgewiesen, nicht aufgefüllt");
   assert.equal(status.run?.status, "COMPLETED");
   const report = await db.dailyReport.findUnique({ where: { day: DAY } });
   assert.equal((report?.data as Record<string, number>)["Versendete E-Mails"], 0);
@@ -124,14 +124,17 @@ test("Doppelimport: Abbruch nach dem Schreiben führt beim Wiederanlauf nicht zu
   const sheets = memorySheets(master(), { failAppendAfterWrite: 1 });
   const ctx = context(db, web(), sheets);
   await runDay(ctx);
-  // erster Block wurde geschrieben, Antwort ging verloren → Rücklesen bestätigt ohne neues Anhängen
+  // erster Block wurde geschrieben, Antwort ging verloren → Rücklesen bestätigt ohne neues Anhängen;
+  // der nächste Sync hängt nur noch den angehaltenen Rest an.
+  await handleSheetsSync(ctx, DAY);
   const before = sheets.tabs[0].rows.length;
+  assert.equal(before, 1 + 1 + 3, "jede Recherche-ID genau einmal");
   await handleSheetsSync(ctx, DAY);
   await handleSheetsSync(ctx, DAY);
   assert.equal(sheets.tabs[0].rows.length, before, "erneuter Sync hängt nichts doppelt an");
   const markers = sheets.tabs[0].rows.map((r) => /Recherche-ID: (\w+)/.exec(r[14] ?? "")?.[1]).filter(Boolean);
   assert.equal(new Set(markers).size, markers.length);
-  assert.equal(await db.lead.count({ where: { sheetsState: "CONFIRMED" } }), 2);
+  assert.equal(await db.lead.count({ where: { sheetsState: "CONFIRMED" } }), 3);
 });
 
 test("fehlender Schreibzugriff: 0 in Sheets, XLSX-Tagesdatei rückgelesen, Fehler mit Handlungsempfehlung", async () => {
@@ -140,7 +143,7 @@ test("fehlender Schreibzugriff: 0 in Sheets, XLSX-Tagesdatei rückgelesen, Fehle
   await runDay(ctx);
   const status = await dayStatus(db, DAY, { sheetsConfigured: true });
   assert.equal(status.sheetsConfirmed, 0);
-  assert.equal(status.xlsxSaved, 2);
+  assert.equal(status.xlsxSaved, 3);
   const events = await db.runEvent.findMany({ where: { code: "SHEETS" } });
   assert.match(events[0].message, /HTTP 403/);
 });
@@ -340,4 +343,16 @@ test("Masterabgleich wird nachgeholt, wenn der Schlüssel erst später gültig i
   const run = await db.run.findUniqueOrThrow({ where: { day: DAY } });
   assert.equal((run.checkpoint as { masterSynced?: boolean }).masterSynced, true);
   assert.ok((await db.lead.count({ where: { verification: "VERIFIED" } })) > 0, "nach dem Abgleich wird recherchiert");
+});
+
+test("Nachqualifizierung: offene Verifikation ohne Funktion wird mit Entwurf zum Lead", async () => {
+  const company = await db.company.create({ data: { sourceKey: "zefix:77", source: "ZEFIX", sourceUrl: "https://x", name: "Nach AG", nameNorm: "nach", regionKey: "olten", industryKey: "it", locality: "Olten", status: "NO_CONTACT" } });
+  await db.lead.create({ data: { researchId: "rq1", companyId: company.id, day: DAY, firstName: "Mia", lastName: "Nach", role: "", organisation: "Nach AG", place: "Olten", regionLabel: "Olten und Gäu", regionKey: "olten", industryKey: "it", email: "mia.nach@nach.ch", website: "https://nach.ch", sourceUrl: "https://nach.ch/team", checkedAt: new Date(), verification: "OPEN", verificationNote: "Fehlt: Funktion", serviceHook: "Softwareentwicklung (belegt auf nach.ch)", history: [], sheetsState: "SKIPPED" } });
+  const ctx = context(db, web(), null);
+  await startOrResume(ctx, DAY, "test");
+  const lead = await db.lead.findUniqueOrThrow({ where: { email: "mia.nach@nach.ch" } });
+  assert.equal(lead.verification, "VERIFIED");
+  assert.equal(lead.sheetsState, "PENDING");
+  assert.ok(lead.body.startsWith("Guten Tag Mia Nach"));
+  assert.ok(await db.dedupeKey.findFirst({ where: { kind: "EMAIL", value: "mia.nach@nach.ch" } }));
 });

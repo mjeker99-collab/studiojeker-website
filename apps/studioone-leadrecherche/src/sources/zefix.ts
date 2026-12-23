@@ -20,7 +20,16 @@ export const EMPLOYER_LEGAL_FORMS: Record<string, string> = {
   "0108": "Genossenschaft",
 };
 
-const PASSIVE = /beteiligung|holding|immobilien|liegenschaft|grundstück|vermögensverwaltung|vorsorge|pensionskasse|wohlfahrt|stockwerkeigent/i;
+const PASSIVE_STRICT = /beteiligung|holding|vermögensverwaltung|vorsorge|pensionskasse|wohlfahrt|stockwerkeigentümergemeinschaft/i;
+const PROPERTY = /immobilien|liegenschaft|grundstück/i;
+/** Aktive Immobiliendienstleister (Bewirtschaftung, Vermittlung, Entwicklung) gehören zur Branche Immobilienwirtschaft. */
+const PROPERTY_ACTIVE = /bewirtschaftung|verwaltung von (immobilien|liegenschaften) für dritte|vermittlung|makler|vermarktung|immobilienentwicklung|projektentwicklung|immobiliendienstleist|immobilientreuhand|schätzung|bewertung/i;
+export function isPassive(name: string, purpose: string): boolean {
+  const text = `${name} ${purpose.slice(0, 200)}`;
+  return PASSIVE_STRICT.test(name) || PASSIVE_STRICT.test(purpose.slice(0, 140)) || (PROPERTY.test(text) && !PROPERTY_ACTIVE.test(text));
+}
+/** Version der Filterregeln; ändert sie, wird der Zefix-Vorrat von vorne nachgelesen (bestehende Firmen bleiben). */
+export const ZEFIX_FILTER_VERSION = 2;
 const LIQUIDATION = /\bin liquidation\b|\bi\.\s?l\.$/i;
 
 export interface ZefixEntry {
@@ -90,7 +99,7 @@ export function parseZefixBindings(json: string, limit: number): ZefixPage {
     const zip = (b.zip?.value ?? "").trim();
     const region = regionForZip(zip);
     const formCode = /\/(\d{4})$/.exec(b.form?.value ?? "")?.[1] ?? "";
-    if (!name || !region || LIQUIDATION.test(name) || PASSIVE.test(purpose.slice(0, 140)) || PASSIVE.test(name)) {
+    if (!name || !region || LIQUIDATION.test(name) || isPassive(name, purpose)) {
       skipped += 1;
       continue;
     }

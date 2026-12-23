@@ -14,10 +14,10 @@ import {
   type Region,
 } from "./domain.js";
 import { activePromotion, loadSettings, quotasFor, type EngineSettings } from "./settings.js";
-import { fetchZefixPage, ZEFIX_ATTRIBUTION } from "./sources/zefix.js";
+import { fetchZefixPage, ZEFIX_ATTRIBUTION, ZEFIX_FILTER_VERSION } from "./sources/zefix.js";
 import { findWebsite, safeGet } from "./sources/website.js";
 import { contactLinks, extractContacts, pageText, type PageInput } from "./extract.js";
-import { admitLead, check, checkCompany, similarCompany, storeExclusions, syncSheetTabs } from "./dedupe.js";
+import { admitLead, check, checkCompany, keysFor, similarCompany, storeExclusions, syncSheetTabs } from "./dedupe.js";
 import { buildDraft, evidencedServices } from "./draft.js";
 import { enqueue, type ClaimedJob } from "./queue.js";
 import { SheetsFailure, headerMap, markerOf, rowFor, type SheetsGateway } from "./sheets.js";
@@ -45,7 +45,7 @@ export function pipelineConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Pip
   };
   const list = (name: string) => (env[name] ?? "").split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
   return {
-    poolTarget: num("LEAD_POOL_TARGET", 5000),
+    poolTarget: num("LEAD_POOL_TARGET", 20000),
     companiesPerLead: num("LEAD_COMPANIES_PER_LEAD", 8),
     maxRequestsPerDay: num("LEAD_MAX_REQUESTS_PER_DAY", 40000),
     sheetBlockSize: num("LEAD_SHEET_BLOCK_SIZE", 20),
@@ -110,13 +110,13 @@ export async function handlePoolPage(ctx: PipelineContext, job: ClaimedJob): Pro
   if (data.length) added = (await ctx.prisma.company.createMany({ data, skipDuplicates: true })).count;
   await ctx.prisma.sourceState.upsert({
     where: { source: `zefix:${canton}` },
-    create: { source: `zefix:${canton}`, cursor: { below: page.nextBelow }, requests: 1, lastRequestAt: new Date(), exhausted: page.exhausted },
-    update: { cursor: { below: page.nextBelow }, requests: { increment: 1 }, lastRequestAt: new Date(), exhausted: page.exhausted, lastError: "" },
+    create: { source: `zefix:${canton}`, cursor: { below: page.nextBelow, filterVersion: ZEFIX_FILTER_VERSION }, requests: 1, lastRequestAt: new Date(), exhausted: page.exhausted },
+    update: { cursor: { below: page.nextBelow, filterVersion: ZEFIX_FILTER_VERSION }, requests: { increment: 1 }, lastRequestAt: new Date(), exhausted: page.exhausted, lastError: "" },
   });
   await logEvent(ctx, job.day, "INFO", "POOL_PAGE", `Zefix ${canton}: ${page.entries.length} Firmen gelesen, ${added} neu im Vorrat, ${page.skipped} übersprungen (Holding/Liquidation/ausserhalb). ${ZEFIX_ATTRIBUTION}.`);
   const pool = await inScopePoolSize(ctx.prisma);
   if (!page.exhausted && page.nextBelow !== null && pool < ctx.config.poolTarget) {
-    await enqueue(ctx.prisma, { key: `pool:${canton}:${page.nextBelow}`, type: "POOL_PAGE", day: job.day, payload: { canton, below: page.nextBelow } });
+    await enqueue(ctx.prisma, { key: `pool:${canton}:v${ZEFIX_FILTER_VERSION}:${page.nextBelow}`, type: "POOL_PAGE", day: job.day, payload: { canton, below: page.nextBelow } });
   }
 }
 
@@ -225,7 +225,7 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
     }
     const missing: string[] = [];
     if (!person) missing.push("Ansprechperson");
-    if (!contact.role) missing.push("Funktion");
+    // Funktion «sofern vorhanden» (Auftrag 23.12.2026): fehlt sie öffentlich, bleibt der Lead gültig und wird so markiert.
     const draft = buildDraft({
       firstName: contact.firstName,
       lastName: contact.lastName,
@@ -256,7 +256,7 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
       sourceUrl: contact.sourceUrl,
       checkedAt: now,
       verification: verified ? "VERIFIED" : "OPEN",
-      verificationNote: verified ? `Adresse wörtlich auf ${contact.sourceUrl}; Firma per ${site.match.evidence}` : `Fehlt: ${missing.join(" ")}`,
+      verificationNote: verified ? `Adresse wörtlich auf ${contact.sourceUrl}; Firma per ${site.match.evidence}${contact.role ? "" : "; Funktion nicht veröffentlicht"}` : `Fehlt: ${missing.join(" ")}`,
       serviceHook: draft.serviceHook,
       history: history as unknown as Prisma.InputJsonValue,
       subject: verified ? draft.subject : "",
@@ -433,12 +433,56 @@ export async function startOrResume(ctx: PipelineContext, day: string, trigger: 
   if (pool < ctx.config.poolTarget) {
     for (const canton of CANTONS) {
       const state = await prisma.sourceState.findUnique({ where: { source: `zefix:${canton}` } });
-      if (state?.exhausted) continue;
-      const below = ((state?.cursor ?? {}) as { below?: number | null }).below ?? null;
-      await enqueue(prisma, { key: `pool:${canton}:${below ?? "start"}`, type: "POOL_PAGE", day, payload: { canton, below } });
+      const cursor = (state?.cursor ?? {}) as { below?: number | null; filterVersion?: number };
+      const current = cursor.filterVersion === ZEFIX_FILTER_VERSION;
+      if (state?.exhausted && current) continue;
+      // Neue Filterregeln: von vorne nachlesen, bekannte Firmen werden übersprungen (skipDuplicates).
+      const below = current ? cursor.below ?? null : null;
+      await enqueue(prisma, { key: `pool:${canton}:v${ZEFIX_FILTER_VERSION}:${below ?? "start"}`, type: "POOL_PAGE", day, payload: { canton, below } });
     }
   }
+  await requalifyOpenLeads(ctx, day);
   await planResearch(ctx, day);
+}
+
+/**
+ * Offene Verifikationen mit belegter Person, denen die Funktion fehlte oder deren
+ * Entwurf an einer inzwischen korrigierten Prüfregel scheiterte, erfüllen seit dem
+ * Auftrag vom 23.12.2026 die Regel «Funktion sofern vorhanden». Sie werden mit
+ * neuem Entwurf und Qualitätskontrolle nachqualifiziert, transaktionssicher.
+ */
+export async function requalifyOpenLeads(ctx: PipelineContext, day: string): Promise<number> {
+  const prisma = ctx.prisma;
+  const settings = await loadSettings(prisma);
+  const open = await prisma.lead.findMany({ where: { day, verification: "OPEN", verificationNote: { startsWith: "Fehlt:" }, NOT: { verificationNote: { contains: "Ansprechperson" } } } });
+  let done = 0;
+  for (const lead of open) {
+    const already = await prisma.lead.count({ where: { companyId: lead.companyId, verification: "VERIFIED" } });
+    if (already >= settings.maxContactsPerCompany) continue;
+    const industry = industryByKey(lead.industryKey);
+    const services = lead.serviceHook ? lead.serviceHook.replace(/\s*\(belegt auf.*\)$/, "").split(/, | und /).filter(Boolean) : [];
+    const domain = lead.serviceHook.match(/\(belegt auf (.+)\)$/)?.[1] ?? "";
+    const draft = buildDraft({ firstName: lead.firstName, lastName: lead.lastName, organisation: lead.organisation, place: lead.place || lead.regionLabel, domain, industry, services, promotion: activePromotion(settings.promotions, day) });
+    if (!draft.complete || !domain) continue;
+    const person = `${lead.firstName} ${lead.lastName}`.trim();
+    const verdict = await check(prisma, already ? { email: lead.email, person, domain, organisation: "" } : { email: lead.email, organisation: lead.organisation, person, domain: "" }, already ? { includeDomain: false } : {});
+    if (verdict.kind !== "NEW") continue;
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.lead.update({ where: { id: lead.id }, data: { verification: "VERIFIED", verificationNote: `Adresse wörtlich auf ${lead.sourceUrl}; Funktion nicht veröffentlicht (nachqualifiziert)`, subject: draft.subject, body: draft.body, sheetsState: "PENDING" } });
+        const keys = keysFor({ email: lead.email, organisation: lead.organisation, person, domain });
+        const rows = keys.map((k) => ({ kind: k.kind, value: k.value, origin: "LEAD", label: `Neuer Lead ${day}`, refId: lead.id }));
+        const shared = already ? rows.filter((r) => r.kind === "COMPANY" || r.kind === "DOMAIN") : [];
+        await tx.dedupeKey.createMany({ data: rows.filter((r) => !shared.includes(r)) });
+        if (shared.length) await tx.dedupeKey.createMany({ data: shared, skipDuplicates: true });
+      });
+      done += 1;
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+    }
+  }
+  if (done) await logEvent(ctx, day, "INFO", "REQUALIFY", `${done} offene Verifikationen nachqualifiziert (Funktion nicht veröffentlicht, Regel «sofern vorhanden»).`);
+  return done;
 }
 
 /**
