@@ -1,4 +1,5 @@
 "use client";
+import { isCustomerCompany } from "../../lib/workspace-company";
 import { useEffect, useState } from "react";
 type Status = {
   configured: boolean;
@@ -61,6 +62,8 @@ export default function DriveConnection() {
     setFiles((old) => (more ? [...old, ...data.files] : data.files));
     setNext(data.nextPageToken);
   }
+  // Für Kundenfirmen erst zeigen, wenn die Anbindung eingerichtet ist.
+  if (isCustomerCompany() && !status?.configured) return null;
   return (
     <section aria-labelledby="drive-heading" className="panel">
       <h3 id="drive-heading">Google Drive</h3>

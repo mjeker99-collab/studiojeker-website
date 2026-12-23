@@ -96,3 +96,85 @@ jobs:
             apps/akquise/.local/hub-screenshots/studio*.png
           if-no-files-found: ignore
           retention-days: 7
+  # Mandantenbetrieb: eigene Datenbank, Datenbankkonto ohne Sonderrechte, nur erfundene Firmen.
+  tenancy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/akquise
+    services:
+      postgres:
+        image: postgres:18-bookworm
+        env:
+          POSTGRES_USER: akquise
+          POSTGRES_PASSWORD: synthetic-ci-password-only
+          POSTGRES_DB: akquise
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U akquise -d akquise"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://studioone_app:synthetic-ci-app-password@localhost:5432/studioone_tester_sandbox?schema=public
+      APP_URL: http://localhost:3100
+      STUDIOONE_MULTI_TENANT: 'true'
+      ENABLE_EMAIL_SENDING: 'false'
+      MAIL_MODE: disabled
+      SMTP_CONFIGURATION_CONFIRMED: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+      PRODUCT_SITE_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/akquise/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: cp .env.example .env
+      - run: npm run db:generate
+      - name: Database role without special rights
+        env:
+          PGPASSWORD: synthetic-ci-password-only
+        run: |
+          psql -h localhost -U akquise -d akquise -c "CREATE ROLE studioone_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'synthetic-ci-app-password'"
+          psql -h localhost -U akquise -d akquise -c "CREATE DATABASE studioone_tester_sandbox OWNER studioone_app"
+      - name: Existing workflows with active separation
+        run: npm run test:tenancy
+      - name: Two fictional companies over HTTP, raw SQL and in the browser
+        run: |
+          export ACCOUNT_ENCRYPTION_KEY="$(openssl rand -hex 32)" STUDIOONE_TEST_SANDBOX=true AI_TEXT_PROVIDER=simulated CONTENT_AI_ENABLED=true STUDIO_LOCAL_ASSETS=true
+          npm run db:migrate
+          npx prisma db execute --schema prisma/schema.prisma --file prisma/tenancy/activate.sql
+          node --import tsx scripts/seed-tenants.ts
+          node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 3100 > /tmp/tenancy-dev.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for n in $(seq 1 60); do
+            if curl -fsS http://localhost:3100/api/health/ready >/dev/null; then break; fi
+            sleep 1
+          done
+          npx playwright install --with-deps chromium
+          TENANCY_SCREENSHOTS=.local/tenancy-screenshots npx playwright test -c tests/tenancy/playwright.config.ts
+          node --import tsx tests/tenancy/http.test.ts
+      - name: Start the self-contained test service like on Render
+        run: |
+          env -u DATABASE_URL -u STUDIOONE_MULTI_TENANT node render/build.mjs
+          env -u DATABASE_URL RENDER_EXTERNAL_URL=https://preview.invalid APP_URL=https://preview.invalid PORT=3200 node render/tenant-preview.mjs > /tmp/tenant-preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          for n in $(seq 1 90); do
+            if curl -fsS http://localhost:3200/api/health/ready >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:3200/api/health/ready || { cat /tmp/tenant-preview.log; exit 1; }
+          curl -fsS http://localhost:3200/api/account/demo | grep -q "Anna Beispiel"
+      - name: Save screenshots of the fictional companies
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenancy-screenshots
+          include-hidden-files: true
+          path: apps/akquise/.local/tenancy-screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
