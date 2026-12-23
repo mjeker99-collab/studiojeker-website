@@ -1,9 +1,9 @@
-// Laufzeit: sieben Branchen-Worker plus ein System-Worker, Takt für Planung,
+// Laufzeit: acht regionale Recherche-Agenten plus ein System-Worker, Takt für Planung,
 // automatische tägliche Ausführung und Abschluss (Sheets, XLSX, Rapport).
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Prisma } from "@prisma/client";
-import { INDUSTRIES } from "./domain.js";
+import { REGIONS } from "./domain.js";
 import { claim, complete, fail, recoverExpired, type ClaimedJob } from "./queue.js";
 import {
   handleDedupeSync,
@@ -21,9 +21,11 @@ import {
 import { buildDayWorkbook, readBackWorkbook } from "./export.js";
 import { dayStatus, reportTable } from "./report.js";
 import { zurichDay, zurichHour } from "./time.js";
+import { loadSettings } from "./settings.js";
 
 export interface EngineOptions {
   workerId: string;
+  /** Feste Startstunde; -1 = aus den Einstellungen (Standard 08:00 Europe/Zurich). */
   dailyHour: number;
   exportDir: string;
   tickMs: number;
@@ -106,8 +108,9 @@ export class Engine {
     if (this.running) return;
     this.running = true;
     await recoverExpired(this.ctx.prisma);
-    for (const industry of INDUSTRIES) {
-      this.loops.push(this.loop(`${this.options.workerId}:${industry.key}`, { types: ["RESEARCH_COMPANY"], industryKey: industry.key }));
+    // Acht regionale Rechercheagenten; Branchenkontingente steuert die Planung.
+    for (const region of REGIONS) {
+      this.loops.push(this.loop(`${this.options.workerId}:${region.key}`, { types: ["RESEARCH_COMPANY"], regionKey: region.key }));
     }
     this.loops.push(this.loop(`${this.options.workerId}:system`, { types: ["POOL_PAGE", "DEDUPE_SYNC", "SHEETS_SYNC"] }));
     this.loops.push(this.tickLoop());
@@ -147,7 +150,8 @@ export class Engine {
     const prisma = this.ctx.prisma;
     await recoverExpired(prisma, now);
     const day = zurichDay(now);
-    if (this.options.autoSchedule && zurichHour(now) >= this.options.dailyHour) {
+    const settings = await loadSettings(prisma);
+    if (this.options.autoSchedule && zurichHour(now) >= (this.options.dailyHour >= 0 ? this.options.dailyHour : settings.dailyHour)) {
       const run = await prisma.run.findUnique({ where: { day } });
       if (!run) await startOrResume(this.ctx, day, "zeitplan");
     }

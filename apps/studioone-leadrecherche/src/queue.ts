@@ -12,6 +12,7 @@ export interface ClaimedJob {
   type: JobType;
   day: string;
   industryKey: string;
+  regionKey: string;
   payload: Record<string, unknown>;
   attempts: number;
   maxAttempts: number;
@@ -19,7 +20,7 @@ export interface ClaimedJob {
 
 export async function enqueue(
   prisma: Db,
-  job: { key: string; type: JobType; day: string; industryKey?: string; payload: Record<string, unknown>; maxAttempts?: number; runAfter?: Date },
+  job: { key: string; type: JobType; day: string; industryKey?: string; regionKey?: string; payload: Record<string, unknown>; maxAttempts?: number; runAfter?: Date },
 ): Promise<boolean> {
   try {
     await prisma.job.create({
@@ -28,6 +29,7 @@ export async function enqueue(
         type: job.type,
         day: job.day,
         industryKey: job.industryKey ?? "",
+        regionKey: job.regionKey ?? "",
         payload: job.payload as Prisma.InputJsonValue,
         maxAttempts: job.maxAttempts ?? 4,
         runAfter: job.runAfter ?? new Date(),
@@ -44,7 +46,7 @@ export async function enqueue(
 export async function claim(
   prisma: Db,
   owner: string,
-  options: { types?: JobType[]; industryKey?: string; leaseMs?: number; now?: Date } = {},
+  options: { types?: JobType[]; industryKey?: string; regionKey?: string; leaseMs?: number; now?: Date } = {},
 ): Promise<ClaimedJob | null> {
   const now = options.now ?? new Date();
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? 5 * 60_000));
@@ -57,6 +59,7 @@ export async function claim(
       WHERE status = 'QUEUED' AND "runAfter" <= ${now}
         AND type = ANY(${types}::text[])
         ${options.industryKey ? Prisma.sql`AND "industryKey" = ${options.industryKey}` : Prisma.empty}
+        ${options.regionKey ? Prisma.sql`AND "regionKey" = ${options.regionKey}` : Prisma.empty}
       ORDER BY "runAfter", "createdAt"
       FOR UPDATE SKIP LOCKED
       LIMIT 1
@@ -70,6 +73,7 @@ export async function claim(
     type: job.type as JobType,
     day: job.day,
     industryKey: job.industryKey,
+    regionKey: job.regionKey,
     payload: (job.payload ?? {}) as Record<string, unknown>,
     attempts: job.attempts,
     maxAttempts: job.maxAttempts,

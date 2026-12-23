@@ -5,7 +5,11 @@ import type { PrismaClient } from "@prisma/client";
 import { setupDb, resetDb, teardownDb, fakeWeb, context, sparqlResult, companySite, MASTER_HEADER, type Route } from "./helpers.js";
 import { LINDAS_ENDPOINT } from "../src/sources/zefix.js";
 import { Engine } from "../src/engine.js";
-import { startOrResume, handleSheetsSync, type PipelineContext } from "../src/pipeline.js";
+import { startOrResume, handleSheetsSync, planResearch, addCost, type PipelineContext } from "../src/pipeline.js";
+import { saveSettings } from "../src/settings.js";
+import { openReviewCases, resolveReviewCase } from "../src/review.js";
+import { importLegacyFile } from "../src/legacy.js";
+import ExcelJS from "exceljs";
 import { memorySheets } from "../src/sheets.js";
 import { admitLead } from "../src/dedupe.js";
 import { claim, recoverExpired, enqueue } from "../src/queue.js";
@@ -235,4 +239,90 @@ test("ohne Masterlisten-Abgleich keine Kontaktsuche, wenn Abgleich verlangt ist"
   await runDay(ctx);
   assert.equal(await db.lead.count(), 0);
   assert.ok((await db.company.count()) > 0, "Vorrat wird trotzdem aufgebaut");
+});
+
+test("Prüffall: ähnliche Firmenschreibweise wird nicht recherchiert, bis entschieden ist", async () => {
+  const sheets = memorySheets(master([["Hans Alt", "Inhaber", "Muster Haustechnik Solothurn AG", "Solothurn", "hans.alt@alt-muster.ch", "", "", "", "", "", "", "", "", "", ""]]));
+  const ctx = context(db, web(), sheets);
+  await runDay(ctx);
+  const company = await db.company.findFirstOrThrow({ where: { name: "Muster Haustechnik GmbH" } });
+  assert.equal(company.status, "REVIEW");
+  const cases = await openReviewCases(db);
+  assert.equal(cases.length, 1);
+  assert.equal(await db.lead.count({ where: { email: "hans.muster@musterhaustechnik.ch" } }), 0, "keine automatische Zusammenführung, kein Lead");
+  assert.ok(await resolveReviewCase(db, cases[0].id, "NEW"));
+  const after = await db.company.findUniqueOrThrow({ where: { id: company.id } });
+  assert.equal(after.status, "POOL");
+  assert.equal(after.reviewApproved, true);
+  await startOrResume(ctx, DAY, "test");
+  const engine = new Engine(ctx, { workerId: "t2", dailyHour: 0, exportDir: "", tickMs: 1, idleMs: 1, autoSchedule: false });
+  await engine.drain(DAY);
+  assert.equal(await db.lead.count({ where: { email: "hans.muster@musterhaustechnik.ch", verification: "VERIFIED" } }), 1, "nach Freigabe normal recherchiert");
+  assert.equal(await resolveReviewCase(db, cases[0].id, "DUPLICATE"), false, "entschiedener Fall bleibt entschieden");
+});
+
+test("Freigaberegel: mehrere Ansprechpersonen je Firma nur, wenn eingestellt", async () => {
+  const team = "<p>Hans Muster</p><p>Geschäftsführer</p><p>hans.muster@musterhaustechnik.ch</p><p>Rita Weber</p><p>Leiterin Verkauf</p><p>rita.weber@musterhaustechnik.ch</p>";
+  const extra = companySite({ domain: "musterhaustechnik.ch", name: "Muster Haustechnik GmbH", zip: "4500", city: "Solothurn", uid: "CHE-111.222.333", services: "Wir planen Sanitär und Heizung für Neubau und Umbau.", team });
+  await runDay(context(db, web(extra), null));
+  assert.equal(await db.lead.count({ where: { organisation: "Muster Haustechnik GmbH", verification: "VERIFIED" } }), 1, "Standard: ein Kontakt je Firma");
+  await resetDb(db);
+  await saveSettings(db, { maxContactsPerCompany: 2 });
+  await runDay(context(db, web(extra), null));
+  const leads = await db.lead.findMany({ where: { organisation: "Muster Haustechnik GmbH", verification: "VERIFIED" } });
+  assert.deepEqual(leads.map((l) => l.email).sort(), ["hans.muster@musterhaustechnik.ch", "rita.weber@musterhaustechnik.ch"]);
+});
+
+test("Kostenlimit: Lauf pausiert kontrolliert, Zwischenstand bleibt erhalten", async () => {
+  const ctx = context(db, web(), null);
+  await saveSettings(db, { costLimitDayChf: 1 });
+  await startOrResume(ctx, DAY, "test");
+  await addCost(ctx, DAY, 1.5, "Test-API");
+  await planResearch(ctx, DAY);
+  const run = await db.run.findUniqueOrThrow({ where: { day: DAY } });
+  assert.equal(run.status, "PAUSED");
+  assert.match(run.pausedReason, /Tageskostenlimit/);
+  const status = await dayStatus(db, DAY, { sheetsConfigured: false });
+  assert.ok(status.advice.some((a) => /kostenlimit/i.test(a.problem)));
+  assert.equal(status.costChf, 1.5);
+});
+
+test("Regionalagenten: Planung verteilt Firmen abwechselnd auf die Regionen", async () => {
+  const rows = [
+    { ehra: 990, name: "Alpha Sanitär AG", purpose: "Sanitärinstallationen", zip: "4500", city: "Solothurn" },
+    { ehra: 980, name: "Beta Sanitär AG", purpose: "Sanitärinstallationen", zip: "4501", city: "Solothurn" },
+    { ehra: 970, name: "Gamma Sanitär AG", purpose: "Sanitärinstallationen", zip: "4600", city: "Olten" },
+  ];
+  const ctx = context(db, fakeWeb({ [LINDAS_ENDPOINT]: (init) => ({ body: String(init?.body ?? "").includes("2401") ? sparqlResult(rows) : sparqlResult([]), type: "application/sparql-results+json" }) }), null);
+  await saveSettings(db, { dailyTarget: 1, industries: ["handwerk"], companiesPerLead: 2 });
+  await startOrResume(ctx, DAY, "test");
+  const engine = new Engine(ctx, { workerId: "t3", dailyHour: 0, exportDir: "", tickMs: 1, idleMs: 1, autoSchedule: false });
+  for (let i = 0; i < 5; i += 1) await engine.step("sys", { types: ["POOL_PAGE", "DEDUPE_SYNC"] });
+  await planResearch(ctx, DAY);
+  const jobs = await db.job.findMany({ where: { type: "RESEARCH_COMPANY" } });
+  assert.equal(jobs.length, 2);
+  assert.deepEqual(jobs.map((j) => j.regionKey).sort(), ["olten", "solothurn"], "beide Regionen erhalten Arbeit");
+  const claimedOlten = await claim(db, "agent-olten", { types: ["RESEARCH_COMPANY"], regionKey: "olten" });
+  assert.equal(claimedOlten?.regionKey, "olten");
+});
+
+test("Nachtrags-Import: Datei einmal übernehmen, Register füllen, Nachträge separat, nicht als Leads zählen", async () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Recherche Oktober");
+  ws.addRow(["Person", "Organisation", "E-Mail", "Betreff", "E-Mail-Entwurf", "Quellen-URL"]);
+  ws.addRow(["Hans Muster", "Muster Haustechnik GmbH", "hans.muster@musterhaustechnik.ch", "", "", ""]);
+  ws.addRow(["Eva Alt", "Alt AG", "eva.alt@alt.ch", "Betreff", "Text", "https://alt.ch"]);
+  const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+  const first = await importLegacyFile(db, buffer, "Recherche_Oktober.xlsx");
+  assert.equal(first.duplicateFile, false);
+  assert.equal(first.records, 2);
+  assert.equal(first.gaps, 1);
+  const again = await importLegacyFile(db, buffer, "Recherche_Oktober.xlsx");
+  assert.equal(again.duplicateFile, true);
+  await runDay(context(db, web(), null));
+  const company = await db.company.findFirstOrThrow({ where: { name: "Muster Haustechnik GmbH" } });
+  assert.equal(company.status, "DUPLICATE", "Firma aus historischer Datei gilt als bekannt");
+  const status = await dayStatus(db, DAY, { sheetsConfigured: false });
+  assert.equal(status.legacyGaps, 1);
+  assert.ok(!(await db.lead.findMany({ where: { day: DAY, verification: "VERIFIED" } })).some((l) => l.email === "hans.muster@musterhaustechnik.ch"));
 });

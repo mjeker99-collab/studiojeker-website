@@ -4,9 +4,11 @@ import { mailboxKind, companyVariants, normalizeCompany } from "../src/normalize
 import { contactLinks, decodeCloudflare, extractContacts, extractEmails, nameMatchesLocal } from "../src/extract.js";
 import { domainCandidates, pageBelongsTo } from "../src/sources/website.js";
 import { DAILY_TARGET, INDUSTRIES, classifyIndustry, industryByKey, redistributeQuotas, regionForZip } from "../src/domain.js";
-import { buildDraft, draftPolicyIssues, evidencedServices } from "../src/draft.js";
+import { buildDraft, draftPolicyIssues, evidencedServices, qualityIssues } from "../src/draft.js";
+import { activePromotion, quotasFor, settingsSchema, DEFAULT_SETTINGS } from "../src/settings.js";
+import { parseCsv } from "../src/legacy.js";
 import { parseZefixBindings, formatUid, buildZefixQuery } from "../src/sources/zefix.js";
-import { keysFor } from "../src/dedupe.js";
+import { keysFor, companySimilarity } from "../src/dedupe.js";
 import { headerMap, rowFor, markerOf } from "../src/sheets.js";
 import { sparqlResult, MASTER_HEADER } from "./helpers.js";
 import { readFileSync, readdirSync } from "node:fs";
@@ -14,12 +16,13 @@ import path from "node:path";
 
 test("Branchenkontingente ergeben 100 und werden dynamisch umverteilt", () => {
   assert.equal(DAILY_TARGET, 100);
-  assert.deepEqual(INDUSTRIES.map((i) => i.quota), [25, 20, 15, 10, 10, 10, 10]);
+  assert.equal(INDUSTRIES.length, 10);
+  assert.equal(INDUSTRIES.reduce((a, i) => a + i.quota, 0), 100);
   const base = Object.fromEntries(INDUSTRIES.map((i) => [i.key, i.quota]));
   const q = redistributeQuotas(base, { lebensmittel: 3 }, new Set(["lebensmittel"]));
   assert.equal(q.lebensmittel, 3);
   assert.equal(Object.values(q).reduce((a, b) => a + b, 0), 100);
-  assert.ok(q.handwerk > 25);
+  assert.ok(Object.entries(q).some(([k, v]) => k !== "lebensmittel" && v > base[k]));
 });
 
 test("Adressregel: info@ und Sammeladressen nie, marketing@/kommunikation@ erlaubt", () => {
@@ -93,8 +96,12 @@ test("Domainkandidaten und Website-Zugehörigkeit", () => {
 });
 
 test("Region und Branche aus offiziellen Zefix-Angaben", () => {
-  assert.equal(regionForZip("4500")?.label, "Solothurn");
-  assert.equal(regionForZip("2502")?.label, "Biel");
+  assert.equal(regionForZip("4500")?.label, "Solothurn und Wasseramt");
+  assert.equal(regionForZip("2502")?.label, "Biel und Seeland");
+  assert.equal(regionForZip("2540")?.key, "grenchen");
+  assert.equal(regionForZip("3250")?.key, "biel");
+  assert.equal(regionForZip("3550")?.key, "burgdorf");
+  assert.equal(regionForZip("4702")?.key, "olten");
   assert.equal(regionForZip("8000"), null);
   assert.equal(classifyIndustry("Ausführung von Sanitär- und Heizungsinstallationen")?.key, "handwerk");
   assert.equal(classifyIndustry("Entwicklung von Software und Informatikdienstleistungen")?.key, "it");
@@ -119,7 +126,7 @@ test("Zefix: Holding, Liquidation und Orte ausserhalb werden übersprungen", () 
   assert.match(buildZefixQuery("SO", 1000, 50), /FILTER\(\?ehra < 1000\)/);
 });
 
-test("Mailentwurf: individuell, belegt, CHF 650, keine abgelaufene Promotion", () => {
+test("Mailentwurf: individuell, belegt, CHF 650, 2–3 Ideen, Nutzen, Absenderin, keine abgelaufene Promotion", () => {
   const industry = industryByKey("handwerk");
   const services = evidencedServices(industry, "Wir planen Sanitär und Heizung für Neubau und Umbau.");
   assert.deepEqual(services, ["Sanitär", "Heizung", "Umbau und Renovation"]);
@@ -128,11 +135,67 @@ test("Mailentwurf: individuell, belegt, CHF 650, keine abgelaufene Promotion", (
   assert.ok(draft.body.startsWith("Guten Tag Hans Muster"));
   assert.match(draft.body, /Visibility Abo ab CHF 650 pro Monat/);
   assert.match(draft.body, /unverbindliches Gespräch/);
-  assert.match(draft.subject, /^Muster Haustechnik: Sanitär, Heizung und Umbau und Renovation in Solothurn/);
+  assert.match(draft.body, /Der Nutzen für Sie:/);
+  assert.match(draft.body, /Nora Jeker\nStudiojeker GmbH/);
+  const ideas = draft.body.split("\n").filter((l) => l.startsWith("– "));
+  assert.ok(ideas.length >= 2 && ideas.length <= 3);
+  assert.match(draft.subject, /Muster Haustechnik/);
   assert.doesNotMatch(draft.body, /kostenlos|gratis|promotion|30\. ?11/i);
   assert.ok(draftPolicyIssues("Aktion", "Bis 30.11. kostenlos").length >= 2);
   const none = buildDraft({ firstName: "Hans", lastName: "Muster", organisation: "X AG", place: "Olten", domain: "x.ch", industry, services: [] });
   assert.equal(none.complete, false, "ohne belegten Leistungsbezug kein Entwurf");
+  const other = buildDraft({ firstName: "Eva", lastName: "Kern", organisation: "Kern Elektro AG", place: "Olten", domain: "kernelektro.ch", industry, services: ["Elektroinstallationen"] });
+  assert.notEqual(other.body, draft.body, "keine Serienbriefe mit nur ausgetauschtem Namen");
+});
+
+test("Qualitätskontrolle erkennt falsche Anrede, unbelegte Aussagen, Versprechen und fehlende Pflichtinhalte", () => {
+  const industry = industryByKey("it");
+  const ev = { firstName: "Lea", lastName: "Probe", organisation: "Probe Informatik AG", services: ["Softwareentwicklung"], industry, promotion: null };
+  const good = buildDraft({ ...ev, place: "Olten", domain: "probe.ch" });
+  assert.deepEqual(qualityIssues(good, ev), []);
+  const issues = (body: string) => qualityIssues({ subject: good.subject, body }, ev).join(" ");
+  assert.match(issues(good.body.replace("Guten Tag Lea Probe", "Guten Tag Max Muster")), /Anrede/);
+  assert.match(issues(good.body.replace("Der Nutzen für Sie:", "Der Nutzen für Sie: Als Marktführer")), /Unbelegte Aussage/);
+  assert.match(issues(`${good.body}\nWir garantieren mehr Umsatz.`), /Versprechen/);
+  assert.match(issues(good.body.replace("Nora Jeker", "")), /Absenderin/);
+  assert.match(issues(good.body.replace("Visibility Abo ab CHF 650 pro Monat", "Abo")), /CHF 650/);
+  assert.match(issues(`${good.body}\nDer erste Monat ist gratis.`), /Gratisangebot/);
+  assert.match(issues(good.body.replace("Softwareentwicklung", "Softwareentwicklung und Cloud-Lösungen")), /Nicht belegte Leistungen/);
+});
+
+test("Promotionen: nur zentral konfiguriert und nur im Gültigkeitszeitraum, die Promotion bis 30.11.2026 nie", () => {
+  const expired = { text: "Bis Ende November gilt unser Startangebot für Neukunden.", validFrom: "2026-11-01", validUntil: "2026-11-30" };
+  const future = { text: "Im Januar gilt unser Startangebot für Neukunden mit persönlicher Beratung.", validFrom: "2027-01-01", validUntil: "2027-01-31" };
+  assert.equal(activePromotion([expired], "2026-12-23"), null);
+  assert.equal(activePromotion([expired, future], "2027-01-15"), future);
+  const industry = industryByKey("handwerk");
+  const base = { firstName: "Hans", lastName: "Muster", organisation: "Muster AG", place: "Solothurn", domain: "muster.ch", industry, services: ["Sanitär"] };
+  const withPromo = buildDraft({ ...base, promotion: activePromotion([future], "2027-01-15") });
+  assert.ok(withPromo.complete, withPromo.issues.join(" "));
+  assert.ok(withPromo.body.includes(future.text));
+  const without = buildDraft({ ...base, promotion: activePromotion([expired], "2026-12-23") });
+  assert.ok(!without.body.includes(expired.text));
+});
+
+test("Kontingente folgen Tagesziel und gewählten Branchen", () => {
+  const all = quotasFor({ dailyTarget: 100, industries: INDUSTRIES.map((i) => i.key) });
+  assert.equal(Object.values(all).reduce((a, b) => a + b, 0), 100);
+  const two = quotasFor({ dailyTarget: 50, industries: ["it", "bau"] });
+  assert.deepEqual(Object.keys(two).sort(), ["bau", "it"]);
+  assert.equal(two.it + two.bau, 50);
+  assert.ok(settingsSchema.safeParse({ ...DEFAULT_SETTINGS, regions: [] }).success === false);
+  assert.equal(DEFAULT_SETTINGS.dailyHour, 8);
+});
+
+test("Unscharfe Firmenübereinstimmung: Schreibweisen und Filialen ähnlich, fremde Firmen nicht", () => {
+  assert.ok(companySimilarity(normalizeCompany("Muster Haustechnik GmbH"), normalizeCompany("Muster-Haustechnik AG")) >= 0.8);
+  assert.ok(companySimilarity(normalizeCompany("Muster Bau Olten AG"), normalizeCompany("Muster Bau AG")) >= 0.8);
+  assert.ok(companySimilarity(normalizeCompany("Muster Bau AG"), normalizeCompany("Meier Transporte AG")) < 0.5);
+});
+
+test("CSV-Nachträge werden mit Semikolon und Anführungszeichen gelesen", () => {
+  const rows = parseCsv('Person;Organisation;E-Mail\n"Muster; Hans";Alt AG;hans@alt.ch\n');
+  assert.deepEqual(rows[1], ["Muster; Hans", "Alt AG", "hans@alt.ch"]);
 });
 
 test("Dublettenschlüssel inkl. Namensvarianten und Domain", () => {

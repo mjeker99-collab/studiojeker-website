@@ -29,7 +29,7 @@ export async function setupDb(): Promise<PrismaClient> {
 }
 
 export async function resetDb(db: PrismaClient): Promise<void> {
-  await db.$executeRawUnsafe('TRUNCATE "Lead","Company","DedupeKey","LegacyGap","Job","Run","RunEvent","SourceState","SheetBatch","DailyReport" CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "Lead","Company","DedupeKey","LegacyGap","Job","Run","RunEvent","SourceState","SheetBatch","DailyReport","Setting","ReviewCase","ImportBatch" CASCADE');
 }
 
 export async function teardownDb(): Promise<void> {

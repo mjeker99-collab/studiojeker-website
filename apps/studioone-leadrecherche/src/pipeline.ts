@@ -5,17 +5,19 @@ import type { Db } from "./db.js";
 import { PoliteHttp } from "./http.js";
 import {
   CONTACT_STATUS,
-  DAILY_TARGET,
   INDUSTRIES,
+  REGIONS,
   classifyIndustry,
   industryByKey,
   redistributeQuotas,
+  regionByKey,
   type Region,
 } from "./domain.js";
+import { activePromotion, loadSettings, quotasFor, type EngineSettings } from "./settings.js";
 import { fetchZefixPage, ZEFIX_ATTRIBUTION } from "./sources/zefix.js";
 import { findWebsite, safeGet } from "./sources/website.js";
 import { contactLinks, extractContacts, pageText, type PageInput } from "./extract.js";
-import { admitLead, check, checkCompany, storeExclusions, syncSheetTabs } from "./dedupe.js";
+import { admitLead, check, checkCompany, similarCompany, storeExclusions, syncSheetTabs } from "./dedupe.js";
 import { buildDraft, evidencedServices } from "./draft.js";
 import { enqueue, type ClaimedJob } from "./queue.js";
 import { SheetsFailure, headerMap, markerOf, rowFor, type SheetsGateway } from "./sheets.js";
@@ -161,6 +163,20 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
     return;
   }
 
+  const settings = await loadSettings(prisma);
+  if (!company.reviewApproved) {
+    const similar = await similarCompany(prisma, company.name, settings.reviewThreshold);
+    if (similar) {
+      await prisma.reviewCase.upsert({
+        where: { companyId: company.id },
+        create: { companyId: company.id, kind: "COMPANY_SIMILAR", candidate: company.name, matched: similar.value, matchedFrom: similar.label, score: similar.score },
+        update: {},
+      });
+      await finish("REVIEW", `Prüffall: ähnlich wie «${similar.value}» (${similar.label}, Ähnlichkeit ${similar.score}). Keine automatische Zusammenführung.`);
+      return;
+    }
+  }
+
   const site = await findWebsite(ctx.http, company);
   if (!site.match) {
     await finish("NO_WEBSITE", `Keine bestätigte offizielle Website (geprüft: ${site.tried.join(", ") || "keine Kandidaten"}).`);
@@ -191,12 +207,20 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
 
   let outcome = "NO_CONTACT";
   let reason = "";
+  let admittedCount = 0;
+  const promotion = activePromotion(settings.promotions, job.day);
+  const region = regionByKey(company.regionKey);
   for (const contact of contacts) {
+    if (admittedCount >= settings.maxContactsPerCompany) break;
     const person = `${contact.firstName} ${contact.lastName}`.trim();
-    const verdict = await check(prisma, { email: contact.email, organisation: company.name, person, domain: "" });
+    // Weitere Ansprechpersonen derselben Firma: Firma/Domain sind jetzt durch den ersten Lead belegt,
+    // daher nur noch E-Mail und Person prüfen.
+    const verdict = await check(prisma, admittedCount ? { email: contact.email, person, domain: site.match.domain, organisation: "" } : { email: contact.email, organisation: company.name, person, domain: "" }, admittedCount ? { includeDomain: false } : {});
     if (verdict.kind !== "NEW") {
-      outcome = verdict.kind === "EXCLUDED" ? "EXCLUDED" : "DUPLICATE";
-      reason = `${contact.email}: ${verdict.label}`;
+      if (outcome !== "DONE") {
+        outcome = verdict.kind === "EXCLUDED" ? "EXCLUDED" : "DUPLICATE";
+        reason = `${contact.email}: ${verdict.label}`;
+      }
       continue;
     }
     const missing: string[] = [];
@@ -206,10 +230,11 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
       firstName: contact.firstName,
       lastName: contact.lastName,
       organisation: company.name,
-      place: company.locality || industryRegionLabel(company.regionKey),
+      place: company.locality || region?.label || company.regionKey,
       domain: site.match.domain,
       industry,
       services,
+      promotion,
     });
     if (!draft.complete) missing.push(...draft.issues);
     const verified = missing.length === 0;
@@ -223,7 +248,8 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
       role: contact.role,
       organisation: company.name,
       place: company.locality,
-      regionLabel: industryRegionLabel(company.regionKey),
+      regionLabel: region?.label ?? company.regionKey,
+      regionKey: company.regionKey,
       industryKey: industry.key,
       email: contact.email,
       website: site.match.url,
@@ -239,26 +265,27 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
       sheetsState: verified ? "PENDING" : "SKIPPED",
     };
     if (verified) {
-      const admitted = await admitLead(prisma, lead, { email: contact.email, organisation: company.name, person, domain: site.match.domain });
+      const admitted = await admitLead(prisma, lead, { email: contact.email, organisation: company.name, person, domain: site.match.domain }, { followUp: admittedCount > 0 });
       if (admitted.admitted) {
         console.log(`[lead] ${job.day} ${industry.key} | ${company.name} | ${person} | ${contact.role} | ${contact.email} | ${contact.sourceUrl}`);
         outcome = "DONE";
-        reason = `Verifizierter Lead ${contact.email}`;
-        break; // ein Erstkontakt je Unternehmen
+        admittedCount += 1;
+        reason = admittedCount > 1 ? `${admittedCount} verifizierte Leads, zuletzt ${contact.email}` : `Verifizierter Lead ${contact.email}`;
+        continue; // weitere Ansprechpersonen nur bis zur Freigaberegel maxContactsPerCompany
       }
-      outcome = "DUPLICATE";
-      reason = admitted.reason;
+      if (outcome !== "DONE") {
+        outcome = "DUPLICATE";
+        reason = admitted.reason;
+      }
     } else {
       await prisma.lead.upsert({ where: { email: contact.email }, create: lead, update: {} });
-      outcome = outcome === "NO_CONTACT" ? "OPEN" : outcome;
-      reason = reason || `Offene Verifikation: ${missing.join(" ")}`;
+      if (outcome !== "DONE") {
+        outcome = outcome === "NO_CONTACT" ? "OPEN" : outcome;
+        reason = reason || `Offene Verifikation: ${missing.join(" ")}`;
+      }
     }
   }
   await finish(outcome === "OPEN" ? "NO_CONTACT" : outcome, reason, { website: site.match.url, domain: site.match.domain });
-}
-
-function industryRegionLabel(regionKey: string): string {
-  return regionKey.charAt(0).toUpperCase() + regionKey.slice(1);
 }
 
 /* ------------------------------ Google Sheets ------------------------------ */
@@ -339,8 +366,8 @@ export async function setCheckpoint(prisma: Db, day: string, patch: Record<strin
   await prisma.run.update({ where: { day }, data: { checkpoint: checkpoint as Prisma.InputJsonValue } });
 }
 
-export function baseQuotas(): Record<string, number> {
-  return Object.fromEntries(INDUSTRIES.map((i) => [i.key, i.quota]));
+export function baseQuotas(settings?: Pick<EngineSettings, "dailyTarget" | "industries">): Record<string, number> {
+  return settings ? quotasFor(settings) : Object.fromEntries(INDUSTRIES.map((i) => [i.key, i.quota]));
 }
 
 export async function deliveredByIndustry(prisma: Db, day: string): Promise<Record<string, number>> {
@@ -348,15 +375,50 @@ export async function deliveredByIndustry(prisma: Db, day: string): Promise<Reco
   return Object.fromEntries(groups.map((g) => [g.industryKey, g._count]));
 }
 
+/* ------------------------------ Kostenkontrolle ------------------------------ */
+
+/** Erfasst Kosten (z. B. kostenpflichtige API-Aufrufe) am Tageslauf. */
+export async function addCost(ctx: PipelineContext, day: string, chf: number, label: string): Promise<void> {
+  if (!(chf > 0)) return;
+  await ctx.prisma.run.updateMany({ where: { day }, data: { costChf: { increment: chf } } });
+  await logEvent(ctx, day, "INFO", "COST", `${label}: CHF ${chf.toFixed(4)}`);
+}
+
+export async function monthCostChf(prisma: Db, day: string): Promise<number> {
+  const agg = await prisma.run.aggregate({ where: { day: { startsWith: day.slice(0, 7) } }, _sum: { costChf: true } });
+  return agg._sum.costChf ?? 0;
+}
+
+/**
+ * Prüft Tages- und Monatsbudget. Bei Erreichen wird der Lauf kontrolliert
+ * pausiert; der Zwischenstand bleibt vollständig gespeichert.
+ */
+export async function enforceBudget(ctx: PipelineContext, day: string, settings: EngineSettings): Promise<string> {
+  const run = await ctx.prisma.run.findUnique({ where: { day } });
+  if (!run || run.status !== "RUNNING") return "";
+  const month = await monthCostChf(ctx.prisma, day);
+  let reason = "";
+  if (settings.costLimitDayChf >= 0 && run.costChf > 0 && run.costChf >= settings.costLimitDayChf) reason = `Tageskostenlimit von CHF ${settings.costLimitDayChf} erreicht (CHF ${run.costChf.toFixed(2)}).`;
+  else if (month > 0 && month >= settings.costLimitMonthChf) reason = `Monatskostenlimit von CHF ${settings.costLimitMonthChf} erreicht (CHF ${month.toFixed(2)}).`;
+  if (!reason) return "";
+  await ctx.prisma.run.update({ where: { day }, data: { status: "PAUSED", pausedReason: reason } });
+  await setCheckpoint(ctx.prisma, day, { pausedForBudget: true });
+  await logEvent(ctx, day, "WARN", "BUDGET_PAUSE", `${reason} Lauf pausiert, Zwischenstand gesichert. Fortsetzen nach Anpassung des Limits.`);
+  return reason;
+}
+
+/* ------------------------------ Lauf ------------------------------ */
+
 /** Startet oder setzt den Tageslauf fort (idempotent, beliebig oft aufrufbar). */
 export async function startOrResume(ctx: PipelineContext, day: string, trigger: string): Promise<void> {
   const prisma = ctx.prisma;
+  const settings = await loadSettings(prisma);
   const existing = await prisma.run.findUnique({ where: { day } });
   if (!existing) {
-    await prisma.run.create({ data: { day, trigger, target: DAILY_TARGET, quotas: baseQuotas(), checkpoint: { startedBy: trigger } } });
-    await logEvent(ctx, day, "INFO", "RUN_START", `Tageslauf gestartet (${trigger}). Ziel ${DAILY_TARGET} verifizierte neue Leads.`);
+    await prisma.run.create({ data: { day, trigger, target: settings.dailyTarget, quotas: quotasFor(settings), checkpoint: { startedBy: trigger, regions: settings.regions, industries: settings.industries } } });
+    await logEvent(ctx, day, "INFO", "RUN_START", `Tageslauf gestartet (${trigger}). Ziel ${settings.dailyTarget} verifizierte neue Leads, ${settings.regions.length} Regionen, ${settings.industries.length} Branchen.`);
   } else if (existing.status !== "RUNNING") {
-    await prisma.run.update({ where: { day }, data: { status: "RUNNING", finishedAt: null } });
+    await prisma.run.update({ where: { day }, data: { status: "RUNNING", finishedAt: null, pausedReason: "", target: Math.max(existing.target, settings.dailyTarget) } });
     await logEvent(ctx, day, "INFO", "RUN_RESUME", `Tageslauf fortgesetzt (${trigger}).`);
   }
   await enqueue(prisma, { key: `dedupe:${day}`, type: "DEDUPE_SYNC", day, payload: {}, maxAttempts: 3 });
@@ -373,45 +435,57 @@ export async function startOrResume(ctx: PipelineContext, day: string, trigger: 
 }
 
 /**
- * Plant Firmen je Branche ein. Fehlt einer Branche der Vorrat, wird ihr
- * Kontingent dynamisch auf die übrigen Branchen verteilt.
+ * Plant Firmen je Branche ein, verteilt auf die gewählten Regionen
+ * (abwechselnd, damit jeder Regionalagent Arbeit hat). Fehlt einer Branche
+ * oder Region der Vorrat, übernehmen die übrigen dynamisch.
  */
 export async function planResearch(ctx: PipelineContext, day: string): Promise<{ quotas: Record<string, number>; exhausted: string[] }> {
   const prisma = ctx.prisma;
+  const settings = await loadSettings(prisma);
   const run = await prisma.run.findUnique({ where: { day } });
-  if (!run || run.status !== "RUNNING") return { quotas: baseQuotas(), exhausted: [] };
+  const base = quotasFor({ dailyTarget: run?.target ?? settings.dailyTarget, industries: settings.industries });
+  if (!run || run.status !== "RUNNING") return { quotas: base, exhausted: [] };
   if (ctx.config.requireMaster && !((run.checkpoint ?? {}) as { masterSynced?: boolean }).masterSynced) {
     // Ohne vollständigen Masterlisten-Abgleich werden keine Kontakte gesucht (Dublettenschutz).
-    return { quotas: baseQuotas(), exhausted: [] };
+    return { quotas: base, exhausted: [] };
   }
+  if (await enforceBudget(ctx, day, settings)) return { quotas: base, exhausted: [] };
+  const regions = REGIONS.filter((r) => settings.regions.includes(r.key)).map((r) => r.key);
+  const industries = INDUSTRIES.filter((i) => settings.industries.includes(i.key));
   const delivered = await deliveredByIndustry(prisma, day);
-  const poolOpen = await prisma.company.groupBy({ by: ["industryKey"], where: { status: "POOL", industryKey: { not: "" } }, _count: true });
+  const poolOpen = await prisma.company.groupBy({ by: ["industryKey"], where: { status: "POOL", industryKey: { not: "" }, regionKey: { in: regions } }, _count: true });
   const queued = await prisma.job.groupBy({ by: ["industryKey"], where: { day, type: "RESEARCH_COMPANY", status: { in: ["QUEUED", "RUNNING"] } }, _count: true });
   const open = Object.fromEntries(poolOpen.map((g) => [g.industryKey, g._count]));
   const inFlight = Object.fromEntries(queued.map((g) => [g.industryKey, g._count]));
   const poolJobsPending = await prisma.job.count({ where: { type: "POOL_PAGE", status: { in: ["QUEUED", "RUNNING"] } } });
-  const exhausted = new Set(INDUSTRIES.filter((i) => !open[i.key] && !inFlight[i.key] && !poolJobsPending).map((i) => i.key));
-  const quotas = redistributeQuotas(baseQuotas(), delivered, exhausted);
+  const exhausted = new Set(industries.filter((i) => !open[i.key] && !inFlight[i.key] && !poolJobsPending).map((i) => i.key));
+  const quotas = redistributeQuotas(base, delivered, exhausted);
   await prisma.run.update({ where: { day }, data: { quotas } });
   const requestsToday = await requestsUsed(prisma, day);
   if (requestsToday >= ctx.config.maxRequestsPerDay) {
     await logEvent(ctx, day, "WARN", "BUDGET", `Tageslimit von ${ctx.config.maxRequestsPerDay} Abrufen erreicht. Keine weiteren Firmen eingeplant.`);
     return { quotas, exhausted: [...exhausted] };
   }
-  for (const industry of INDUSTRIES) {
-    const remaining = Math.max(0, quotas[industry.key] - (delivered[industry.key] ?? 0));
-    const want = Math.ceil(remaining * ctx.config.companiesPerLead) - (inFlight[industry.key] ?? 0);
+  const perLead = settings.companiesPerLead || ctx.config.companiesPerLead;
+  for (const industry of industries) {
+    const remaining = Math.max(0, (quotas[industry.key] ?? 0) - (delivered[industry.key] ?? 0));
+    const want = Math.ceil(remaining * perLead) - (inFlight[industry.key] ?? 0);
     if (want <= 0) continue;
-    const companies = await prisma.company.findMany({
-      where: { status: "POOL", industryKey: industry.key },
-      orderBy: [{ createdAt: "asc" }],
-      take: Math.min(want, 400),
-      select: { id: true },
-    });
-    for (const company of companies) {
+    const take = Math.min(want, 400);
+    // Je Region einen Anteil holen und abwechselnd einplanen; leere Regionen geben ihren Anteil ab.
+    const perRegion = await Promise.all(
+      regions.map((regionKey) =>
+        prisma.company.findMany({ where: { status: "POOL", industryKey: industry.key, regionKey }, orderBy: [{ createdAt: "asc" }], take, select: { id: true, regionKey: true } }),
+      ),
+    );
+    const picked: { id: string; regionKey: string }[] = [];
+    for (let round = 0; picked.length < take && perRegion.some((list) => list.length > round); round += 1) {
+      for (const list of perRegion) if (list[round] && picked.length < take) picked.push(list[round]);
+    }
+    for (const company of picked) {
       const claimed = await prisma.company.updateMany({ where: { id: company.id, status: "POOL" }, data: { status: "QUEUED" } });
       if (!claimed.count) continue;
-      await enqueue(prisma, { key: `research:${company.id}`, type: "RESEARCH_COMPANY", day, industryKey: industry.key, payload: { companyId: company.id }, maxAttempts: 3 });
+      await enqueue(prisma, { key: `research:${company.id}:${Date.now()}`, type: "RESEARCH_COMPANY", day, industryKey: industry.key, regionKey: company.regionKey, payload: { companyId: company.id }, maxAttempts: 3 });
     }
   }
   return { quotas, exhausted: [...exhausted] };

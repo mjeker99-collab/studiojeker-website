@@ -28,7 +28,8 @@ model Company {
   purpose      String    @default("")
   website      String    @default("")
   domain       String    @default("")
-  status       String    @default("POOL") // POOL QUEUED DONE NO_WEBSITE NO_CONTACT DUPLICATE EXCLUDED ERROR OUT_OF_SCOPE
+  status       String    @default("POOL") // POOL QUEUED DONE NO_WEBSITE NO_CONTACT DUPLICATE EXCLUDED ERROR OUT_OF_SCOPE REVIEW
+  reviewApproved Boolean @default(false) // Prüffall als «neues Unternehmen» freigegeben
   statusReason String    @default("")
   attempts     Int       @default(0)
   researchedAt DateTime?
@@ -37,6 +38,7 @@ model Company {
   leads        Lead[]
 
   @@index([status, industryKey])
+  @@index([status, regionKey])
   @@index([nameNorm])
   @@index([domain])
 }
@@ -55,6 +57,7 @@ model Lead {
   organisation       String
   place              String
   regionLabel        String
+  regionKey          String    @default("")
   industryKey        String
   email              String
   website            String
@@ -110,6 +113,7 @@ model Job {
   type        String // POOL_PAGE | RESEARCH_COMPANY | SHEETS_SYNC | DEDUPE_SYNC
   day         String
   industryKey String    @default("")
+  regionKey   String    @default("")
   payload     Json
   status      String    @default("QUEUED") // QUEUED RUNNING DONE FAILED DEAD CANCELLED
   attempts    Int       @default(0)
@@ -135,6 +139,7 @@ model Run {
   quotas     Json
   checkpoint Json
   costChf    Float     @default(0)
+  pausedReason String  @default("")
   startedAt  DateTime  @default(now())
   finishedAt DateTime?
   updatedAt  DateTime  @updatedAt
@@ -182,4 +187,41 @@ model DailyReport {
   data      Json
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// Zentrale Einstellungen (Tagesziel, Regionen, Branchen, Kostenlimiten, Promotionen).
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Prüffall: unsichere Übereinstimmung (z. B. ähnliche Firmenschreibweise,
+/// Filiale). Keine automatische Zusammenführung; Entscheid in der Oberfläche.
+model ReviewCase {
+  id          String    @id @default(cuid())
+  companyId   String    @unique
+  kind        String // COMPANY_SIMILAR
+  candidate   String
+  matched     String
+  matchedFrom String // Herkunft des bekannten Eintrags (z. B. Masterliste, Blatt Kontakte)
+  score       Float
+  status      String    @default("OPEN") // OPEN NEW DUPLICATE
+  note        String    @default("")
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([status])
+}
+
+/// Kontrollierter Import historischer Recherchedateien und Nachträge.
+model ImportBatch {
+  id        String   @id @default(cuid())
+  fileName  String
+  sha256    String   @unique
+  sheets    Int
+  records   Int
+  keys      Int
+  gaps      Int
+  createdAt DateTime @default(now())
 }

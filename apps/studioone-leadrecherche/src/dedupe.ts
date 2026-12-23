@@ -155,8 +155,8 @@ export type DedupeVerdict =
   | { kind: "NEW" }
   | { kind: "DUPLICATE" | "EXCLUDED"; origin: string; label: string; matched: string };
 
-export async function check(prisma: Db, record: KnownRecord): Promise<DedupeVerdict> {
-  const keys = keysFor(record);
+export async function check(prisma: Db, record: KnownRecord, options: { includeDomain?: boolean } = {}): Promise<DedupeVerdict> {
+  const keys = keysFor(record, options);
   if (!keys.length) return { kind: "NEW" };
   const hits = await prisma.dedupeKey.findMany({
     where: { OR: keys.map((k) => ({ kind: k.kind, value: k.value })) },
@@ -186,14 +186,19 @@ export async function admitLead(
   prisma: Db,
   lead: Prisma.LeadUncheckedCreateInput,
   record: KnownRecord,
+  options: { followUp?: boolean } = {},
 ): Promise<{ admitted: true; id: string } | { admitted: false; reason: string }> {
   try {
     const created = await prisma.$transaction(async (tx) => {
       const createdLead = await tx.lead.create({ data: lead });
       const keys = keysFor(record);
-      await tx.dedupeKey.createMany({
-        data: keys.map((key) => ({ kind: key.kind, value: key.value, origin: "LEAD", label: `Neuer Lead ${lead.day}`, refId: createdLead.id })),
-      });
+      const toRow = (key: DedupeKeyInput) => ({ kind: key.kind, value: key.value, origin: "LEAD", label: `Neuer Lead ${lead.day}`, refId: createdLead.id });
+      // Weitere Ansprechperson derselben Firma (Freigaberegel): Firma/Domain sind schon belegt,
+      // E-Mail und Person bleiben streng eindeutig.
+      const shared = options.followUp ? keys.filter((k) => k.kind === "COMPANY" || k.kind === "DOMAIN") : [];
+      const strict = keys.filter((k) => !shared.includes(k));
+      await tx.dedupeKey.createMany({ data: strict.map(toRow) });
+      if (shared.length) await tx.dedupeKey.createMany({ data: shared.map(toRow), skipDuplicates: true });
       return createdLead;
     });
     return { admitted: true, id: created.id };
@@ -203,4 +208,66 @@ export async function admitLead(
     }
     throw error;
   }
+}
+
+/* ------------------------- Unscharfe Übereinstimmung ------------------------- */
+
+function bigrams(value: string): Map<string, number> {
+  const s = value.replace(/\s+/g, "");
+  const out = new Map<string, number>();
+  for (let i = 0; i < s.length - 1; i += 1) {
+    const g = s.slice(i, i + 2);
+    out.set(g, (out.get(g) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** Ähnlichkeit zweier normalisierter Firmennamen (0–1): Dice-Bigramme bzw. Wortüberdeckung. */
+export function companySimilarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const x = bigrams(a);
+  const y = bigrams(b);
+  let overlap = 0;
+  let total = 0;
+  for (const [g, n] of x) {
+    overlap += Math.min(n, y.get(g) ?? 0);
+    total += n;
+  }
+  for (const n of y.values()) total += n;
+  const dice = total ? (2 * overlap) / total : 0;
+  const ta = new Set(a.split(" ").filter((t) => t.length > 2));
+  const tb = new Set(b.split(" ").filter((t) => t.length > 2));
+  const shared = [...ta].filter((t) => tb.has(t)).length;
+  const cover = Math.min(ta.size, tb.size) ? shared / Math.min(ta.size, tb.size) : 0;
+  // Volle Wortüberdeckung (z. B. Filiale «Muster Bau Olten» zu «Muster Bau») zählt stark, aber nie als exakt.
+  return Math.max(dice, cover === 1 && shared >= 1 ? 0.9 : cover * 0.85);
+}
+
+export interface SimilarMatch {
+  value: string;
+  label: string;
+  origin: string;
+  score: number;
+}
+
+/**
+ * Sucht bekannte Firmen mit ähnlicher Schreibweise. Exakte Treffer behandelt
+ * check(); hier geht es um unsichere Fälle, die als Prüffall vorgelegt werden.
+ */
+export async function similarCompany(prisma: Db, organisation: string, threshold: number): Promise<SimilarMatch | null> {
+  const norm = normalizeCompany(organisation);
+  const first = norm.split(" ").find((t) => t.length >= 3);
+  if (!first) return null;
+  const candidates = await prisma.dedupeKey.findMany({
+    where: { kind: "COMPANY", value: { startsWith: first.slice(0, 4) } },
+    take: 500,
+  });
+  let best: SimilarMatch | null = null;
+  for (const c of candidates) {
+    if (!c.value.includes(" ") && norm.includes(" ")) continue; // Kompaktvariante, Vergleich über die Wortform
+    const score = companySimilarity(norm, c.value);
+    if (score >= threshold && score < 1 && (!best || score > best.score)) best = { value: c.value, label: c.label, origin: c.origin, score: Math.round(score * 100) / 100 };
+  }
+  return best;
 }
