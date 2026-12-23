@@ -8,6 +8,7 @@ BEGIN
     EXECUTE format('ALTER TABLE %I DISABLE ROW LEVEL SECURITY', t.relname);
     EXECUTE format('DROP POLICY IF EXISTS company ON %I', t.relname);
     EXECUTE format('DROP POLICY IF EXISTS platform ON %I', t.relname);
+    EXECUTE format('DROP POLICY IF EXISTS backup ON %I', t.relname);
     EXECUTE format('DROP TRIGGER IF EXISTS app_same_org ON %I', t.relname);
   END LOOP;
   SELECT count(*) INTO n FROM "StudioOrganization" WHERE id <> 'studiojeker';
