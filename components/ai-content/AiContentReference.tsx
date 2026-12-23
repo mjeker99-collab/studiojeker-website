@@ -2,12 +2,13 @@ import { ProjectMediaCard } from "@/components/work/ProjectMediaCard";
 import cardStyles from "@/components/work/ProjectMediaCard.module.css";
 import styles from "./AiContent.module.css";
 import { resolveSanityMedia, type SanityMediaField } from "@/lib/sanity/media";
+import { getAiContentReferenceFallback } from "@/lib/content/ai-content";
 
 type Props = { id: string; title: string; media?: SanityMediaField };
 
-/** Work sample tile. Shows a neutral frame until a usable medium is set in Sanity. */
+/** CMS media takes precedence over the three built-in examples; new entries can still be placeholders. */
 export function AiContentReference({ id, title, media: field }: Props) {
-  const { media, videoId } = resolveSanityMedia(field, { src: "", alt: title, width: 1080, height: 1920 });
+  const { media, videoId } = resolveSanityMedia(field, getAiContentReferenceFallback(id, title));
 
   if (!media.src) {
     return (

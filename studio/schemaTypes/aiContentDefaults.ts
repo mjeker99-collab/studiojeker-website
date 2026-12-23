@@ -83,7 +83,7 @@ export const aiContentDefaults = {
     { _key: "freigabe", _type: "aiContentStep", title: "Freigabe und Veröffentlichung", text: "Sie geben die Beiträge frei. Wir veröffentlichen sie auf Ihren Kanälen." },
   ],
   referencesTitle: "KI-Videos und Bilder von Studiojeker",
-  // Entries without a medium render as neutral placeholders until one is uploaded.
+  // The three original keys render built-in campaign images until editorial media is uploaded.
   references: [
     { _key: "video", _type: "aiContentReference", title: "Gastronomie" },
     { _key: "bild", _type: "aiContentReference", title: "Gewerbe & Industrie" },

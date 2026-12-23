@@ -1,4 +1,5 @@
 import type { SanityImageProjection, SanityMediaField } from "@/lib/sanity/media";
+import type { HomepageMedia } from "@/types/homepage";
 import { aiContentDefaults, formatAiContentPrice } from "@/studio/schemaTypes/aiContentDefaults";
 
 type Defaults = typeof aiContentDefaults;
@@ -17,6 +18,18 @@ export type AiContentDocument = Partial<Omit<Defaults, "references" | "offers" |
   serviceTeaser?: Partial<Teaser>;
   seoImage?: SanityImageProjection;
 };
+
+/** Local, campaign-specific examples for the default Sanity reference keys. */
+const referenceImages = new Map<string, { src: string; alt: string }>([
+  ["video", { src: "/images/ai-content/gastronomie.webp", alt: "KI-Kampagnenmotiv: Gourmet-Burger mit schwebenden Zutaten" }],
+  ["bild", { src: "/images/ai-content/industrie.webp", alt: "KI-Kampagnenmotiv: Roboterschweissen eines präzisionsgefertigten Metallbauteils" }],
+  ["beitrag", { src: "/images/ai-content/immobilien.webp", alt: "KI-Kampagnenmotiv: moderne Schweizer Villa mit Bergpanorama in der blauen Stunde" }],
+]);
+
+export function getAiContentReferenceFallback(id: string, title: string): HomepageMedia {
+  const image = referenceImages.get(id);
+  return { src: image?.src ?? "", alt: image?.alt ?? title, width: 900, height: 1600 };
+}
 
 export function getAiContent(document: AiContentDocument | null) {
   const page = { ...aiContentDefaults, ...document };

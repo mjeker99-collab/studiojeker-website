@@ -105,7 +105,7 @@ export const aiContent = defineType({
     line("referencesTitle", "Titel", "references"),
     defineField({
       name: "references", title: "KI-Videos und Bilder", type: "array", group: "references",
-      description: "Einträge ohne Medium erscheinen als neutrale Platzhalter. Ohne Einträge entfällt der ganze Bereich.",
+      description: "Die drei Beispielmotive erscheinen, bis ein eigenes Medium hinterlegt ist. Neue Einträge ohne Medium bleiben Platzhalter. Ohne Einträge entfällt der ganze Bereich.",
       of: [defineArrayMember({
         name: "aiContentReference", title: "Arbeitsprobe", type: "object",
         fields: [

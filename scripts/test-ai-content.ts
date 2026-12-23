@@ -1,6 +1,6 @@
 /** AI Content defaults and Sanity merge: npx tsx scripts/test-ai-content.ts */
 import assert from "node:assert/strict";
-import { getAiContent } from "../lib/content/ai-content";
+import { getAiContent, getAiContentReferenceFallback } from "../lib/content/ai-content";
 import { getAlternateLocalePath } from "../lib/i18n/config";
 import { aiContentId, formatAiContentPrice } from "../studio/schemaTypes/aiContentDefaults";
 
@@ -12,7 +12,10 @@ assert.deepEqual(
   [["AI Content Start", "CHF 190.–", 5], ["AI Content Plus", "CHF 390.–", 6], ["AI Content Pro", "CHF 690.–", 7]],
 );
 assert.equal(formatAiContentPrice(1290.5), "CHF 1290.50");
-assert.equal(defaults.references.length, 3, "placeholders before first publication");
+assert.equal(defaults.references.length, 3, "built-in examples before first publication");
+assert.deepEqual(defaults.references.map(({ _key, title }) => getAiContentReferenceFallback(_key, title).src), ["/images/ai-content/gastronomie.webp", "/images/ai-content/industrie.webp", "/images/ai-content/immobilien.webp"]);
+assert.deepEqual(getAiContentReferenceFallback("new", "Neue Arbeitsprobe"), { src: "", alt: "Neue Arbeitsprobe", width: 900, height: 1600 });
+assert.equal(getAiContentReferenceFallback("constructor", "Neue Arbeitsprobe").src, "", "unexpected editorial keys cannot resolve an inherited image");
 assert.equal(defaults.startingPrice, "Ab CHF 190.– / Monat");
 assert.equal(defaults.offers.find(({ _key }) => _key === "plus")?.featured, true);
 assert.equal(getAiContent({ ...doc, offers: [] }).startingPrice, undefined);
