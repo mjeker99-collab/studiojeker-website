@@ -75,7 +75,7 @@ export const aiContent = defineType({
     link("heroLink", "hero"),
     defineField({
       name: "heroMedia", title: "Titelbild oder Vimeo-Video", type: "mediaField", group: "hero",
-      description: "Ohne eigenes Medium erscheint das Titelbild der Seite «KI / AI».",
+      description: "Ohne eigenes Medium erscheint das AI-Content-Titelbild (Smartphone und drei Kampagnenmotive).",
     }),
     line("offersTitle", "Titel über den Paketen", "offers"),
     line("priceUnit", "Zusatz nach dem Preis", "offers"),
