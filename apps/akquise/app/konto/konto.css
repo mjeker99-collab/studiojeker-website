@@ -1,0 +1,40 @@
+.konto-card { max-width: 480px; }
+.konto-brand { font-size: 22px; margin: 0 0 28px; letter-spacing: -.02em; }
+.konto-card h1 { font-size: 34px; line-height: 1.1; margin-bottom: 12px; }
+.konto-card form, .konto form { display: grid; gap: 16px; }
+.konto-card form { margin-top: 24px; }
+.konto-links { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 24px; }
+.konto-links a, .konto a { color: #006b80; text-decoration: underline; text-underline-offset: 3px; padding: 10px 0; }
+.konto-card .konto-links a { color: #5bdce3; }
+.konto-card h2 { font-size: 17px; margin: 0; }
+.konto-done { color: #14532d; background: #e8f7ee; border: 1px solid #b6dfc5; border-radius: 10px; padding: 12px 14px; }
+.konto small, .konto-card small { display: block; color: var(--muted); margin-top: 4px; font-weight: 400; }
+.konto-card small { color: #a5b6be; }
+.konto-people { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 10px; }
+.konto-people button { width: 100%; text-align: left; display: block; padding: 14px 16px; min-height: 56px; }
+.konto-people button span { display: block; font-weight: 400; font-size: 14px; }
+.konto { max-width: 1040px; margin: 0 auto; padding: 32px 24px 80px; }
+.konto > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; padding: 0; margin: 0 0 20px; border: 0; background: none; position: static; }
+.konto > header h1 { margin: 0; }
+.konto > header p { margin: 4px 0 0; }
+.konto-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+.konto-tabs button { min-height: 44px; }
+.konto .panel { padding: 24px; margin-bottom: 20px; }
+.konto .panel h2 { margin-top: 0; }
+.konto textarea { min-height: 96px; width: 100%; }
+.konto label { display: block; }
+.konto input, .konto select, .konto textarea { width: 100%; box-sizing: border-box; min-height: 44px; }
+.konto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.konto-rows { list-style: none; padding: 0; margin: 0 0 8px; }
+.konto-rows > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.konto-rows > li > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.konto-rows .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.konto-rows select { width: auto; }
+.konto-code { font-family: ui-monospace, Menlo, monospace; overflow-wrap: anywhere; background: var(--surface); border-radius: 10px; padding: 12px; }
+.konto .actions button, .konto form > button, .konto .panel > button { min-height: 44px; }
+.konto form > button { justify-self: start; }
+@media (max-width: 700px) { .konto { padding: 20px 14px 64px; } .konto .panel { padding: 18px; } .konto form > button { width: 100%; } }
+.konto button:not(.secondary), .konto-card form > button { background: var(--cyan); color: #0b1418; }
+.konto .panel h2 { margin-bottom: 8px; }
+.konto .panel h2 + .muted, .konto .panel h2 + p { margin: 0 0 20px; }
+.konto .panel h3 { margin: 24px 0 6px; }

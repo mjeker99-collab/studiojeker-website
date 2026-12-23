@@ -207,6 +207,7 @@ export default function App() {
       destination === "Newsletter" ||
       destination === "Content-Studio";
     navigate({ section: destination });
+    if (!sectionAvailable(destination)) return;
     if (assisted) {
       setDashboardTask((previous) => ({
         prompt,
@@ -839,7 +840,7 @@ export default function App() {
                     Liste übernehmen.
                   </p>
                 </section>
-                <LeadResearchPanel />
+                {!isCustomerCompany() && <LeadResearchPanel />}
                 <MailAssistant
                   mode="RESEARCH"
                   expanded
@@ -894,6 +895,7 @@ export default function App() {
                   <button
                     className="secondary"
                     disabled={busy}
+                    hidden={!sectionAvailable("Kontakte finden")}
                     onClick={() => setTab("Kontakte finden")}
                   >
                     Kontakte recherchieren
@@ -928,6 +930,7 @@ export default function App() {
                     type="button"
                     className="secondary"
                     disabled={busy}
+                    hidden={isCustomerCompany()}
                     onClick={() =>
                       action(async () => {
                         const result = await post("contacts/sheets", {});
@@ -1329,8 +1332,12 @@ export default function App() {
             </>
           )}
           <footer>
-            STUDIOJEKER · WE CREATE VISIBILITY.{" "}
-            <span>StudioONE V1 / intern</span>
+            {isCustomerCompany()
+              ? companyLabel()
+              : "STUDIOJEKER · WE CREATE VISIBILITY."}{" "}
+            <span>
+              {isCustomerCompany() ? "StudioONE" : "StudioONE V1 / intern"}
+            </span>
           </footer>
         </main>
       </div>

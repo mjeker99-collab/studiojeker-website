@@ -20,7 +20,6 @@ const operatorOnly = [
   /^integrations\/gpt(\/|$)/,
   /^smtp\/test$/,
   /^mail-review\/test$/,
-  /^customers\/masterlist$/,
   /^hub\/newsletter\/import$/,
 ];
 /** Wirkt nach aussen oder ändert Zugänge der ganzen Firma. */

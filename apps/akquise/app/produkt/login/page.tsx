@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { productSiteOnly } from "@/lib/product/site.mjs";
+import { multiTenant } from "@/lib/tenancy/mode.mjs";
 import { page, PageHead } from "../parts";
 
 export const metadata = page(
@@ -7,7 +9,9 @@ export const metadata = page(
   "Anmeldung zu StudioONE und Vorschau des Kundenbereichs.",
   "/produkt/login",
 );
+export const dynamic = "force-dynamic";
 export default function Login() {
+  if (multiTenant()) redirect("/anmelden");
   return (
     <>
       <PageHead

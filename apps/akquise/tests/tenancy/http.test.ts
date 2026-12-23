@@ -147,7 +147,7 @@ test("Ohne Anmeldung gibt keine Schnittstelle Daten heraus", async () => {
 });
 
 test("Kein Lesezugriff auf Daten der anderen Firma", async () => {
-  const paths = ["state", "dashboard", "library/state", "studio/state", `studio/state?seriesId=${id.series}`, "hub/state", "customers/state", "concepts", "websites", "mail-schedule", "mail-assistant/history", "project-drafts?area=Content-Editor", "account/me", "social/status", "drive/status"];
+  const paths = ["state", "dashboard", "library/state", "studio/state", `studio/state?seriesId=${id.series}`, "hub/state", "customers/state", "customers/masterlist", "concepts", "websites", "mail-schedule", "mail-assistant/history", "project-drafts?area=Content-Editor", "account/me", "social/status", "drive/status"];
   for (const path of paths) {
     const own = await anna.get(path);
     const foreign = await eva.get(path);
@@ -343,7 +343,7 @@ test("Rechte: Mitarbeit, Firmen-Administration, Plattform-Administration", async
   assert.ok(!platform.text.includes(secret));
   assert.ok(!(await paula.get("state")).text.includes(secret), "Plattform-Administration sieht Kundeninhalte");
   assert.ok(!platform.text.includes("@"));
-  for (const path of ["site-cms/overview", "cms/state", "lead-research/status", "integrations/gpt/status", "customers/masterlist"])
+  for (const path of ["site-cms/overview", "cms/state", "lead-research/status", "integrations/gpt/status"])
     assert.equal((await anna.get(path)).status, 403, path);
 });
 

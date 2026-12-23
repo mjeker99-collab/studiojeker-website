@@ -281,7 +281,7 @@ export default function SocialConnections({ userId }: { userId: string }) {
                     </p>
                     <p>
                       {provider === "meta"
-                        ? "Meta-App: Facebook-Seitenrechte und Instagram-Veröffentlichung freischalten. Instagram muss als Profikonto mit der Studiojeker-Facebook-Seite verknüpft sein."
+                        ? "Meta-App: Facebook-Seitenrechte und Instagram-Veröffentlichung freischalten. Instagram muss als Profikonto mit der Facebook-Seite deiner Firma verknüpft sein."
                         : "LinkedIn-App: Community Management sowie r_organization_admin und w_organization_social freischalten. Nach einer Erweiterung der Rechte erneut verbinden."}
                     </p>
                   </div>
@@ -290,7 +290,7 @@ export default function SocialConnections({ userId }: { userId: string }) {
             </details>
           )}
           <p className="muted">
-            Die App benötigt Rechte für die Studiojeker-Facebook-Seite, das
+            Die App benötigt Rechte für die Facebook-Seite deiner Firma, das
             damit verknüpfte Instagram-Profikonto und die
             LinkedIn-Unternehmensseite. Abgelaufene oder widerrufene Freigaben
             erneut verbinden. Nach dem Trennen kannst du die Freigabe zusätzlich

@@ -1,5 +1,5 @@
 "use client";
-import { companyLabel } from "../../lib/workspace-company";
+import { companyLabel, isCustomerCompany } from "../../lib/workspace-company";
 import MailchimpTemplates from "../newsletter/MailchimpTemplates";
 import StudioLayoutPreview from "../studio/StudioLayoutPreview";
 import MailchimpContactCheck from "./MailchimpContactCheck";
@@ -1113,7 +1113,8 @@ export default function Hub({
             {form.kind === "SOCIAL" ? (
               form.variants.map((v) => (
                 <article key={v.channel}>
-                  <strong>studiojeker® · {channelLabels[v.channel]}</strong>
+                  <strong>
+                    {isCustomerCompany() ? companyLabel() : "studiojeker®"} · {channelLabels[v.channel]}</strong>
                   <p className="preserve-lines">{v.text}</p>
                   {v.mediaType !== "NONE" && (
                     <p className="hub-media">
