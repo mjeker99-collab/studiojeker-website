@@ -9,9 +9,13 @@ import { PoliteHttp } from "./http.js";
 import { googleConfigFromEnv, googleConfigProblem, googleSheetsGateway } from "./sheets.js";
 import { pipelineConfigFromEnv, startOrResume, logEvent, type PipelineContext } from "./pipeline.js";
 import { Engine } from "./engine.js";
-import { dayStatus, reportTable, reportText } from "./report.js";
+import { dayStatus, periodStats, reportTable, reportText } from "./report.js";
+import { activePromotion, loadSettings, saveSettings } from "./settings.js";
+import { openReviewCases, resolveReviewCase } from "./review.js";
+import { importLegacyFile } from "./legacy.js";
+import { qualityIssues } from "./draft.js";
 import { buildDayWorkbook } from "./export.js";
-import { industryByKey } from "./domain.js";
+import { INDUSTRIES, REGIONS, industryByKey } from "./domain.js";
 import { zurichDay } from "./time.js";
 import { bootDatabase } from "./boot.js";
 
@@ -41,7 +45,7 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > 10_000) throw new Error("Anfrage zu gross.");
+    if (size > 64_000) throw new Error("Anfrage zu gross.");
     chunks.push(chunk as Buffer);
   }
   try {
@@ -49,6 +53,17 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   } catch {
     return {};
   }
+}
+
+async function rawBody(req: IncomingMessage, limit: number): Promise<Buffer> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > limit) throw new Error("Datei zu gross.");
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks);
 }
 
 function json(res: ServerResponse, status: number, data: unknown): void {
@@ -79,7 +94,7 @@ export async function main(): Promise<void> {
   };
   const engine = new Engine(ctx, {
     workerId: `w-${process.pid}`,
-    dailyHour: Number(process.env.LEAD_DAILY_HOUR || 6),
+    dailyHour: process.env.LEAD_DAILY_HOUR ? Number(process.env.LEAD_DAILY_HOUR) : -1,
     exportDir: process.env.LEAD_EXPORT_DIR || "",
     tickMs: 30_000,
     idleMs: 3_000,
@@ -146,7 +161,7 @@ export async function main(): Promise<void> {
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/run/pause") {
-        await prisma.run.updateMany({ where: { day, status: "RUNNING" }, data: { status: "PAUSED" } });
+        await prisma.run.updateMany({ where: { day, status: "RUNNING" }, data: { status: "PAUSED", pausedReason: "" } });
         await logEvent(ctx, day, "INFO", "RUN_PAUSE", "Recherche manuell pausiert.");
         json(res, 200, { ok: true });
         return;
@@ -156,10 +171,82 @@ export async function main(): Promise<void> {
         const leads = await prisma.lead.findMany({ where: { day: leadsMatch[1], verification: "VERIFIED" }, orderBy: { createdAt: "desc" } });
         json(res, 200, {
           leads: leads.map((l) => ({
-            organisation: l.organisation, person: `${l.firstName} ${l.lastName}`, role: l.role, email: l.email, place: l.place,
-            industry: industryByKey(l.industryKey).label, sourceUrl: l.sourceUrl, subject: l.subject, body: l.body,
-            sheets: l.sheetsState === "CONFIRMED" ? "in Google Sheets bestätigt" : "noch nicht in Google Sheets",
+            id: l.id, organisation: l.organisation, person: `${l.firstName} ${l.lastName}`, role: l.role, email: l.email, place: l.place,
+            region: l.regionLabel, industry: industryByKey(l.industryKey).label, sourceUrl: l.sourceUrl, subject: l.subject, body: l.body,
+            editable: l.sheetsState === "PENDING",
+            sheets: l.sheetsState === "CONFIRMED" ? "in Google Sheets bestätigt" : l.sheetsState === "APPENDED" ? "geschrieben, Rücklesen offen" : "noch nicht in Google Sheets",
           })),
+        });
+        return;
+      }
+      const editMatch = /^\/api\/leads\/([\w-]{10,40})$/.exec(url.pathname);
+      if (req.method === "PUT" && editMatch) {
+        const lead = await prisma.lead.findUnique({ where: { id: editMatch[1] } });
+        if (!lead) { json(res, 404, { error: "Lead nicht gefunden." }); return; }
+        if (lead.sheetsState !== "PENDING") { json(res, 409, { error: "Dieser Entwurf ist schon in Google Sheets. Bitte dort ändern, damit beide Stände gleich bleiben." }); return; }
+        const input = await body(req);
+        const subject = String(input.subject ?? "").trim();
+        const text = String(input.body ?? "").replace(/\r/g, "").trim();
+        const services = lead.serviceHook ? lead.serviceHook.replace(/\s*\(belegt auf.*\)$/, "").split(/, | und /) : [];
+        const issues = qualityIssues({ subject, body: text }, { firstName: lead.firstName, lastName: lead.lastName, organisation: lead.organisation, services, industry: industryByKey(lead.industryKey), promotion: activePromotion((await loadSettings(prisma)).promotions, lead.day) });
+        if (issues.length) { json(res, 422, { error: `Qualitätskontrolle: ${issues.join(" ")}` }); return; }
+        await prisma.lead.update({ where: { id: lead.id }, data: { subject, body: text } });
+        await logEvent(ctx, lead.day, "INFO", "DRAFT_EDIT", `Mailentwurf für ${lead.organisation} manuell angepasst (Qualitätskontrolle bestanden).`);
+        json(res, 200, { ok: true });
+        return;
+      }
+      if (url.pathname === "/api/settings") {
+        if (req.method === "GET") {
+          json(res, 200, { settings: await loadSettings(prisma), options: { regions: REGIONS.map((r) => ({ key: r.key, label: r.label })), industries: INDUSTRIES.map((i) => ({ key: i.key, label: i.label })) } });
+          return;
+        }
+        if (req.method === "PUT") {
+          const result = await saveSettings(prisma, await body(req));
+          if (!result.ok) { json(res, 422, { error: result.error }); return; }
+          await logEvent(ctx, day, "INFO", "SETTINGS", "Einstellungen geändert.");
+          json(res, 200, result);
+          return;
+        }
+      }
+      if (req.method === "GET" && url.pathname === "/api/reviews") {
+        json(res, 200, { cases: await openReviewCases(prisma) });
+        return;
+      }
+      const reviewMatch = /^\/api\/reviews\/([\w-]{10,40})$/.exec(url.pathname);
+      if (req.method === "POST" && reviewMatch) {
+        const decision = String((await body(req)).decision ?? "");
+        if (decision !== "NEW" && decision !== "DUPLICATE") { json(res, 422, { error: "Entscheid fehlt." }); return; }
+        const ok = await resolveReviewCase(prisma, reviewMatch[1], decision);
+        if (ok) await logEvent(ctx, day, "INFO", "REVIEW", `Prüffall entschieden: ${decision === "NEW" ? "neue Firma" : "Dublette"}.`);
+        json(res, ok ? 200 : 409, ok ? { ok: true } : { error: "Prüffall ist schon entschieden." });
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/api/import/legacy") {
+        const name = (url.searchParams.get("name") ?? "import.xlsx").slice(0, 200);
+        if (!/\.(xlsx|csv)$/i.test(name)) { json(res, 422, { error: "Bitte eine XLSX- oder CSV-Datei wählen." }); return; }
+        const result = await importLegacyFile(prisma, await rawBody(req, 15_000_000), name);
+        await logEvent(ctx, day, "INFO", "LEGACY_IMPORT", result.duplicateFile ? `Datei ${name} war schon importiert.` : `Datei ${name}: ${result.records} Datensätze, ${result.keys} neue Registereinträge, ${result.gaps} historische Nachträge.`);
+        json(res, 200, result);
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/api/events") {
+        const forDay = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("day") ?? "") ? url.searchParams.get("day")! : day;
+        const events = await prisma.runEvent.findMany({ where: { day: forDay, NOT: { code: { startsWith: "COMPANY_" } } }, orderBy: { createdAt: "desc" }, take: 200 });
+        json(res, 200, { events: events.map((e) => ({ at: e.createdAt.toISOString(), level: e.level, code: e.code, message: e.message })) });
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/api/stats") {
+        json(res, 200, { periods: await Promise.all([7, 30, 90].map((n) => periodStats(prisma, day, n))) });
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/api/sync") {
+        const batches = await prisma.sheetBatch.findMany({ orderBy: { createdAt: "desc" }, take: 10 });
+        json(res, 200, {
+          readConfigured: Boolean(ctx.sheets),
+          writeTarget: ctx.sheetsTarget ? (process.env.LEAD_SHEET_TARGET_ID ? "Test-Sheet" : "Masterliste") : "keins",
+          writeAllowed: process.env.LEAD_SHEETS_WRITE === "true",
+          problem: googleConfig ? "" : googleConfigProblem() || "Service-Konto fehlt",
+          batches: batches.map((b) => ({ at: b.createdAt.toISOString(), status: b.status, message: b.message, rows: (b.researchIds as unknown[]).length })),
         });
         return;
       }
