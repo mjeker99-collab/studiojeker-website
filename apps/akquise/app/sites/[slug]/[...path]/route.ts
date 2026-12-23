@@ -1,3 +1,5 @@
+import { db } from "@/lib/db";
+import { inOwner } from "@/lib/tenancy/session";
 import { publicWebsite } from "@/lib/websites/publication";
 import { previewCsp } from "@/lib/websites/render";
 import { PolicyError } from "@/lib/policy";
@@ -16,7 +18,10 @@ export async function GET(
   };
   try {
     const { slug, path } = await context.params;
-    const result = await publicWebsite(slug, path);
+    const result = await inOwner(
+      () => db.websitePublication.findUnique({ where: { slug } }),
+      () => publicWebsite(slug, path),
+    );
     return new Response(result.body, {
       headers: { ...headers, "Content-Type": result.mime },
     });

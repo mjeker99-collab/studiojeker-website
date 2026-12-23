@@ -1,3 +1,4 @@
+import { suppressionKey } from "./tenancy/context";
 import { z } from "zod";
 import { normalizeSourceUrl, sourceUrlIssue } from "./contact-source-url";
 import { db } from "./db";
@@ -137,7 +138,7 @@ export async function prepareContacts(
             "Kontakt wurde geändert. Vorschau neu laden.",
             409,
           );
-        if (await db.suppression.findUnique({ where: { email: c.email } }))
+        if (await db.suppression.findUnique({ where: suppressionKey(c.email) }))
           throw new PolicyError("Adresse auf Sperrliste.");
         const p = contactPreparation(c, new Date(), {
           shared: data.shared,

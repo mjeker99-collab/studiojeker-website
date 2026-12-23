@@ -1,9 +1,13 @@
 import { requireUser } from "@/lib/auth";
+import { inSession } from "@/lib/tenancy/session";
 import { mailchimpConfiguration, mailchimpEndpoint } from "@/lib/hub/mailchimp";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export function GET() {
+  return inSession(handle);
+}
+async function handle() {
   try {
     await requireUser();
     const cfg = mailchimpConfiguration();

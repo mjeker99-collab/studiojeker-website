@@ -1,11 +1,16 @@
 import { mailImageAttachments } from "./mail-images";
 import nodemailer from "nodemailer";
-import { assertExternalSendingAllowed } from "./policy";
-import { readMailConfig } from "./config.mjs";
+import { assertExternalSendingAllowed, PolicyError } from "./policy";
+import { isOperator } from "./tenancy/context";
+import { senderAddress } from "./tenancy/mail";
+import { readMailConfig } from "./tenancy/mail";
 import { signedMessage } from "./mail-signature";
 import { signatureAttachments } from "./mail-signature-assets";
 export function createMetanetTransport() {
   assertExternalSendingAllowed();
+  // SMTP belongs to Studiojeker. A customer mail must never use this mailbox.
+  if (!isOperator())
+    throw new PolicyError("Für diese Firma ist noch kein Mailversand eingerichtet.", 403);
   const config = readMailConfig();
   return nodemailer.createTransport({
     host: process.env.SMTP_HOST,
@@ -73,7 +78,7 @@ export async function renderLocalMessage(message: {
     newline: "unix",
   });
   const result = await transport.sendMail({
-    from: "Nora Jeker <njeker@studiojeker.ch>",
+    from: senderAddress(),
     to: message.recipient,
     subject: message.subject,
     ...signedMessage(message.body),

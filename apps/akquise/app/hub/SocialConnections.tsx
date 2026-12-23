@@ -1,4 +1,5 @@
 "use client";
+import { companyLabel } from "../../lib/workspace-company";
 import { useEffect, useState } from "react";
 type Connection = {
   provider: "FACEBOOK" | "INSTAGRAM" | "LINKEDIN";
@@ -203,10 +204,10 @@ export default function SocialConnections({ userId }: { userId: string }) {
           )}
           {choices && (
             <section aria-label="LinkedIn-Unternehmensseite auswählen">
-              <h3>Studiojeker-Unternehmensseite</h3>
+              <h3>Unternehmensseite von {companyLabel()}</h3>
               {choices.organizations.length === 0 && (
                 <p role="status">
-                  Keine Studiojeker-Seite mit bestätigtem Seitenrecht gefunden.
+                  Keine Seite von {companyLabel()} mit bestätigtem Seitenrecht gefunden.
                   Melde dich mit einem Seitenadministrator an und erteile die
                   angefragten Rechte.
                 </p>
@@ -230,7 +231,7 @@ export default function SocialConnections({ userId }: { userId: string }) {
                         setStatus(await request("status"));
                         setChoices(null);
                         setMessage(
-                          "Studiojeker-Unternehmensseite verbunden. Es wurde kein Beitrag veröffentlicht.",
+                          "Unternehmensseite verbunden. Es wurde kein Beitrag veröffentlicht.",
                         );
                       })
                     }

@@ -1,3 +1,4 @@
+import { orgId } from "../tenancy/context";
 import {
   createHash,
   randomBytes,
@@ -189,7 +190,8 @@ export async function chooseLinkedInOrganization(
       );
     await tx.socialConnection.upsert({
       where: {
-        provider_accountId: {
+        organizationId_provider_accountId: {
+          organizationId: orgId(),
           provider: "LINKEDIN",
           accountId: selected.accountId,
         },
@@ -420,7 +422,8 @@ export async function complete(
       matched++;
       await db.socialConnection.upsert({
         where: {
-          provider_accountId: { provider: "FACEBOOK", accountId: p.id },
+          organizationId_provider_accountId: {
+          organizationId: orgId(), provider: "FACEBOOK", accountId: p.id },
         },
         create: {
           provider: "FACEBOOK",
@@ -446,7 +449,8 @@ export async function complete(
       )
         await db.socialConnection.upsert({
           where: {
-            provider_accountId: { provider: "INSTAGRAM", accountId: ig.id },
+            organizationId_provider_accountId: {
+          organizationId: orgId(), provider: "INSTAGRAM", accountId: ig.id },
           },
           create: {
             provider: "INSTAGRAM",
@@ -477,7 +481,8 @@ export async function complete(
       throw new PolicyError("LinkedIn-Profil nicht verfügbar.", 502);
     await db.socialConnection.upsert({
       where: {
-        provider_accountId: { provider: "LINKEDIN", accountId: profile.sub },
+        organizationId_provider_accountId: {
+          organizationId: orgId(), provider: "LINKEDIN", accountId: profile.sub },
       },
       create: {
         provider: "LINKEDIN",

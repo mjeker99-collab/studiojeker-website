@@ -1,7 +1,6 @@
 import { brandInput } from "../library/input";
 import { z } from "zod";
 import { graphicsSchema } from "./graphics";
-export const ORG = "studiojeker";
 export const studioChannels = ["LINKEDIN", "INSTAGRAM", "FACEBOOK"] as const;
 export const formats = ["1:1", "4:5", "9:16"] as const;
 const text = (n: number) =>
@@ -43,7 +42,8 @@ export const briefingSchema = z
   .strict();
 export const studioSnapshot = z
   .object({
-    organizationId: z.literal(ORG),
+    // Checked against the signed-in company in validateStudio.
+    organizationId: z.string().min(1).max(60),
     seriesId: z.string().min(1),
     brandVersion: z.literal("studio-v1"),
     brandProfile: brandInput.omit({ revision: true }).optional(),

@@ -1,3 +1,4 @@
+import { isOperator, orgId, suppressionKey } from "./tenancy/context";
 import { mailImageAttachments } from "./mail-images";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { db } from "./db";
@@ -119,7 +120,7 @@ export async function deleteUnusedContact(
     await lock(tx, "delivery-global");
     await lock(tx, "contact:" + id);
     const contact = await tx.contact.findFirst({
-      where: { id, organizationId: "studiojeker" },
+      where: { id, organizationId: orgId() },
     });
     if (!contact) throw new PolicyError("Kontakt nicht gefunden.", 404);
     if (contact.revision !== revision)
@@ -140,7 +141,7 @@ export async function deleteUnusedContact(
     });
     const suppression = contact.email
       ? await tx.suppression.findUnique({
-          where: { email: normalizeEmail(contact.email) },
+          where: suppressionKey(normalizeEmail(contact.email)),
         })
       : null;
     if (
@@ -186,7 +187,7 @@ export async function archiveContact(
     await lock(tx, "delivery-global");
     await lock(tx, "contact:" + id);
     const c = await tx.contact.findFirst({
-      where: { id, organizationId: "studiojeker" },
+      where: { id, organizationId: orgId() },
     });
     if (!c || c.revision !== revision)
       throw new PolicyError("Kontakt wurde geändert. Neu öffnen.", 409);
@@ -358,7 +359,7 @@ export async function newDraft(
     const c = await tx.contact.findUnique({ where: { id: contactId } });
     if (!c) throw new PolicyError("Kontakt wurde entfernt.", 409);
     if (c.archivedAt) throw new PolicyError("Kontakt ist archiviert.");
-    if (await tx.suppression.findUnique({ where: { email: c.email } }))
+    if (await tx.suppression.findUnique({ where: suppressionKey(c.email) }))
       throw new PolicyError("Adresse auf Sperrliste.");
     const generated = await generateDraft(c);
     if (reuseCurrent) {
@@ -529,7 +530,7 @@ export async function reviewDraft(
         v.recipient !== d.contact.email
       )
         throw new PolicyError("Kontakt geändert. Entwurf neu speichern.");
-      if (await tx.suppression.findUnique({ where: { email: v.recipient } }))
+      if (await tx.suppression.findUnique({ where: suppressionKey(v.recipient) }))
         throw new PolicyError("Adresse auf Sperrliste.");
     }
     if (decision === "APPROVED") {
@@ -659,7 +660,7 @@ export async function suppress(userId: string, email: string, reason: string) {
       });
     }
     await tx.suppression.upsert({
-      where: { email: normalized },
+      where: suppressionKey(normalized),
       create: { email: normalized, reason, userId },
       update: { reason, userId },
     });
@@ -691,7 +692,7 @@ export async function simulate(
       v.recipient !== d.contact.email
     )
       throw new PolicyError("Kontakt geändert.");
-    if (await tx.suppression.findUnique({ where: { email: v.recipient } }))
+    if (await tx.suppression.findUnique({ where: suppressionKey(v.recipient) }))
       throw new PolicyError("Adresse auf Sperrliste.");
     const approval = await tx.approval.findFirst({
       where: { draftId: id, version, hash: v.hash, status: "APPROVED" },
@@ -733,7 +734,7 @@ export async function simulate(
       })) >= limit
     )
       throw new PolicyError("Tageslimit erreicht.");
-    const messageId = `<${randomUUID()}@akquise.studiojeker.ch>`;
+    const messageId = `<${randomUUID()}@${isOperator() ? "akquise.studiojeker.ch" : "studioone.invalid"}>`;
     await renderLocalMessage({ ...v, messageId });
     const delivery = await tx.delivery.create({
       data: {
@@ -782,7 +783,7 @@ export async function recordContactReply(
         input.outcome === "DO_NOT_CONTACT" ||
         contact.status === "DO_NOT_CONTACT" ||
         Boolean(
-          email && (await tx.suppression.findUnique({ where: { email } })),
+          email && (await tx.suppression.findUnique({ where: suppressionKey(email) })),
         );
       for (const c of contacts) {
         await lock(tx, "contact:" + c.id);
@@ -829,7 +830,7 @@ export async function recordContactReply(
         });
         if (blocked)
           await tx.suppression.upsert({
-            where: { email },
+            where: suppressionKey(email),
             create: {
               email,
               reason: input.note || "Nicht mehr kontaktieren",

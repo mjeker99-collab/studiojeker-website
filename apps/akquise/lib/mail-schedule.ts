@@ -1,6 +1,8 @@
+import { orgId } from "./tenancy/context";
 import { z } from "zod";
 import { db } from "./db";
-import { allowedAccount, readMailConfig } from "./config.mjs";
+import { allowedAccount } from "./config.mjs";
+import { readMailConfig } from "./tenancy/mail";
 import { PolicyError } from "./policy";
 import { audit } from "./workflow";
 import { checked, dispatchApproved } from "./delivery";
@@ -68,10 +70,10 @@ export async function mailPacePreview(count: number, start: Date) {
 async function ensureSchedule() {
   // ON CONFLICT DO NOTHING also handles simultaneous first browser/worker requests.
   await db.mailSchedule.createMany({
-    data: [{ id: "studiojeker" }],
+    data: [{ id: orgId() }],
     skipDuplicates: true,
   });
-  return db.mailSchedule.findUniqueOrThrow({ where: { id: "studiojeker" } });
+  return db.mailSchedule.findUniqueOrThrow({ where: { id: orgId() } });
 }
 export async function mailScheduleState() {
   const schedule = await ensureSchedule();
@@ -117,7 +119,7 @@ export async function mailScheduleMutation(
       if (!user?.active || !allowedAccount(user))
         throw new PolicyError("Keine Berechtigung.", 403);
       const schedule = await tx.mailSchedule.findUniqueOrThrow({
-        where: { id: "studiojeker" },
+        where: { id: orgId() },
       });
       if (action === "start" || action === "check-start") {
         z.object({ confirmDispatch: z.literal(true) })
@@ -412,12 +414,12 @@ export async function runMailSchedule(
 ) {
   await ensureSchedule();
   await db.mailSchedule.update({
-    where: { id: "studiojeker" },
+    where: { id: orgId() },
     data: { heartbeatAt: new Date() },
   });
   const config = readMailConfig();
   const schedule = await db.mailSchedule.findUniqueOrThrow({
-    where: { id: "studiojeker" },
+    where: { id: orgId() },
   });
   if (
     await db.mailQueueItem.count({

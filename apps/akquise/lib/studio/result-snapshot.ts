@@ -6,11 +6,12 @@ export function resultSnapshot(
   existing: StudioSnapshot | undefined,
   seriesId: string,
   logoSha256: string,
+  organizationId = "studiojeker",
 ): StudioSnapshot {
   return (
     existing ||
     studioSnapshot.parse({
-      organizationId: "studiojeker",
+      organizationId,
       seriesId,
       brandVersion: "studio-v1",
       imageIdea: "",

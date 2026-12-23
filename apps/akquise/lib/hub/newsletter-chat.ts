@@ -1,7 +1,8 @@
+import { orgId } from "../tenancy/context";
 import { db } from "../db";
 import { PolicyError } from "../policy";
 import { audit } from "../workflow";
-import { ORG, briefingSchema } from "../studio/input";
+import {  briefingSchema } from "../studio/input";
 import { contentInput } from "./input";
 import { hubActor, saveContentInTx } from "./workflow";
 import { manualNewsletterKeys, mergeNewsletterEdit, newsletterEditTarget, releaseNamed } from "./newsletter-edit";
@@ -15,7 +16,7 @@ export async function newsletterSession(actor: string, raw: unknown) {
     await hubActor(tx, actor);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"hub:" + target.id}))`;
     const content = await tx.marketingContent.findFirst({
-      where: { id: target.id, organizationId: ORG, kind: "NEWSLETTER", archivedAt: null },
+      where: { id: target.id, organizationId: orgId(), kind: "NEWSLETTER", archivedAt: null },
       include: { versions: { where: { version: target.version } } },
     });
     if (!content || content.version !== target.version || !content.versions[0])
@@ -24,7 +25,7 @@ export async function newsletterSession(actor: string, raw: unknown) {
     if (!payload.newsletter) throw new PolicyError("Newsletter-Vorlage fehlt.");
     if (content.studioSeriesId) return { seriesId: content.studioSeriesId };
     const campaign = content.campaignId
-      ? await tx.campaign.findFirst({ where: { id: content.campaignId, organizationId: ORG } })
+      ? await tx.campaign.findFirst({ where: { id: content.campaignId, organizationId: orgId() } })
       : null;
     const briefing = briefingSchema.parse({
       title: content.title, topic: "Newsletter im Dialog bearbeiten",
@@ -37,7 +38,7 @@ export async function newsletterSession(actor: string, raw: unknown) {
     });
     // A newsletter conversation does not create any social-post placeholder.
     const series = await tx.studioSeries.create({ data: {
-      title: content.title, ownerId: actor, organizationId: ORG,
+      title: content.title, ownerId: actor, organizationId: orgId(),
       customerId: campaign?.customerId || null, briefing,
     } });
     await tx.marketingContent.update({ where: { id: content.id }, data: { studioSeriesId: series.id } });
@@ -65,13 +66,13 @@ export async function applyNewsletterJob(
   // Read and verify images outside the transaction (network calls).
   const prepared = await db.$transaction(async (tx) => {
     await hubActor(tx, actor);
-    const job = await tx.studioJob.findFirst({ where: { id, organizationId: ORG, kind: "CHAT" } });
+    const job = await tx.studioJob.findFirst({ where: { id, organizationId: orgId(), kind: "CHAT" } });
     if (!job || !["SUCCEEDED", "APPLIED"].includes(job.status))
       throw new PolicyError("Die Antwort des KI-Assistenten ist noch nicht verfügbar.", 409);
     const input = job.input as { request?: { newsletterEdit?: unknown; message?: string } };
     const target = newsletterEditTarget.parse(input.request?.newsletterEdit);
     const content = await tx.marketingContent.findFirst({
-      where: { id: target.id, organizationId: ORG, kind: "NEWSLETTER", studioSeriesId: job.seriesId, archivedAt: null },
+      where: { id: target.id, organizationId: orgId(), kind: "NEWSLETTER", studioSeriesId: job.seriesId, archivedAt: null },
     });
     if (!content) throw new PolicyError("Newsletter nicht gefunden oder im Papierkorb.", 404);
     const [base, current] = await Promise.all([
@@ -83,7 +84,7 @@ export async function applyNewsletterJob(
       where: { contentId: content.id, version: { lte: target.version } }, select: { version: true, payload: true },
     });
     const applied = await tx.studioJob.findMany({
-      where: { seriesId: job.seriesId, organizationId: ORG, kind: "CHAT", status: "APPLIED" }, select: { result: true },
+      where: { seriesId: job.seriesId, organizationId: orgId(), kind: "CHAT", status: "APPLIED" }, select: { result: true },
     });
     const aiVersions = new Set(applied.map((j) => (j.result as { applied?: { version?: number } })?.applied?.version)
       .filter((v): v is number => typeof v === "number"));

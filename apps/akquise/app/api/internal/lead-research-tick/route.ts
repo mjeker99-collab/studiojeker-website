@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { asOperator } from "../../../../lib/tenancy/session";
 import { leadResearchTick } from "../../../../lib/lead-research/service";
 
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ export async function POST(req: Request) {
     return new Response(null, { status: 401 });
   }
   try {
-    const view = await leadResearchTick(null);
+    const view = await asOperator(() => leadResearchTick(null));
     return Response.json({
       ok: true,
       enabled: view.enabled,

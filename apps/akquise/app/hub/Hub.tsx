@@ -1,4 +1,5 @@
 "use client";
+import { companyLabel } from "../../lib/workspace-company";
 import MailchimpTemplates from "../newsletter/MailchimpTemplates";
 import StudioLayoutPreview from "../studio/StudioLayoutPreview";
 import MailchimpContactCheck from "./MailchimpContactCheck";
@@ -998,7 +999,7 @@ export default function Hub({
             {form.kind === "SOCIAL" ? (
               <>
                 <fieldset>
-                  <legend>Studiojeker-Kanäle</legend>
+                  <legend>Kanäle von {companyLabel()}</legend>
                   <div className="actions">
                     {channels.map((ch) => (
                       <label className="check" key={ch}>

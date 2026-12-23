@@ -1,9 +1,9 @@
+import { orgId } from "../tenancy/context";
 import { z } from "zod";
 import { db } from "../db";
 import { hubActor } from "../hub/workflow";
 import { audit, type Tx } from "../workflow";
 import { PolicyError } from "../policy";
-import { ORG } from "../studio/input";
 import { publicConfig } from "../studio/config";
 import {
   conceptInput,
@@ -18,7 +18,7 @@ async function associations(tx: Tx, data: ConceptInput) {
   if (
     data.customerId &&
     !(await tx.customer.findFirst({
-      where: { id: data.customerId, organizationId: ORG, status: "ACTIVE" },
+      where: { id: data.customerId, organizationId: orgId(), status: "ACTIVE" },
     }))
   )
     throw new PolicyError("Kunde nicht zugänglich oder inaktiv.", 403);
@@ -27,7 +27,7 @@ async function associations(tx: Tx, data: ConceptInput) {
     !(await tx.campaign.findFirst({
       where: {
         id: data.campaignId,
-        organizationId: ORG,
+        organizationId: orgId(),
         customerId: data.customerId,
       },
     }))
@@ -38,7 +38,7 @@ async function current(tx: Tx, actor: string, id: string, version: number) {
   await hubActor(tx, actor);
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"concept:" + id}))`;
   const concept = await tx.strategyConcept.findFirst({
-    where: { id, organizationId: ORG },
+    where: { id, organizationId: orgId() },
     include: { versions: { where: { version } } },
   });
   if (!concept) throw new PolicyError("Konzept nicht zugänglich.", 404);
@@ -53,7 +53,7 @@ export async function conceptState(actor: string, id?: string) {
   await db.$transaction((tx) => hubActor(tx, actor));
   if (id) {
     const concept = await db.strategyConcept.findFirst({
-      where: { id, organizationId: ORG },
+      where: { id, organizationId: orgId() },
       include: {
         versions: { orderBy: { version: "desc" } },
         series: {
@@ -77,17 +77,17 @@ export async function conceptState(actor: string, id?: string) {
   }
   const [concepts, customers, campaigns, users] = await Promise.all([
     db.strategyConcept.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       orderBy: { updatedAt: "desc" },
       include: { versions: { orderBy: { version: "desc" }, take: 1 } },
     }),
     db.customer.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: { id: true, name: true, status: true },
       orderBy: { name: "asc" },
     }),
     db.campaign.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       select: { id: true, title: true, customerId: true },
     }),
     db.user.findMany({ select: { id: true, name: true } }),
@@ -141,12 +141,12 @@ export async function saveConcept(actor: string, raw: unknown, id?: string) {
           data: seriesData,
         })
       : await tx.studioSeries.create({
-          data: { ...seriesData, organizationId: ORG, ownerId: actor },
+          data: { ...seriesData, organizationId: orgId(), ownerId: actor },
         });
     const concept = old
       ? await tx.strategyConcept.update({ where: { id }, data: { version } })
       : await tx.strategyConcept.create({
-          data: { organizationId: ORG, seriesId: series.id },
+          data: { organizationId: orgId(), seriesId: series.id },
         });
     await tx.strategyVersion.create({
       data: { conceptId: concept.id, version, payload: data, createdBy: actor },
@@ -190,7 +190,7 @@ export async function handoffConcept(actor: string, id: string, raw: unknown) {
     await associations(tx, payload);
     const campaign = await tx.campaign.create({
       data: {
-        organizationId: ORG,
+        organizationId: orgId(),
         customerId: payload.customerId,
         title: payload.title,
         goal: payload.goals.slice(0, 2000),
@@ -218,12 +218,12 @@ export async function campaignConcept(tx: Tx, campaignId: string | null) {
     where: {
       handoffCampaignId: campaignId,
       approvedAt: { not: null },
-      concept: { organizationId: ORG },
+      concept: { organizationId: orgId() },
     },
   });
   if (!version) return null;
   const campaign = await tx.campaign.findFirst({
-    where: { id: campaignId, organizationId: ORG },
+    where: { id: campaignId, organizationId: orgId() },
   });
   const payload = conceptInput.parse(version.payload);
   if (!campaign || campaign.customerId !== payload.customerId) return null;

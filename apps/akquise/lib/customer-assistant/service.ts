@@ -1,8 +1,8 @@
+import { orgId } from "../tenancy/context";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { hubActor } from "../hub/workflow";
 import { PolicyError } from "../policy";
-import { ORG } from "../studio/input";
 import { studioConfig } from "../studio/config";
 import { ProviderFailure } from "../studio/provider";
 import { audit } from "../workflow";
@@ -20,13 +20,13 @@ export async function assistCustomer(
   const config = studioConfig();
   const reservation = await db.$transaction(async (tx) => {
     await hubActor(tx, actor);
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + ORG}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + orgId()}))`;
     const existing = await tx.studioJob.findUnique({
       where: { requestKey: input.requestKey },
     });
     if (existing) {
       if (
-        existing.organizationId !== ORG ||
+        existing.organizationId !== orgId() ||
         existing.userId !== actor ||
         existing.kind !== kind ||
         JSON.stringify(assistantInput.parse(existing.input)) !==
@@ -51,7 +51,7 @@ export async function assistCustomer(
       );
     await tx.studioJob.updateMany({
       where: {
-        organizationId: ORG,
+        organizationId: orgId(),
         kind,
         status: "RUNNING",
         startedAt: { lt: new Date(Date.now() - 180000) },
@@ -66,7 +66,7 @@ export async function assistCustomer(
     const since = new Date();
     since.setUTCHours(0, 0, 0, 0);
     const jobs = await tx.studioJob.findMany({
-      where: { organizationId: ORG, createdAt: { gte: since } },
+      where: { organizationId: orgId(), createdAt: { gte: since } },
       select: { reserveUsd: true },
     });
     const reserveUsd = config.textReserve * (input.mode === "RESEARCH" ? 3 : 1);
@@ -81,7 +81,7 @@ export async function assistCustomer(
       );
     if (
       await tx.studioJob.count({
-        where: { organizationId: ORG, status: { in: ["QUEUED", "RUNNING"] } },
+        where: { organizationId: orgId(), status: { in: ["QUEUED", "RUNNING"] } },
       })
     )
       throw new PolicyError(
@@ -90,7 +90,7 @@ export async function assistCustomer(
       );
     const job = await tx.studioJob.create({
       data: {
-        organizationId: ORG,
+        organizationId: orgId(),
         requestKey: input.requestKey,
         kind,
         status: "RUNNING",

@@ -25,6 +25,8 @@ await cp(
   join(target, "scripts/start-production.mjs"),
 );
 await cp("lib/config.mjs", join(target, "lib/config.mjs"));
+await mkdir(join(target, "lib/tenancy"), { recursive: true });
+await cp("lib/tenancy/mode.mjs", join(target, "lib/tenancy/mode.mjs"));
 async function inspect(dir) {
   for (const name of await readdir(dir)) {
     if (forbidden(name))

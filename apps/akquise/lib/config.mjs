@@ -1,3 +1,4 @@
+import { multiTenant } from "./tenancy/mode.mjs";
 // Shared by the Next.js server and the production entrypoint. Never import in client components.
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const synthetic = (value) =>
@@ -39,6 +40,8 @@ export function isolatedTestEnvironment(env = process.env) {
   return env.STUDIOONE_TEST_SANDBOX === "true";
 }
 export function allowedAccount(user, env = process.env) {
+  // Mandantenbetrieb: Firma, Rolle und Status entscheiden, keine feste Namensliste.
+  if (multiTenant(env)) return user.active !== false;
   if (env.NODE_ENV !== "production") return true;
   if (isolatedTestEnvironment(env))
     return Boolean(user.active && emailPattern.test(user.email) && !synthetic(user.email));
@@ -58,6 +61,13 @@ export function allowedAccount(user, env = process.env) {
 const PRODUCTION_DATABASE_HOST = "dpg-db9lqhe1egvs73fonc10-a";
 export function validateProduction(env = process.env) {
   appOrigin(env);
+  if (multiTenant(env)) {
+    // Phase B: Kundenkonten laufen ausschliesslich in der isolierten Testumgebung.
+    if (!isolatedTestEnvironment(env))
+      throw new Error("Mandantenbetrieb ist für die Produktion noch nicht freigegeben.");
+    if (!/^[a-f0-9]{64}$/i.test(env.ACCOUNT_ENCRYPTION_KEY || ""))
+      throw new Error("ACCOUNT_ENCRYPTION_KEY (64 Hexzeichen) fehlt.");
+  }
   let database;
   try {
     database = new URL(env.DATABASE_URL || "");
@@ -105,7 +115,8 @@ export function validateProduction(env = process.env) {
     ]) {
       if (env[key]) throw new Error(`Testumgebung darf ${key} nicht verbinden.`);
     }
-    if (env.CONTENT_AI_ENABLED === "true" || env.SITE_CMS_ALLOW_PUBLISH === "true")
+    // Simulierte Antworten rufen keinen Anbieter auf.
+    if ((env.CONTENT_AI_ENABLED === "true" && env.AI_TEXT_PROVIDER !== "simulated") || env.SITE_CMS_ALLOW_PUBLISH === "true")
       throw new Error("Testumgebung darf keine externen Aktionen erlauben.");
   } else {
     for (const key of ["MARTIN_EMAIL", "NORA_EMAIL"])

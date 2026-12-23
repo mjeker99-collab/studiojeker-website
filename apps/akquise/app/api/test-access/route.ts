@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/auth";
 import { appOrigin, isolatedTestEnvironment } from "@/lib/config.mjs";
 import { personKey } from "@/lib/policy";
+import { multiTenant } from "@/lib/tenancy/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,13 +21,13 @@ const noStore = { "Cache-Control": "no-store, private" };
 
 export async function GET() {
   return NextResponse.json(
-    { enabled: isolatedTestEnvironment() },
+    { enabled: isolatedTestEnvironment() && !multiTenant() },
     { headers: noStore },
   );
 }
 
 export async function POST(req: NextRequest) {
-  if (!isolatedTestEnvironment())
+  if (!isolatedTestEnvironment() || multiTenant())
     return NextResponse.json({ error: "Nicht gefunden." }, { status: 404, headers: noStore });
   if (req.headers.get("origin") !== appOrigin())
     return NextResponse.json({ error: "Ungültiger Ursprung." }, { status: 403, headers: noStore });

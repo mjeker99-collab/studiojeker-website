@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { isolatedTestEnvironment } from "../config.mjs";
+import { isOperator, multiTenant } from "../tenancy/context";
 import { ANTHROPIC_DEFAULT_TEXT_MODEL, textProvider } from "../ai/anthropic";
+// Without an own logo a customer company gets an empty area, never ours.
+const emptyLogo = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" width="400" height="120"></svg>',
+);
 export const logoBytes = () =>
-  readFileSync(resolve(process.cwd(), "brand/studiojeker-original.svg"));
+  !isOperator() ? emptyLogo : readFileSync(resolve(process.cwd(), "brand/studiojeker-original.svg"));
 export const logoHash = () =>
   createHash("sha256").update(logoBytes()).digest("hex");
 function number(name: string, fallback: number, max: number) {
@@ -18,7 +24,8 @@ export function studioConfig() {
   const key = process.env.OPENAI_API_KEY || "";
   const provider = textProvider();
   const anthropicKey = process.env.ANTHROPIC_API_KEY || "";
-  const textKey = provider === "anthropic" ? anthropicKey : key;
+  const textKey =
+    provider === "simulated" ? "simulated" : provider === "anthropic" ? anthropicKey : key;
   const enabled = process.env.CONTENT_AI_ENABLED === "true";
   const s3 = !!(
     process.env.STUDIO_S3_ENDPOINT &&
@@ -32,7 +39,9 @@ export function studioConfig() {
     textProvider: provider,
     enabled,
     textModel:
-      provider === "anthropic"
+      provider === "simulated"
+        ? "simuliert"
+        : provider === "anthropic"
         ? process.env.ANTHROPIC_TEXT_MODEL || ANTHROPIC_DEFAULT_TEXT_MODEL
         : process.env.CONTENT_TEXT_MODEL || "gpt-4.1-mini",
     imageModel: process.env.CONTENT_IMAGE_MODEL || "gpt-image-1.5",
@@ -45,6 +54,9 @@ export function studioConfig() {
       : process.env.NODE_ENV !== "production" &&
           process.env.STUDIO_LOCAL_ASSETS === "true"
         ? "LOCAL"
+        : // Test files on the test server, lost on restart. Never in production.
+          isolatedTestEnvironment() && multiTenant()
+          ? "LOCAL"
         : "DISCONNECTED",
     connected: enabled && !!textKey,
     imageConnected: enabled && !!key,

@@ -1,10 +1,14 @@
 import { requireUser } from "@/lib/auth";
+import { inSession } from "@/lib/tenancy/session";
 import { mailchimpConfiguration, mailchimpEndpoint } from "@/lib/hub/mailchimp";
 
 export const dynamic = "force-dynamic";
 const MAX_BYTES = 8 * 1024 * 1024;
 
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  return inSession(() => handle(request));
+}
+async function handle(request: Request) {
   try {
     await requireUser();
     if (request.headers.get("x-rights-confirmed") !== "true") {

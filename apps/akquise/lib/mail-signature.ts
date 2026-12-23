@@ -20,6 +20,64 @@ export const signatureAssets = [
   },
 ] as const;
 
+/** Absenderin einer Kundenfirma. null = bestehende Studiojeker-Signatur. */
+export type MailSender = {
+  name: string;
+  company: string;
+  street: string;
+  place: string;
+  phone: string;
+  email: string;
+  website: string;
+  claim: string;
+};
+// Server: aus der Firma der Anfrage. Browser: aus dem geladenen Arbeitsstand.
+let resolveSender: () => MailSender | null = () => null;
+export const setSenderResolver = (resolver: () => MailSender | null) => {
+  resolveSender = resolver;
+};
+export const currentSender = () => resolveSender();
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+  );
+const senderLines = (sender: MailSender) =>
+  [
+    sender.name,
+    sender.company,
+    sender.street,
+    sender.place,
+    sender.phone,
+    sender.email,
+    sender.website,
+    sender.claim,
+  ].filter(Boolean);
+function companyMessage(body: string, preview: boolean, sender: MailSender) {
+  const lines = senderLines(sender);
+  const normalized = body.replace(/\r\n?/g, "\n").trim();
+  const closing =
+    /(?:^|\n)((?:Beste|Freundliche|Liebe|Herzliche) Gr(?:ü|ue)(?:ss|ß)e|Mit freundlichen Gr(?:ü|ue)(?:ss|ß)en)[ \t]*(?:\n|$)/i.exec(normalized);
+  let before = normalized,
+    after = "";
+  if (closing) {
+    const end = closing.index + closing[0].length;
+    before = normalized.slice(0, end).trimEnd();
+    const tail = normalized.slice(end).split("\n");
+    while (tail.length && (!tail[0].trim() || lines.includes(tail[0].trim())))
+      tail.shift();
+    after = tail.join("\n").trim();
+  }
+  const block = (value: string) =>
+    `<div style="margin:0 0 20px;line-height:1.6;overflow-wrap:anywhere">${renderMailContent(value, preview).html}</div>`;
+  return {
+    text: [renderMailContent(before).text, lines.join("\n"), renderMailContent(after).text]
+      .filter(Boolean)
+      .join("\n\n"),
+    html: `<div style="background:#ffffff;color:#333333;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;text-align:left">${block(before)}<p style="margin:0 0 20px;font-size:14px;line-height:21px"><strong>${escapeHtml(lines[0] || "")}</strong>${lines.slice(1).map((line) => `<br>${escapeHtml(line)}`).join("")}</p>${after ? block(after) : ""}</div>`,
+  };
+}
+
 const signatureText =
   "Nora Jeker\nStudiojeker GmbH\nHauptstrasse 73\nCH-4528 Zuchwil\n+41 78 601 78 85\nnjeker@studiojeker.ch\nstudiojeker.ch\nWE CREATE VISIBILITY.";
 // Normalize known Studiojeker closings; preserve following custom/opt-out text.
@@ -40,6 +98,8 @@ export function signatureParts(body: string) {
 }
 
 export function signedMessage(body: string, preview = false) {
+  const sender = currentSender();
+  if (sender) return companyMessage(body, preview, sender);
   const { before, after } = signatureParts(body);
   const src = (index: number) =>
     preview

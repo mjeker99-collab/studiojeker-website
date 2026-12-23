@@ -1,4 +1,5 @@
 "use client";
+import { companyLabel, isCustomerCompany } from "../../lib/workspace-company";
 /* eslint-disable @next/next/no-img-element -- Private authenticated asset routes. */
 import { useEffect, useState, useRef } from "react";
 import type { libraryState } from "@/lib/library/service";
@@ -521,7 +522,7 @@ export default function Library() {
               setItem(null);
             }}
           >
-            Markenprofil Studiojeker
+            Markenprofil {companyLabel()}
           </button>
         </div>
       </div>
@@ -547,7 +548,7 @@ export default function Library() {
             });
           }}
         >
-          <h2>Inhaltsmarke Studiojeker · Version {state.brandRevision}</h2>
+          <h2>Inhaltsmarke {companyLabel()} · Version {state.brandRevision}</h2>
           <p>
             StudioONE ist die Plattformmarke. Ihr Logo wird nicht auf
             Kundenbeiträge übertragen. Leere Felder sind offen; es werden keine
@@ -560,7 +561,7 @@ export default function Library() {
                   ? `/api/studio/assets/${brand.logoAssetId}`
                   : "/api/studio/logo"
               }
-              alt="Originales Studiojeker-Inhaltslogo"
+              alt={`Inhaltslogo ${companyLabel()}`}
             />
           </div>
           <div className="form-grid">
@@ -572,7 +573,11 @@ export default function Library() {
                   setBrand({ ...brand, logoAssetId: e.target.value || null })
                 }
               >
-                <option value="">Mitgeliefertes Studiojeker-Original</option>
+                <option value="">
+                  {isCustomerCompany()
+                    ? "Noch kein Logo"
+                    : "Mitgeliefertes Studiojeker-Original"}
+                </option>
                 {state.items
                   .filter(
                     (i) =>

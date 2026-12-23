@@ -1,0 +1,573 @@
+import { randomBytes } from "node:crypto";
+import { Prisma, type UserRole } from "@prisma/client";
+import { z } from "zod";
+import { checkPassword, createSession, hashPassword } from "../auth";
+import { appOrigin, isolatedTestEnvironment } from "../config.mjs";
+import { customerKnowledgeSchema } from "../customer-knowledge";
+import { db } from "../db";
+import { PolicyError } from "../policy-error";
+import { getPlan, plans } from "../product/config";
+import { currentTenant, orgId, runAsSystem } from "./context";
+import {
+  newTotpSecret,
+  openSecret,
+  sealSecret,
+  sha256,
+  verifyTotp,
+} from "./crypto";
+import { companyProfileSchema } from "./profile";
+import { isAdmin } from "./roles";
+
+type Tx = Prisma.TransactionClient;
+const password = z
+  .string()
+  .min(14, "Das Passwort braucht mindestens 14 Zeichen.")
+  .max(256);
+const email = z.string().trim().toLowerCase().email().max(254);
+const personName = z.string().trim().min(2).max(100);
+const token = z.string().min(20).max(100);
+const planId = z.enum(plans.map((p) => p.id) as [string, ...string[]]);
+const minutes = (n: number) => new Date(Date.now() + n * 60000);
+
+const log = (tx: Tx, userId: string, organizationId: string, action: string, detail = {}) =>
+  // createMany: writing without reading back works before a company is set.
+  tx.audit.createMany({ data: { userId, organizationId, action, entityId: userId, detail } });
+const lockCompany = (tx: Tx, id: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"accounts:" + id}))`;
+
+/** Begrenzt Versuche pro Schlüssel; zählt in der Datenbank, gilt also auch nach Neustart. */
+export async function throttle(key: string, limit: number, windowMinutes: number) {
+  const id = sha256(`throttle:${key}`);
+  const blocked = await runAsSystem(() =>
+    db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${id}))`;
+      const row = await tx.loginAttempt.findUnique({ where: { key: id } });
+      const open = row?.lockedUntil && row.lockedUntil > new Date();
+      if (open && row.failures >= limit) return true;
+      await tx.loginAttempt.upsert({
+        where: { key: id },
+        create: { key: id, failures: 1, lockedUntil: minutes(windowMinutes) },
+        update: open
+          ? { failures: { increment: 1 } }
+          : { failures: 1, lockedUntil: minutes(windowMinutes) },
+      });
+      return false;
+    }),
+  );
+  if (blocked)
+    throw new PolicyError("Zu viele Versuche. Bitte später erneut versuchen.", 429);
+}
+
+async function issueToken(
+  tx: Tx,
+  data: Omit<Prisma.AccountTokenUncheckedCreateInput, "id" | "expiresAt">,
+  validMinutes: number,
+) {
+  const secret = randomBytes(32).toString("base64url");
+  await tx.accountToken.create({
+    data: { ...data, id: sha256(secret), expiresAt: minutes(validMinutes) },
+  });
+  return secret;
+}
+/** Einmalige Einlösung: Von zwei gleichzeitigen Versuchen gewinnt genau einer. */
+async function redeem(tx: Tx, secret: string, kind: string) {
+  const id = sha256(secret);
+  const claimed = await tx.accountToken.updateMany({
+    where: { id, kind, usedAt: null, expiresAt: { gt: new Date() } },
+    data: { usedAt: new Date() },
+  });
+  if (claimed.count !== 1)
+    throw new PolicyError("Dieser Link ist abgelaufen oder wurde schon verwendet.", 410);
+  return tx.accountToken.findUniqueOrThrow({ where: { id } });
+}
+/** Legt die Mail ab. Es ist kein Versand angeschlossen. */
+const queueMail = (tx: Tx, organizationId: string, recipient: string, subject: string, body: string) =>
+  tx.accountMail.create({ data: { organizationId, recipient, subject, body } });
+const fictional = (address: string) => /\.example$/i.test(address);
+
+async function assertSeat(tx: Tx, organizationId: string, countInvites: boolean) {
+  const org = await tx.studioOrganization.findUniqueOrThrow({ where: { id: organizationId } });
+  const limit = getPlan(org.plan).users;
+  const used =
+    (await tx.user.count({ where: { organizationId, active: true } })) +
+    (countInvites
+      ? await tx.accountToken.count({
+          where: { organizationId, kind: "INVITE", usedAt: null, expiresAt: { gt: new Date() } },
+        })
+      : 0);
+  if (used >= limit)
+    throw new PolicyError(
+      `Dein Abo ${getPlan(org.plan).name} umfasst ${limit} Benutzer. Deaktiviere ein Konto oder wechsle das Abo.`,
+      409,
+    );
+}
+
+// ---- Registrierung, Anmeldung, Passwort ----
+
+export async function register(raw: unknown, userAgent: string) {
+  const input = z
+    .object({
+      company: z.string().trim().min(2).max(120),
+      name: personName,
+      email,
+      password,
+      plan: planId,
+    })
+    .strict()
+    .parse(raw);
+  const passwordHash = hashPassword(input.password);
+  return runAsSystem(() =>
+    db.$transaction(async (tx) => {
+      if (isolatedTestEnvironment() && (await tx.studioOrganization.count()) >= 60)
+        throw new PolicyError("Alle Testplätze sind vergeben.", 403);
+      if (await tx.user.findUnique({ where: { email: input.email }, select: { id: true } }))
+        throw new PolicyError(
+          "Mit dieser Adresse ist keine Registrierung möglich. Melde dich an oder setze das Passwort zurück.",
+          409,
+        );
+      const organizationId = `f_${randomBytes(12).toString("hex")}`;
+      await tx.studioOrganization.create({
+        data: {
+          id: organizationId,
+          name: input.company,
+          plan: input.plan,
+          brand: {},
+          profile: { ...companyProfileSchema.parse({}), senderName: input.name, senderEmail: input.email },
+        },
+      });
+      const user = await tx.user.create({
+        data: { organizationId, name: input.name, email: input.email, passwordHash, role: "ORG_ADMIN" },
+      });
+      await log(tx, user.id, organizationId, "COMPANY_REGISTERED", { plan: input.plan });
+      return createSession(tx, user, userAgent);
+    }),
+  );
+}
+
+/** Zweiter Schritt der Anmeldung. */
+export async function completeMfa(raw: unknown, userAgent: string) {
+  const input = z
+    .object({ challenge: token, code: z.string().trim().min(6).max(20) })
+    .strict()
+    .parse(raw);
+  const id = sha256(input.challenge);
+  await throttle(`mfa:${id}`, 5, 10);
+  return runAsSystem(() =>
+    db.$transaction(async (tx) => {
+      const challenge = await tx.accountToken.findFirst({
+        where: { id, kind: "MFA", usedAt: null, expiresAt: { gt: new Date() } },
+      });
+      if (!challenge?.userId)
+        throw new PolicyError("Anmeldung abgelaufen. Bitte neu anmelden.", 401);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"mfa:" + challenge.userId}))`;
+      const user = await tx.user.findUniqueOrThrow({ where: { id: challenge.userId } });
+      if (!user.active) throw new PolicyError("Anmeldung nicht möglich.", 401);
+      await confirmSecondFactor(tx, user, input.code);
+      await redeem(tx, input.challenge, "MFA");
+      return createSession(tx, user, userAgent);
+    }),
+  );
+}
+type MfaUser = { id: string; totpSecret: string | null; totpLastStep: number | null; recoveryCodes: string[] };
+async function confirmSecondFactor(tx: Tx, user: MfaUser, code: string) {
+  const step =
+    user.totpSecret &&
+    verifyTotp(openSecret(user.totpSecret, `totp:${user.id}`), code, user.totpLastStep);
+  if (step) {
+    await tx.user.update({ where: { id: user.id }, data: { totpLastStep: step } });
+    return;
+  }
+  const hash = sha256(code.toLowerCase());
+  if (!user.recoveryCodes.includes(hash)) throw new PolicyError("Der Code stimmt nicht.", 401);
+  await tx.user.update({
+    where: { id: user.id },
+    data: { recoveryCodes: user.recoveryCodes.filter((c) => c !== hash) },
+  });
+}
+
+/** Antwortet immer gleich, damit niemand bestehende Konten abfragen kann. */
+export async function forgotPassword(raw: unknown) {
+  const input = z.object({ email }).strict().parse(raw);
+  await throttle(`reset:${input.email}`, 3, 60);
+  const secret = await runAsSystem(() =>
+    db.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({ where: { email: input.email } });
+      if (!user?.active) return null;
+      await tx.accountToken.deleteMany({ where: { userId: user.id, kind: "RESET" } });
+      const secret = await issueToken(
+        tx,
+        { organizationId: user.organizationId, kind: "RESET", userId: user.id },
+        30,
+      );
+      // The link itself is not stored in readable form.
+      await queueMail(
+        tx,
+        user.organizationId,
+        user.email,
+        "StudioONE: Passwort zurücksetzen",
+        `Guten Tag ${user.name}\n\nMit dem Link in dieser Mail setzt du dein Passwort zurück. Er gilt 30 Minuten.`,
+      );
+      return secret;
+    }),
+  );
+  return {
+    ok: true,
+    // Nur für erfundene Testpersonen (.example), weil hier keine Mail hinausgeht.
+    ...(secret && isolatedTestEnvironment() && fictional(input.email)
+      ? { testLink: `${appOrigin()}/passwort?token=${secret}` }
+      : {}),
+  };
+}
+export async function resetPassword(raw: unknown) {
+  const input = z.object({ token, password }).strict().parse(raw);
+  const passwordHash = hashPassword(input.password);
+  return runAsSystem(() =>
+    db.$transaction(async (tx) => {
+      const claim = await redeem(tx, input.token, "RESET");
+      const user = await tx.user.findUniqueOrThrow({ where: { id: claim.userId! } });
+      if (!user.active) throw new PolicyError("Konto ist nicht aktiv.", 403);
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+      await tx.session.deleteMany({ where: { userId: user.id } });
+      await tx.accountToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+      await tx.loginAttempt.deleteMany({ where: { key: sha256(user.email) } });
+      await log(tx, user.id, user.organizationId, "PASSWORD_RESET");
+      return { ok: true };
+    }),
+  );
+}
+export async function invitation(secret: string) {
+  return runAsSystem(async () => {
+    const invite = await db.accountToken.findFirst({
+      where: { id: sha256(secret), kind: "INVITE", usedAt: null, expiresAt: { gt: new Date() } },
+    });
+    if (!invite) throw new PolicyError("Diese Einladung ist abgelaufen oder wurde schon verwendet.", 410);
+    const org = await db.studioOrganization.findUniqueOrThrow({ where: { id: invite.organizationId } });
+    return { company: org.name, email: invite.email, role: invite.role };
+  });
+}
+export async function acceptInvitation(raw: unknown, userAgent: string) {
+  const input = z.object({ token, name: personName, password }).strict().parse(raw);
+  const passwordHash = hashPassword(input.password);
+  return runAsSystem(() =>
+    db.$transaction(async (tx) => {
+      const invite = await redeem(tx, input.token, "INVITE");
+      await lockCompany(tx, invite.organizationId);
+      await assertSeat(tx, invite.organizationId, false);
+      if (await tx.user.findUnique({ where: { email: invite.email }, select: { id: true } }))
+        throw new PolicyError("Zu dieser Adresse gibt es bereits ein Konto.", 409);
+      const user = await tx.user.create({
+        data: {
+          organizationId: invite.organizationId,
+          name: input.name,
+          email: invite.email,
+          passwordHash,
+          role: invite.role,
+        },
+      });
+      await log(tx, user.id, invite.organizationId, "INVITATION_ACCEPTED");
+      return createSession(tx, user, userAgent);
+    }),
+  );
+}
+
+// ---- Angemeldet: eigenes Konto ----
+
+type Actor = { id: string; role: UserRole };
+export async function accountState(actor: Actor, currentSession: string) {
+  const organizationId = orgId();
+  const admin = isAdmin(actor.role);
+  const [org, me, users, invites, sessions, integrations] = await Promise.all([
+    db.studioOrganization.findUniqueOrThrow({ where: { id: organizationId } }),
+    db.user.findUniqueOrThrow({ where: { id: actor.id } }),
+    db.user.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { id: true, name: true, email: true, role: true, active: true, totpEnabledAt: true, lastLoginAt: true },
+    }),
+    db.accountToken.findMany({
+      where: { kind: "INVITE", usedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, email: true, role: true, expiresAt: true },
+    }),
+    db.session.findMany({
+      where: { userId: actor.id, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, createdAt: true, userAgent: true },
+    }),
+    db.organizationIntegration.findMany({ select: { provider: true, label: true, updatedAt: true } }),
+  ]);
+  const plan = getPlan(org.plan);
+  return {
+    company: {
+      id: org.id,
+      name: org.name,
+      revision: org.profileRevision,
+      profile: currentTenant()!.profile,
+      knowledge: currentTenant()!.knowledge,
+    },
+    plan: { id: plan.id, name: plan.name, users: plan.users },
+    me: {
+      id: me.id,
+      name: me.name,
+      email: me.email,
+      role: me.role,
+      mfa: Boolean(me.totpEnabledAt),
+      recoveryCodes: me.recoveryCodes.length,
+    },
+    admin,
+    platform: actor.role === "PLATFORM_ADMIN",
+    seats: { used: users.filter((u) => u.active).length, invited: invites.length },
+    // Members see who works with them, not addresses, login times or invitations.
+    users: admin
+      ? users.map(({ totpEnabledAt, ...u }) => ({ ...u, mfa: Boolean(totpEnabledAt) }))
+      : users.filter((u) => u.active).map(({ id, name, role }) => ({ id, name, role, active: true })),
+    invites: admin ? invites : [],
+    sessions: sessions.map((s) => ({
+      key: s.id.slice(0, 12),
+      createdAt: s.createdAt,
+      userAgent: s.userAgent,
+      current: s.id === currentSession,
+    })),
+    integrations: admin ? integrations : [],
+    sandbox: isolatedTestEnvironment(),
+  };
+}
+async function assertPassword(actor: Actor, value: string) {
+  await throttle(`password:${actor.id}`, 8, 15);
+  const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
+  if (!checkPassword(value, user.passwordHash))
+    throw new PolicyError("Das aktuelle Passwort stimmt nicht.", 403);
+  return user;
+}
+export async function changePassword(actor: Actor, currentSession: string, raw: unknown) {
+  const input = z.object({ current: z.string().min(1).max(256), password }).strict().parse(raw);
+  await assertPassword(actor, input.current);
+  const passwordHash = hashPassword(input.password);
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: actor.id }, data: { passwordHash } });
+    await tx.session.deleteMany({ where: { userId: actor.id, id: { not: currentSession } } });
+    await log(tx, actor.id, orgId(), "PASSWORD_CHANGED");
+  });
+  return { ok: true };
+}
+export async function endOtherSessions(actor: Actor, currentSession: string) {
+  const { count } = await db.session.deleteMany({
+    where: { userId: actor.id, id: { not: currentSession } },
+  });
+  return { ended: count };
+}
+export async function startMfa(actor: Actor, raw: unknown) {
+  const input = z.object({ current: z.string().min(1).max(256) }).strict().parse(raw);
+  const user = await assertPassword(actor, input.current);
+  if (user.totpEnabledAt) throw new PolicyError("Zwei-Faktor ist bereits aktiv.", 409);
+  const secret = newTotpSecret();
+  await db.user.update({
+    where: { id: actor.id },
+    data: { totpSecret: sealSecret(secret, `totp:${actor.id}`), totpLastStep: null },
+  });
+  return {
+    secret,
+    uri: `otpauth://totp/StudioONE:${encodeURIComponent(user.email)}?secret=${secret}&issuer=StudioONE`,
+  };
+}
+export async function enableMfa(actor: Actor, currentSession: string, raw: unknown) {
+  const input = z.object({ code: z.string().trim().length(6) }).strict().parse(raw);
+  await throttle(`mfa-setup:${actor.id}`, 10, 15);
+  const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
+  if (!user.totpSecret || user.totpEnabledAt)
+    throw new PolicyError("Bitte die Einrichtung neu starten.", 409);
+  const step = verifyTotp(openSecret(user.totpSecret, `totp:${user.id}`), input.code, null);
+  if (!step) throw new PolicyError("Der Code stimmt nicht. Prüfe die Uhrzeit deines Telefons.", 400);
+  const codes = Array.from({ length: 8 }, () => randomBytes(5).toString("hex"));
+  await db.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: actor.id },
+      data: { totpEnabledAt: new Date(), totpLastStep: step, recoveryCodes: codes.map(sha256) },
+    });
+    await tx.session.deleteMany({ where: { userId: actor.id, id: { not: currentSession } } });
+    await log(tx, actor.id, orgId(), "MFA_ENABLED");
+  });
+  return { recoveryCodes: codes };
+}
+export async function disableMfa(actor: Actor, raw: unknown) {
+  const input = z.object({ current: z.string().min(1).max(256) }).strict().parse(raw);
+  await assertPassword(actor, input.current);
+  await db.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: actor.id },
+      data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: [] },
+    });
+    await log(tx, actor.id, orgId(), "MFA_DISABLED");
+  });
+  return { ok: true };
+}
+
+// ---- Firmen-Administration ----
+
+function assertAdmin(actor: Actor) {
+  if (!isAdmin(actor.role))
+    throw new PolicyError("Das darf nur die Firmen-Administration.", 403);
+}
+const assignable = z.enum(["ORG_ADMIN", "MEMBER"]);
+export async function inviteUser(actor: Actor, raw: unknown) {
+  assertAdmin(actor);
+  const input = z.object({ email, role: assignable }).strict().parse(raw);
+  const organizationId = orgId();
+  const taken = await runAsSystem(() =>
+    db.user.findUnique({ where: { email: input.email }, select: { id: true } }),
+  );
+  if (taken) throw new PolicyError("Diese Adresse kann nicht eingeladen werden.", 409);
+  return db.$transaction(async (tx) => {
+    await lockCompany(tx, organizationId);
+    await tx.accountToken.deleteMany({ where: { kind: "INVITE", email: input.email, usedAt: null } });
+    await assertSeat(tx, organizationId, true);
+    const secret = await issueToken(
+      tx,
+      { organizationId, kind: "INVITE", email: input.email, role: input.role, createdBy: actor.id },
+      7 * 24 * 60,
+    );
+    await queueMail(tx, organizationId, input.email, "Einladung zu StudioONE", `Du wurdest zu ${currentTenant()!.name} eingeladen. Der Link in dieser Mail gilt 7 Tage.`);
+    await log(tx, actor.id, organizationId, "USER_INVITED", { role: input.role });
+    // Shown once to the inviting admin, who can pass it on personally.
+    return { link: `${appOrigin()}/einladung?token=${secret}` };
+  });
+}
+export async function revokeInvitation(actor: Actor, raw: unknown) {
+  assertAdmin(actor);
+  const input = z.object({ id: z.string().length(64) }).strict().parse(raw);
+  const { count } = await db.accountToken.deleteMany({
+    where: { id: input.id, kind: "INVITE", usedAt: null },
+  });
+  if (!count) throw new PolicyError("Einladung nicht gefunden.", 404);
+  return { ok: true };
+}
+export async function updateUser(actor: Actor, raw: unknown) {
+  assertAdmin(actor);
+  const input = z
+    .object({ id: z.string().min(1).max(60), role: assignable.optional(), active: z.boolean().optional() })
+    .strict()
+    .parse(raw);
+  const organizationId = orgId();
+  return db.$transaction(async (tx) => {
+    await lockCompany(tx, organizationId);
+    const user = await tx.user.findFirst({ where: { id: input.id, organizationId } });
+    if (!user) throw new PolicyError("Konto nicht gefunden.", 404);
+    if (user.role === "PLATFORM_ADMIN")
+      throw new PolicyError("Das Konto der Plattform-Administration wird hier nicht geändert.", 403);
+    if (input.active && !user.active) await assertSeat(tx, organizationId, false);
+    await tx.user.update({ where: { id: user.id }, data: { role: input.role, active: input.active } });
+    if (!(await tx.user.count({ where: { organizationId, active: true, role: { in: ["ORG_ADMIN", "PLATFORM_ADMIN"] } } })))
+      throw new PolicyError("Mindestens eine Person muss die Firma verwalten können.", 409);
+    // Rechte wirken sofort: offene Sitzungen enden bei jeder Änderung.
+    await tx.session.deleteMany({ where: { userId: user.id } });
+    await log(tx, actor.id, organizationId, "USER_UPDATED", input);
+    return { ok: true };
+  });
+}
+export async function saveCompany(actor: Actor, raw: unknown) {
+  assertAdmin(actor);
+  const input = z
+    .object({
+      revision: z.number().int().positive(),
+      name: z.string().trim().min(2).max(120),
+      profile: companyProfileSchema,
+      knowledge: customerKnowledgeSchema,
+    })
+    .strict()
+    .parse(raw);
+  const { count } = await db.studioOrganization.updateMany({
+    where: { id: orgId(), profileRevision: input.revision },
+    data: {
+      name: input.name,
+      profile: input.profile,
+      knowledge: input.knowledge,
+      profileRevision: { increment: 1 },
+    },
+  });
+  if (!count) throw new PolicyError("Das Profil wurde inzwischen geändert. Bitte neu laden.", 409);
+  await log(db, actor.id, orgId(), "COMPANY_PROFILE_SAVED", { revision: input.revision + 1 });
+  return { revision: input.revision + 1 };
+}
+export async function saveIntegration(actor: Actor, raw: unknown) {
+  assertAdmin(actor);
+  const input = z
+    .object({
+      provider: z.literal("MAILCHIMP"),
+      apiKey: z.string().trim().regex(/^[a-z0-9]{10,60}-[a-z]{2,4}\d{1,3}$/i, "Das ist kein gültiger Mailchimp-Schlüssel."),
+    })
+    .strict()
+    .parse(raw);
+  if (isolatedTestEnvironment())
+    throw new PolicyError("Die Testumgebung nimmt keine echten Zugangsdaten an.", 403);
+  const organizationId = orgId();
+  const data = {
+    encrypted: sealSecret(JSON.stringify({ apiKey: input.apiKey }), `integration:${organizationId}:${input.provider}`),
+    label: `Endet auf …${input.apiKey.slice(-9)}`,
+    updatedBy: actor.id,
+  };
+  await db.organizationIntegration.upsert({
+    where: { organizationId_provider: { organizationId, provider: input.provider } },
+    create: { organizationId, provider: input.provider, ...data },
+    update: data,
+  });
+  await log(db, actor.id, organizationId, "INTEGRATION_SAVED", { provider: input.provider });
+  return { ok: true };
+}
+export async function removeIntegration(actor: Actor, raw: unknown) {
+  assertAdmin(actor);
+  const input = z.object({ provider: z.literal("MAILCHIMP") }).strict().parse(raw);
+  await db.organizationIntegration.deleteMany({ where: input });
+  await log(db, actor.id, orgId(), "INTEGRATION_REMOVED", input);
+  return { ok: true };
+}
+
+// ---- Plattform-Administration: Firmen und Zahlen, keine Kundeninhalte ----
+
+function assertPlatform(actor: Actor) {
+  if (actor.role !== "PLATFORM_ADMIN") throw new PolicyError("Nicht gefunden.", 404);
+}
+export async function platformState(actor: Actor) {
+  assertPlatform(actor);
+  return runAsSystem(async () => {
+    const [orgs, counts] = await Promise.all([
+      db.studioOrganization.findMany({
+        orderBy: { createdAt: "asc" },
+        select: { id: true, name: true, plan: true, status: true, createdAt: true },
+      }),
+      db.user.groupBy({ by: ["organizationId"], where: { active: true }, _count: true }),
+    ]);
+    return {
+      companies: orgs.map((org) => ({
+        ...org,
+        planName: getPlan(org.plan).name,
+        limit: getPlan(org.plan).users,
+        users: counts.find((c) => c.organizationId === org.id)?._count ?? 0,
+      })),
+    };
+  });
+}
+export async function updateCompany(actor: Actor, raw: unknown) {
+  assertPlatform(actor);
+  const input = z
+    .object({
+      id: z.string().min(1).max(60),
+      plan: planId.optional(),
+      status: z.enum(["ACTIVE", "SUSPENDED"]).optional(),
+    })
+    .strict()
+    .parse(raw);
+  if (input.id === orgId() && input.status === "SUSPENDED")
+    throw new PolicyError("Die eigene Firma kann nicht gesperrt werden.", 409);
+  return runAsSystem(() =>
+    db.$transaction(async (tx) => {
+      await lockCompany(tx, input.id);
+      const { count } = await tx.studioOrganization.updateMany({
+        where: { id: input.id },
+        data: { plan: input.plan, status: input.status },
+      });
+      if (!count) throw new PolicyError("Firma nicht gefunden.", 404);
+      if (input.status === "SUSPENDED")
+        await tx.session.deleteMany({ where: { organizationId: input.id } });
+      await log(tx, actor.id, "studiojeker", "PLATFORM_COMPANY_UPDATED", input);
+      return { ok: true };
+    }),
+  );
+}

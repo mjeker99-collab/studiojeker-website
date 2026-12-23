@@ -555,7 +555,7 @@ test("Individuelle Anmeldung und persistente Login-Sperre", async () => {
   for (let i = 0; i < 5; i++)
     assert.ok("error" in (await login("nora@example.test", "falsch")));
   const blocked = await login("nora@example.test", "synthetisch-nora-123");
-  assert.match(blocked.error ?? "", /15 Minuten/);
+  assert.match("error" in blocked ? blocked.error : "", /15 Minuten/);
 });
 test("Freigabe speichert Benutzer, Zeitpunkt, Kontakt, Version und Hash", async () => {
   const { c, d } = await prepared("approval");
@@ -2589,7 +2589,7 @@ test("unused contact deletion respects revision, actor, mail history and suppres
   const blocked = await saveContact(martin, input("delete-blocked"));
   await suppress(martin, blocked.email, "Synthetischer Widerspruch");
   await assert.rejects(deleteUnusedContact(martin, blocked.id, blocked.revision), /Versandsperrliste/);
-  assert.ok(await db.suppression.findUnique({ where: { email: blocked.email } }));
+  assert.ok(await db.suppression.findUnique({ where: { organizationId_email: { organizationId: "studiojeker", email: blocked.email } } }));
 });
 
 

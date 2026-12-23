@@ -1,3 +1,4 @@
+import { suppressionKey } from "./tenancy/context";
 import { z } from "zod";
 import { greetingFor, greetingHasFirstName, withGreeting } from "./salutation";
 import { isTeamMailbox } from "./contact-identity";
@@ -11,7 +12,7 @@ import {
 } from "./mail-schedule";
 import { futureZurichInstant, formatZurich } from "./mail-clock";
 import { db } from "./db";
-import { readMailConfig } from "./config.mjs";
+import { readMailConfig } from "./tenancy/mail";
 import {
   legalAllowed,
   messageHash,
@@ -174,7 +175,7 @@ export async function mailReview(
         issues.push("Kontakt geändert. Nachricht als neue Version speichern.");
       if (v.hash !== messageHash(v.recipient, v.subject, v.body))
         issues.push("Signatur geändert. Nachricht als neue Version speichern.");
-      if (await db.suppression.findUnique({ where: { email: v.recipient } }))
+      if (await db.suppression.findUnique({ where: suppressionKey(v.recipient) }))
         issues.push("Adresse auf Sperrliste.");
       // Kein Kontaktproblem: wird in Schritt 3 mit einem Klick korrigiert.
       const greetingFix = greetingHasFirstName(v.body, d.contact.firstName);

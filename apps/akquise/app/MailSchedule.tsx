@@ -1,4 +1,5 @@
 "use client";
+import { senderLabel } from "../lib/workspace-company";
 import { useEffect, useState } from "react";
 import {
   insideMailWindow,
@@ -488,7 +489,7 @@ export default function MailSchedule({
             </fieldset>
           )}
           <p>
-            Absender: Nora Jeker · njeker@studiojeker.ch · Schweizer Zeit
+            Absender: {senderLabel()} · Schweizer Zeit
             (Europe/Zurich).
           </p>
           <button

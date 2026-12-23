@@ -1,4 +1,5 @@
 "use client";
+import { isCustomerCompany, senderLabel } from "../lib/workspace-company";
 import { useEffect, useRef, useState } from "react";
 import "./acquisition-wizard.css";
 import MailPreview from "./MailPreview";
@@ -608,7 +609,11 @@ export default function AcquisitionWizard({
       {step === 2 && (
         <div>
           <h2>Personalisierte Mails erstellen</h2>
-          <p>
+          <p hidden={!isCustomerCompany()}>
+            Absender: {senderLabel()}. Die Signatur kommt aus deinem
+            Firmenprofil.
+          </p>
+          <p hidden={isCustomerCompany()}>
             Absenderin ist Nora Jeker. Neue Entwürfe schliessen mit «Beste
             Grüsse», direkt vor der bestehenden Nora-Signatur.
           </p>

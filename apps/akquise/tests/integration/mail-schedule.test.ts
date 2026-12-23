@@ -383,7 +383,7 @@ test("Nicht mehr kontaktieren sperrt auch doppelte Kontaktadresse und bleibt ges
     revision: c.revision,
     outcome: "DO_NOT_CONTACT",
   });
-  assert.ok(await db.suppression.findUnique({ where: { email: c.email } }));
+  assert.ok(await db.suppression.findUnique({ where: { organizationId_email: { organizationId: "studiojeker", email: c.email } } }));
   assert.equal(
     (await db.contact.findUniqueOrThrow({ where: { id: duplicate.id } }))
       .status,

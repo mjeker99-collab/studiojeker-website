@@ -1,8 +1,10 @@
+import { orgId, suppressionKey } from "./tenancy/context";
 import type { Prisma } from "@prisma/client";
 import { greetingHasFirstName } from "./salutation";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
-import { allowedAccount, readMailConfig } from "./config.mjs";
+import { allowedAccount } from "./config.mjs";
+import { readMailConfig } from "./tenancy/mail";
 import {
   PolicyError,
   verifiedContact,
@@ -47,7 +49,7 @@ export async function checked(
       "Die Anrede enthält den Vornamen. Bitte «Guten Tag Herr/Frau Nachname» verwenden.",
     );
   verifiedContact(d.contact);
-  if (await tx.suppression.findUnique({ where: { email: v.recipient } }))
+  if (await tx.suppression.findUnique({ where: suppressionKey(v.recipient) }))
     throw new PolicyError("Adresse auf Sperrliste.");
   const approval = await tx.approval.findFirst({
     where: { draftId, version, hash: v.hash, status: "APPROVED" },
@@ -83,7 +85,7 @@ export async function dispatchApproved(
       let schedule;
       if (queueId) {
         schedule = await tx.mailSchedule.findUniqueOrThrow({
-          where: { id: "studiojeker" },
+          where: { id: orgId() },
         });
         const item = await tx.mailQueueItem.findUniqueOrThrow({
           where: { id: queueId },
@@ -190,7 +192,7 @@ export async function dispatchApproved(
           data: { status: "SENDING", deliveryId: delivery.id },
         });
         await tx.mailSchedule.update({
-          where: { id: "studiojeker" },
+          where: { id: orgId() },
           data: { lastClaimAt: now },
         });
       }
@@ -204,7 +206,7 @@ export async function dispatchApproved(
         // A manual send counts toward the automated schedule's spacing as well.
         // Without this, the worker can send the next recipient immediately.
         await tx.mailSchedule.updateMany({
-          where: { id: "studiojeker", enabled: true },
+          where: { id: orgId(), enabled: true },
           data: { lastClaimAt: now },
         });
       }
@@ -227,7 +229,7 @@ export async function dispatchApproved(
           throw new PolicyError("Versandkonfiguration geändert.");
         if (queueId) {
           const schedule = await tx.mailSchedule.findUniqueOrThrow({
-            where: { id: "studiojeker" },
+            where: { id: orgId() },
           });
           const item = await tx.mailQueueItem.findUniqueOrThrow({
             where: { id: queueId },
@@ -279,7 +281,7 @@ export async function dispatchApproved(
           });
           if (status === "UNKNOWN")
             await tx.mailSchedule.update({
-              where: { id: "studiojeker" },
+              where: { id: orgId() },
               data: {
                 enabled: false,
                 pauseReason:
@@ -302,7 +304,7 @@ export async function dispatchApproved(
           });
           if (updated.count && status === "UNKNOWN") {
             await tx.mailSchedule.update({
-              where: { id: "studiojeker" },
+              where: { id: orgId() },
               data: {
                 enabled: false,
                 pauseReason:
@@ -348,7 +350,7 @@ export async function dispatchApproved(
           },
         });
         await tx.mailSchedule.update({
-          where: { id: "studiojeker" },
+          where: { id: orgId() },
           data: {
             enabled: false,
             pauseReason: "Unklarer Versandstatus. Versandhistorie prüfen.",
@@ -369,7 +371,7 @@ export async function dispatchApproved(
         });
         if (updated.count)
           await tx.mailSchedule.update({
-            where: { id: "studiojeker" },
+            where: { id: orgId() },
             data: {
               enabled: false,
               pauseReason: "Unklarer Versandstatus. Versandhistorie prüfen.",

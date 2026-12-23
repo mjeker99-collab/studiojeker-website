@@ -1,7 +1,8 @@
 "use client";
+import { isCustomerCompany } from "../lib/workspace-company";
 import { useEffect, useRef, useState } from "react";
 import type { AssistantResult } from "../lib/mail-assistant/input";
-import { defaultMailWriteBriefing } from "../lib/mail-assistant/briefing";
+import { defaultMailWriteBriefing, customerMailWriteBriefing } from "../lib/mail-assistant/briefing";
 import {
   isTeamMailbox,
   normalizeEmail,
@@ -60,7 +61,13 @@ export default function MailAssistant({
   refresh: () => Promise<void>;
   onBusyChange?: (value: boolean) => void;
 }) {
-  const [briefing, setBriefing] = useState(mode === "WRITE" ? defaultMailWriteBriefing : "");
+  const [briefing, setBriefing] = useState(
+    mode !== "WRITE"
+      ? ""
+      : isCustomerCompany()
+        ? customerMailWriteBriefing
+        : defaultMailWriteBriefing,
+  );
   const [region, setRegion] = useState("");
   const [count, setCount] = useState(10);
   const [selectedIndustry, setSelectedIndustry] = useState(industry);
@@ -259,7 +266,9 @@ export default function MailAssistant({
           placeholder={
             research
               ? "Architekturbüros, denen wir Architekturvisualisierungen anbieten können"
-              : "Persönliches Anschreiben von Nora: konkreter Unternehmensbezug, Nutzen und Gesprächsvorschlag"
+              : isCustomerCompany()
+                ? "Persönliches Anschreiben: konkreter Unternehmensbezug, Nutzen und Gesprächsvorschlag"
+                : "Persönliches Anschreiben von Nora: konkreter Unternehmensbezug, Nutzen und Gesprächsvorschlag"
           }
         />
       </label>

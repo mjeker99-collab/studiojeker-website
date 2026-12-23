@@ -1,4 +1,5 @@
 "use client";
+import { companyLabel } from "../../lib/workspace-company";
 /* eslint-disable @next/next/no-img-element -- Private authenticated image routes. */
 import {
   useEffect,
@@ -468,7 +469,7 @@ export default function StudioChat({
       ...(input.driveSelection?.files || []).map((file) => file.name),
     ];
     const handoff = [
-      `Bitte erstelle ein ${type} für Studiojeker. Entscheide selbst, welches deiner verfügbaren Werkzeuge und Modelle (gegebenenfalls Higgsfield) dafür geeignet ist. Prüfe vor einer kostenpflichtigen Generierung die Credits und frage mich nach der Freigabe. Behaupte keine Ausführung, bevor ein Ergebnis vorliegt.`,
+      `Bitte erstelle ein ${type} für ${companyLabel()}. Entscheide selbst, welches deiner verfügbaren Werkzeuge und Modelle (gegebenenfalls Higgsfield) dafür geeignet ist. Prüfe vor einer kostenpflichtigen Generierung die Credits und frage mich nach der Freigabe. Behaupte keine Ausführung, bevor ein Ergebnis vorliegt.`,
       `Mein ursprünglicher Auftrag: ${input.request.message}`,
       `Ausgearbeitetes Briefing aus StudioONE:\n${result.reply}`,
       ...(referenceNames.length

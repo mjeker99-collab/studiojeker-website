@@ -1,3 +1,7 @@
+import { companyName, isOperator, multiTenant, orgId } from "@/lib/tenancy/context";
+import { companySender } from "@/lib/tenancy/mail";
+import { authorizeRoute, isAdmin } from "@/lib/tenancy/roles";
+import { inSession } from "@/lib/tenancy/session";
 import {
   assistMail,
   applyMailAssistant,
@@ -57,7 +61,8 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { login, requireUser, tokenHash } from "@/lib/auth";
 import { PolicyError, messageHash } from "@/lib/policy";
-import { appOrigin, sessionCookieName, readMailConfig } from "@/lib/config.mjs";
+import { appOrigin, sessionCookieName } from "@/lib/config.mjs";
+import { readMailConfig } from "@/lib/tenancy/mail";
 import { dispatchApproved } from "@/lib/delivery";
 import { MAX_IMPORT_BYTES, parseImport } from "@/lib/import";
 import { prepareContacts } from "@/lib/contact-preparation-service";
@@ -166,7 +171,7 @@ async function jsonBody(req: NextRequest, max = 64000) {
     throw new PolicyError("Ungültiges JSON.");
   }
 }
-async function handler(
+async function handle(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ) {
@@ -178,7 +183,7 @@ async function handler(
       if (req.headers.get("origin") !== expected)
         throw new PolicyError("Ungültiger Anfrage-Ursprung.", 403);
     }
-    if (route === "login" && req.method === "POST") {
+    if (route === "login" && req.method === "POST" && !multiTenant()) {
       const data = z
         .object({
           email: z.string().email().max(254),
@@ -187,8 +192,9 @@ async function handler(
         .strict()
         .parse(await jsonBody(req));
       const result = await login(data.email, data.password);
-      if ("error" in result) throw new PolicyError(result.error!, 401);
-      (await cookies()).set(sessionCookieName(), result.token!, {
+      if (!("token" in result))
+        throw new PolicyError("error" in result ? result.error : "Anmeldung nicht möglich.", 401);
+      (await cookies()).set(sessionCookieName(), result.token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "strict",
@@ -198,6 +204,7 @@ async function handler(
       return NextResponse.json({ ok: true });
     }
     const user = await requireUser();
+    authorizeRoute(req.method, route);
     if (path[0] === "project-drafts" && path.length <= 2) {
       if (req.method === "GET")
         return NextResponse.json(
@@ -296,7 +303,7 @@ async function handler(
         const payload = conceptInput.parse(snapshot.payload);
         const customer = payload.customerId
           ? await db.customer.findFirst({
-              where: { id: payload.customerId, organizationId: "studiojeker" },
+              where: { id: payload.customerId, organizationId: orgId() },
               select: { name: true },
             })
           : null;
@@ -308,7 +315,7 @@ async function handler(
           : null;
         const meta = {
           version,
-          customer: customer?.name || "Studiojeker",
+          customer: customer?.name || companyName(),
           status: snapshot.approvedAt ? "Freigegeben" : "Entwurf",
           author: approver?.name || "",
         };
@@ -670,6 +677,14 @@ async function handler(
       const suppressed = new Set(blocked.map((item) => item.email));
       return NextResponse.json({
         user: { id: user.id, name: user.name },
+        company: multiTenant()
+          ? {
+              name: companyName(),
+              operator: isOperator(),
+              admin: isAdmin(user.role),
+              sender: companySender(),
+            }
+          : null,
         contacts: contacts.map((contact) => ({
           ...contact,
           deliveryBlocked: unavailable.has(contact.email),
@@ -964,7 +979,10 @@ async function handler(
   } catch (error) {
     if (error instanceof PolicyError)
       return NextResponse.json(
-        { error: error.message },
+        {
+          error: error.message,
+          ...(error.status === 401 && multiTenant() ? { login: "/anmelden" } : {}),
+        },
         { status: error.status },
       );
     if (error instanceof ZodError)
@@ -1007,5 +1025,18 @@ async function handler(
       { status: 500 },
     );
   }
+}
+/** Setzt zuerst die Firma aus der Sitzung; alles Weitere läuft in ihr. */
+function handler(
+  req: NextRequest,
+  context: { params: Promise<{ path: string[] }> },
+) {
+  return inSession(() => handle(req, context)).catch((error) => {
+    console.error("Session failed", error instanceof Error ? error.name : "UnknownError");
+    return NextResponse.json(
+      { error: "Anfrage nicht verarbeitet. Bitte neu anmelden." },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
+  });
 }
 export { handler as GET, handler as POST };

@@ -1,16 +1,21 @@
+import { companyName, multiTenant, orgId } from "../tenancy/context";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { hubActor } from "../hub/workflow";
 import { audit, type Tx } from "../workflow";
 import { PolicyError } from "../policy";
-import { ORG } from "../studio/input";
 import { studioConfig } from "../studio/config";
 import { ProviderFailure } from "../studio/provider";
 import { customerKnowledgeContext } from "../customer-knowledge";
-import { assistantInput, validatedDocument, suggestionSchema } from "./input";
+import {
+  assistantInput,
+  validatedDocument,
+  suggestionSchema,
+  type WebsiteDocument,
+} from "./input";
 import { generateWebsite, type WebsiteContext } from "./provider";
-import { publicationMutation } from "./publication";
+import { publicationMutation, websiteAssetIds } from "./publication";
 const json = (v: unknown) =>
   JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 const versionInput = z.object({ version: z.number().int().positive() });
@@ -19,7 +24,7 @@ async function project(tx: Tx, actor: string, id: string, version?: number) {
   await hubActor(tx, actor);
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"website:" + id}))`;
   const p = await tx.websiteProject.findFirst({
-    where: { id, organizationId: ORG },
+    where: { id, organizationId: orgId() },
     include: { versions: { orderBy: { version: "desc" }, take: 1 } },
   });
   if (!p) throw new PolicyError("Website nicht zugänglich.", 404);
@@ -30,6 +35,13 @@ async function project(tx: Tx, actor: string, id: string, version?: number) {
     );
   return p;
 }
+/** Images must belong to this company; deleted ones stay valid in older versions. */
+async function assertOwnImages(tx: Tx, data: WebsiteDocument) {
+  if (!multiTenant()) return;
+  const ids = websiteAssetIds(data);
+  if ((await tx.studioAsset.count({ where: { id: { in: ids } } })) !== ids.length)
+    throw new PolicyError("Bild nicht gefunden.", 404);
+}
 async function save(
   tx: Tx,
   actor: string,
@@ -39,6 +51,7 @@ async function save(
 ) {
   const current = await project(tx, actor, id, version);
   const data = validatedDocument.parse(payload);
+  await assertOwnImages(tx, data);
   await tx.websiteVersion.create({
     data: {
       projectId: id,
@@ -58,17 +71,17 @@ export async function websiteList(actor: string) {
   await db.$transaction((tx) => hubActor(tx, actor));
   const [projects, customers, images] = await Promise.all([
     db.websiteProject.findMany({
-      where: { organizationId: ORG },
+      where: { organizationId: orgId() },
       orderBy: { updatedAt: "desc" },
     }),
     db.customer.findMany({
-      where: { organizationId: ORG, status: "ACTIVE" },
+      where: { organizationId: orgId(), status: "ACTIVE" },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
     db.studioAsset.findMany({
       where: {
-        organizationId: ORG,
+        organizationId: orgId(),
         deletedAt: null,
         mime: { in: ["image/jpeg", "image/png", "image/webp"] },
       },
@@ -100,7 +113,7 @@ export async function websiteState(actor: string, id: string) {
       }),
       tx.studioJob.findMany({
         where: {
-          organizationId: ORG,
+          organizationId: orgId(),
           kind,
           input: { path: ["projectId"], equals: id },
         },
@@ -176,15 +189,16 @@ export async function websiteMutation(
         !(await tx.customer.findFirst({
           where: {
             id: input.customerId,
-            organizationId: ORG,
+            organizationId: orgId(),
             status: "ACTIVE",
           },
         }))
       )
         throw new PolicyError("Kunde nicht zugänglich.", 403);
+      await assertOwnImages(tx, input.document);
       const p = await tx.websiteProject.create({
         data: {
-          organizationId: ORG,
+          organizationId: orgId(),
           customerId: input.customerId,
           name: input.document.name,
           createdBy: actor,
@@ -239,7 +253,7 @@ export async function websiteMutation(
       const job = await tx.studioJob.findFirst({
         where: {
           id: input.jobId,
-          organizationId: ORG,
+          organizationId: orgId(),
           kind,
           status: "SUCCEEDED",
           input: { path: ["projectId"], equals: id },
@@ -272,14 +286,14 @@ export async function assistWebsite(
   const config = studioConfig();
   const reservation = await db.$transaction(async (tx) => {
     await hubActor(tx, actor);
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + ORG}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + orgId()}))`;
     const existing = await tx.studioJob.findUnique({
       where: { requestKey: input.requestKey },
     });
     if (existing) {
       const previous = existing.input as { projectId: string };
       if (
-        existing.organizationId !== ORG ||
+        existing.organizationId !== orgId() ||
         existing.userId !== actor ||
         existing.kind !== kind ||
         previous.projectId !== id ||
@@ -317,7 +331,7 @@ export async function assistWebsite(
       );
     const customer = p.customerId
       ? await tx.customer.findFirst({
-          where: { id: p.customerId, organizationId: ORG, status: "ACTIVE" },
+          where: { id: p.customerId, organizationId: orgId(), status: "ACTIVE" },
         })
       : null;
     if (p.customerId && !customer)
@@ -327,7 +341,7 @@ export async function assistWebsite(
       );
     await tx.studioJob.updateMany({
       where: {
-        organizationId: ORG,
+        organizationId: orgId(),
         kind,
         status: "RUNNING",
         startedAt: { lt: new Date(Date.now() - 180000) },
@@ -342,7 +356,7 @@ export async function assistWebsite(
     const since = new Date();
     since.setUTCHours(0, 0, 0, 0);
     const jobs = await tx.studioJob.findMany({
-      where: { organizationId: ORG, createdAt: { gte: since } },
+      where: { organizationId: orgId(), createdAt: { gte: since } },
       select: { reserveUsd: true },
     });
     const reserveUsd = config.textReserve * 3;
@@ -354,7 +368,7 @@ export async function assistWebsite(
       throw new PolicyError("Tageslimit für KI-Aufträge/Budget erreicht.", 429);
     if (
       await tx.studioJob.count({
-        where: { organizationId: ORG, status: { in: ["QUEUED", "RUNNING"] } },
+        where: { organizationId: orgId(), status: { in: ["QUEUED", "RUNNING"] } },
       })
     )
       throw new PolicyError(
@@ -363,7 +377,7 @@ export async function assistWebsite(
       );
     const history = await tx.studioJob.findMany({
       where: {
-        organizationId: ORG,
+        organizationId: orgId(),
         kind,
         status: "SUCCEEDED",
         input: { path: ["projectId"], equals: id },
@@ -375,7 +389,7 @@ export async function assistWebsite(
       document: validatedDocument.parse(p.versions[0].payload),
       customer: customer
         ? customerKnowledgeContext(customer)
-        : { name: "Studiojeker" },
+        : { name: companyName() },
       message: input.message,
       history: history.reverse().map((j) => ({
         message: (j.input as { message: string }).message,
@@ -384,7 +398,7 @@ export async function assistWebsite(
     };
     const job = await tx.studioJob.create({
       data: {
-        organizationId: ORG,
+        organizationId: orgId(),
         requestKey: input.requestKey,
         kind,
         status: "RUNNING",

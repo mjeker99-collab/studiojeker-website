@@ -1,15 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { completeDrive } from "@/lib/drive/service";
+import { db } from "@/lib/db";
+import { completeDrive, stateHash } from "@/lib/drive/service";
+import { inOwner } from "@/lib/tenancy/session";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   let success = false;
   try {
-    await completeDrive(
-      req.nextUrl.searchParams.get("state") || "",
-      req.cookies.get("studio-drive-state")?.value || "",
-      req.nextUrl.searchParams.get("code"),
-      req.nextUrl.searchParams.has("error"),
+    const state = req.nextUrl.searchParams.get("state") || "";
+    await inOwner(
+      () => db.driveOAuthState.findUnique({ where: { id: stateHash(state) } }),
+      () =>
+        completeDrive(
+          state,
+          req.cookies.get("studio-drive-state")?.value || "",
+          req.nextUrl.searchParams.get("code"),
+          req.nextUrl.searchParams.has("error"),
+        ),
     );
     success = true;
   } catch {

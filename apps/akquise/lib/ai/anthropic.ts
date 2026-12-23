@@ -10,7 +10,7 @@
  * Bildgenerierung bleibt bei OpenAI (Claude erzeugt keine Bilder).
  */
 
-export type AiTextProvider = "anthropic" | "openai";
+export type AiTextProvider = "anthropic" | "openai" | "simulated";
 
 export const ANTHROPIC_DEFAULT_TEXT_MODEL = "claude-sonnet-5-5";
 export const ANTHROPIC_API_VERSION = "2023-06-01";
@@ -18,9 +18,10 @@ export const ANTHROPIC_API_VERSION = "2023-06-01";
 export const ANTHROPIC_WEB_SEARCH_TOOL = "web_search_20250305";
 
 export function textProvider(env: NodeJS.ProcessEnv = process.env): AiTextProvider {
-  return (env.AI_TEXT_PROVIDER || "").trim().toLowerCase() === "anthropic"
-    ? "anthropic"
-    : "openai";
+  const value = (env.AI_TEXT_PROVIDER || "").trim().toLowerCase();
+  // Without any provider call; accepted in the isolated test environment only.
+  if (value === "simulated" && env.STUDIOONE_TEST_SANDBOX === "true") return "simulated";
+  return value === "anthropic" ? "anthropic" : "openai";
 }
 
 export class AnthropicFailure extends Error {

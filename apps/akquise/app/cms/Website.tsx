@@ -1,4 +1,5 @@
 "use client";
+import { isCustomerCompany } from "../../lib/workspace-company";
 import { useState } from "react";
 import ExistingWebsite from "./ExistingWebsite";
 import WebsiteBuilder from "./WebsiteBuilder";
@@ -9,11 +10,15 @@ export default function Website({
   initialProjectId?: string;
 }) {
   const [area, setArea] = useState<"existing" | "new">(
-    initialProjectId ? "new" : "existing",
+    initialProjectId || isCustomerCompany() ? "new" : "existing",
   );
   return (
     <>
-      <nav className="hub-subnav" aria-label="Website-Bereiche">
+      <nav
+        className="hub-subnav"
+        aria-label="Website-Bereiche"
+        hidden={isCustomerCompany()}
+      >
         <button
           type="button"
           className={area === "existing" ? "" : "secondary"}

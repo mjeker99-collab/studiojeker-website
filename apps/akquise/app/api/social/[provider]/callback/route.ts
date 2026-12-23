@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { tokenHash } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { inOwner } from "@/lib/tenancy/session";
 import { complete, type Provider } from "@/lib/social/service";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,12 +14,17 @@ export async function GET(
     return new NextResponse(null, { status: 404 });
   let success = false;
   try {
-    await complete(
-      provider as Provider,
-      req.nextUrl.searchParams.get("state") || "",
-      req.cookies.get(`studio-social-${provider}`)?.value || "",
-      req.nextUrl.searchParams.get("code"),
-      req.nextUrl.searchParams.has("error"),
+    const state = req.nextUrl.searchParams.get("state") || "";
+    await inOwner(
+      () => db.socialOAuthState.findUnique({ where: { id: tokenHash(state) } }),
+      () =>
+        complete(
+          provider as Provider,
+          state,
+          req.cookies.get(`studio-social-${provider}`)?.value || "",
+          req.nextUrl.searchParams.get("code"),
+          req.nextUrl.searchParams.has("error"),
+        ),
     );
     success = true;
   } catch {

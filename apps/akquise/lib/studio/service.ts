@@ -1,3 +1,4 @@
+import { companyName, orgId } from "../tenancy/context";
 import {
   prepareDriveImages,
   readDriveImages,
@@ -23,7 +24,7 @@ import { audit } from "../workflow";
 import { PolicyError } from "../policy";
 import {
   briefingSchema,
-  ORG,
+  
   generatedPostSchema,
   type StudioSnapshot,
 } from "./input";
@@ -42,7 +43,7 @@ export async function studioState(actor: string, selectedSeriesId?: string) {
     await Promise.all([
       db.studioSeries.findMany({
         where: {
-          organizationId: ORG,
+          organizationId: orgId(),
           concept: { is: null },
           ...(selectedSeriesId ? { id: selectedSeriesId } : {}),
         },
@@ -63,7 +64,7 @@ export async function studioState(actor: string, selectedSeriesId?: string) {
       }),
       db.studioAsset.findMany({
         where: {
-          organizationId: ORG,
+          organizationId: orgId(),
           deletedAt: null,
           libraryItem: { is: { archivedAt: null } },
         },
@@ -80,10 +81,10 @@ export async function studioState(actor: string, selectedSeriesId?: string) {
           height: true,
         },
       }),
-      db.studioOrganization.findUniqueOrThrow({ where: { id: ORG } }),
+      db.studioOrganization.findUniqueOrThrow({ where: { id: orgId() } }),
       db.studioJob.findMany({
         where: {
-          organizationId: ORG,
+          organizationId: orgId(),
           series: { concept: { is: null } },
           ...(selectedSeriesId ? { seriesId: selectedSeriesId } : {}),
         },
@@ -107,7 +108,7 @@ export async function studioState(actor: string, selectedSeriesId?: string) {
         },
       }),
       db.campaign.findMany({
-        where: { organizationId: ORG },
+        where: { organizationId: orgId() },
         select: {
           id: true,
           title: true,
@@ -121,7 +122,7 @@ export async function studioState(actor: string, selectedSeriesId?: string) {
         select: { id: true, name: true },
       }),
       db.customer.findMany({
-        where: { organizationId: ORG, status: "ACTIVE" },
+        where: { organizationId: orgId(), status: "ACTIVE" },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       }),
@@ -157,7 +158,7 @@ export async function createSeries(actor: string, raw: unknown) {
         !(await tx.campaign.findFirst({
           where: {
             id: brief.campaignId,
-            organizationId: ORG,
+            organizationId: orgId(),
             customerId: brief.customerId,
           },
         }))
@@ -171,7 +172,7 @@ export async function createSeries(actor: string, raw: unknown) {
         !(await tx.customer.findFirst({
           where: {
             id: brief.customerId,
-            organizationId: ORG,
+            organizationId: orgId(),
             status: "ACTIVE",
           },
         }))
@@ -181,7 +182,7 @@ export async function createSeries(actor: string, raw: unknown) {
         (await tx.studioAsset.count({
           where: {
             id: { in: brief.referenceAssetIds },
-            organizationId: ORG,
+            organizationId: orgId(),
             deletedAt: null,
             mime: { startsWith: "image/" },
             libraryItem: { is: { archivedAt: null } },
@@ -190,14 +191,14 @@ export async function createSeries(actor: string, raw: unknown) {
       )
         throw new PolicyError("Referenz nicht zugänglich.", 403);
       const brandRecord = await tx.studioOrganization.findUniqueOrThrow({
-        where: { id: ORG },
+        where: { id: orgId() },
       });
       const brandProfile = brandDefaults(brandRecord.brand);
       const brandLogo = brandProfile.logoAssetId
         ? await tx.studioAsset.findFirst({
             where: {
               id: brandProfile.logoAssetId,
-              organizationId: ORG,
+              organizationId: orgId(),
               deletedAt: null,
             },
           })
@@ -206,7 +207,7 @@ export async function createSeries(actor: string, raw: unknown) {
         ? await tx.studioAsset.findFirst({
             where: {
               id: brandProfile.fontAssetId,
-              organizationId: ORG,
+              organizationId: orgId(),
               deletedAt: null,
               kind: "FONT",
             },
@@ -217,7 +218,7 @@ export async function createSeries(actor: string, raw: unknown) {
         (await tx.libraryItem.count({
           where: {
             id: { in: brief.libraryReferenceIds || [] },
-            organizationId: ORG,
+            organizationId: orgId(),
             archivedAt: null,
           },
         }))
@@ -232,12 +233,12 @@ export async function createSeries(actor: string, raw: unknown) {
           customerId: brief.customerId,
           briefing: json(storedBrief),
           ownerId: actor,
-          organizationId: ORG,
+          organizationId: orgId(),
         },
       });
       for (let i = 0; i < brief.count; i++) {
         const studio: StudioSnapshot = {
-          organizationId: ORG,
+          organizationId: orgId(),
           seriesId: series.id,
           brandVersion: "studio-v1",
           brandProfile,
@@ -382,7 +383,7 @@ export async function queueJob(actor: string, raw: unknown) {
     const old = existing.input as { request: unknown };
     await db.$transaction((tx) => hubActor(tx, actor));
     if (
-      existing.organizationId !== ORG ||
+      existing.organizationId !== orgId() ||
       (data.driveReferenceIds.length > 0 && existing.userId !== actor) ||
       digest(requestSchema.parse(old.request)) !== digest(data)
     )
@@ -394,14 +395,14 @@ export async function queueJob(actor: string, raw: unknown) {
     : undefined;
   return db.$transaction(async (tx) => {
     await hubActor(tx, actor);
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + ORG}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + orgId()}))`;
     const previous = await tx.studioJob.findUnique({
       where: { requestKey: data.requestKey },
     });
     if (previous) {
       const prev = previous.input as Record<string, unknown>;
       if (
-        previous.organizationId !== ORG ||
+        previous.organizationId !== orgId() ||
         (data.driveReferenceIds.length > 0 && previous.userId !== actor) ||
         digest(requestSchema.parse(prev.request)) !== digest(data)
       )
@@ -418,7 +419,7 @@ export async function queueJob(actor: string, raw: unknown) {
     if (conceptLink)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"concept:" + conceptLink.id}))`;
     const series = await tx.studioSeries.findFirst({
-      where: { id: data.seriesId, organizationId: ORG },
+      where: { id: data.seriesId, organizationId: orgId() },
       include: {
         concept: {
           include: { versions: { orderBy: { version: "desc" }, take: 1 } },
@@ -434,7 +435,7 @@ export async function queueJob(actor: string, raw: unknown) {
     if (data.newsletterEdit) {
       const target = data.newsletterEdit;
       const current = await tx.marketingContent.findFirst({
-        where: { id: target.id, organizationId: ORG, kind: "NEWSLETTER", studioSeriesId: series.id, archivedAt: null },
+        where: { id: target.id, organizationId: orgId(), kind: "NEWSLETTER", studioSeriesId: series.id, archivedAt: null },
         include: { versions: { where: { version: target.version } } },
       });
       if (!current || current.version !== target.version || !current.versions[0])
@@ -457,7 +458,7 @@ export async function queueJob(actor: string, raw: unknown) {
       const proposal = await tx.studioJob.findFirst({
         where: {
           id: data.replyToJobId,
-          organizationId: ORG,
+          organizationId: orgId(),
           seriesId: data.seriesId,
           kind: "CHAT",
           status: "SUCCEEDED",
@@ -511,7 +512,7 @@ export async function queueJob(actor: string, raw: unknown) {
       ? await tx.customer.findFirst({
           where: {
             id: conceptPayload.customerId,
-            organizationId: ORG,
+            organizationId: orgId(),
             status: "ACTIVE",
           },
           select: {
@@ -532,7 +533,7 @@ export async function queueJob(actor: string, raw: unknown) {
           document: conceptPayload,
           customer: conceptCustomer
             ? customerKnowledgeContext(conceptCustomer)
-            : { name: "Studiojeker" },
+            : { name: companyName() },
         }
       : undefined;
     const brief = briefingSchema.parse(series.briefing);
@@ -571,7 +572,7 @@ export async function queueJob(actor: string, raw: unknown) {
       (await tx.studioAsset.count({
         where: {
           id: { in: data.referenceIds },
-          organizationId: ORG,
+          organizationId: orgId(),
           deletedAt: null,
           mime: { startsWith: "image/" },
           libraryItem: { is: { archivedAt: null } },
@@ -582,7 +583,7 @@ export async function queueJob(actor: string, raw: unknown) {
     const since = new Date();
     since.setUTCHours(0, 0, 0, 0);
     const jobs = await tx.studioJob.findMany({
-      where: { organizationId: ORG, createdAt: { gte: since } },
+      where: { organizationId: orgId(), createdAt: { gte: since } },
     });
     const reserveUsd =
       data.kind !== "IMAGE" ? config.textReserve : config.imageReserve;
@@ -597,7 +598,7 @@ export async function queueJob(actor: string, raw: unknown) {
       );
     if (
       await tx.studioJob.count({
-        where: { organizationId: ORG, status: { in: ["QUEUED", "RUNNING"] } },
+        where: { organizationId: orgId(), status: { in: ["QUEUED", "RUNNING"] } },
       })
     )
       throw new PolicyError(
@@ -614,7 +615,7 @@ export async function queueJob(actor: string, raw: unknown) {
     const references = await tx.libraryItem.findMany({
       where: {
         id: { in: brief.libraryReferenceIds || [] },
-        organizationId: ORG,
+        organizationId: orgId(),
         archivedAt: null,
       },
       select: { id: true, title: true, kind: true, text: true },
@@ -642,7 +643,7 @@ export async function queueJob(actor: string, raw: unknown) {
       ? await tx.studioAsset.findMany({
           where: {
             id: { in: data.referenceIds },
-            organizationId: ORG,
+            organizationId: orgId(),
             deletedAt: null,
           },
           select: { id: true, sha256: true },
@@ -676,7 +677,7 @@ export async function queueJob(actor: string, raw: unknown) {
                 ),
             campaign: brief.campaignId
               ? await tx.campaign.findFirst({
-                  where: { id: brief.campaignId, organizationId: ORG },
+                  where: { id: brief.campaignId, organizationId: orgId() },
                   select: { title: true, goal: true, audience: true },
                 })
               : null,
@@ -686,7 +687,7 @@ export async function queueJob(actor: string, raw: unknown) {
             history: (
               await tx.studioJob.findMany({
                 where: {
-                  organizationId: ORG,
+                  organizationId: orgId(),
                   seriesId: series.id,
                   kind: "CHAT",
                   status: { in: ["SUCCEEDED", "APPLIED"] },
@@ -712,7 +713,7 @@ export async function queueJob(actor: string, raw: unknown) {
     const j = await tx.studioJob.create({
       data: {
         seriesId: series.id,
-        organizationId: ORG,
+        organizationId: orgId(),
         requestKey: data.requestKey,
         kind: data.kind,
         input: json(input),
@@ -741,9 +742,9 @@ export async function runJob(
 ) {
   const job = await db.$transaction(async (tx) => {
     await hubActor(tx, actor);
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + ORG}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-jobs:" + orgId()}))`;
     const j = await tx.studioJob.findFirst({
-      where: { id, organizationId: ORG },
+      where: { id, organizationId: orgId() },
     });
     if (!j || !j.seriesId)
       throw new PolicyError("Auftrag nicht zugänglich.", 403);
@@ -761,7 +762,7 @@ export async function runJob(
       );
     if (
       await tx.studioJob.count({
-        where: { organizationId: ORG, status: "RUNNING" },
+        where: { organizationId: orgId(), status: "RUNNING" },
       })
     )
       throw new PolicyError("Ein Auftrag läuft bereits.", 409);
@@ -803,7 +804,7 @@ export async function runJob(
       for (const ref of input.request.referenceIds) {
         if (
           !(await db.libraryItem.findFirst({
-            where: { assetId: ref, organizationId: ORG, archivedAt: null },
+            where: { assetId: ref, organizationId: orgId(), archivedAt: null },
           }))
         )
           throw new PolicyError("Bildreferenz nicht mehr verfügbar.");
@@ -877,7 +878,7 @@ export async function runJob(
           if (
             input.request.photoEdit &&
             !(await db.libraryItem.findFirst({
-              where: { assetId: ref, organizationId: ORG, archivedAt: null },
+              where: { assetId: ref, organizationId: orgId(), archivedAt: null },
             }))
           )
             throw new PolicyError("Ausgangsbild nicht mehr verfügbar.");
@@ -941,7 +942,7 @@ export async function runJob(
       );
       if (!a.reused)
         await db.libraryItem.updateMany({
-          where: { assetId: a.id, organizationId: ORG },
+          where: { assetId: a.id, organizationId: orgId() },
           data: {
             source: `KI-Auftrag ${job.id}; Modell ${job.model}`,
             description: input.request.photoEdit
@@ -991,7 +992,7 @@ export async function applyJob(actor: string, id: string) {
       await hubActor(tx, actor);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"studio-job:" + id}))`;
       const job = await tx.studioJob.findFirst({
-        where: { id, organizationId: ORG, status: "SUCCEEDED" },
+        where: { id, organizationId: orgId(), status: "SUCCEEDED" },
       });
       if (!job || !job.seriesId)
         throw new PolicyError(
@@ -1024,7 +1025,7 @@ export async function applyJob(actor: string, id: string) {
           c = await tx.marketingContent.findFirst({
             where: {
               id: t.id,
-              organizationId: ORG,
+              organizationId: orgId(),
               studioSeriesId: job.seriesId,
             },
             include: { versions: { orderBy: { version: "desc" }, take: 1 } },
@@ -1035,7 +1036,7 @@ export async function applyJob(actor: string, id: string) {
             409,
           );
         const p = contentInput.parse(c.versions[0].payload),
-          s = resultSnapshot(p.studio, job.seriesId, logoHash());
+          s = resultSnapshot(p.studio, job.seriesId, logoHash(), orgId());
         let updated: ContentInput;
         if (job.kind === "TEXT") {
           const post = generatedPostSchema.parse(result.posts[i]);
@@ -1088,7 +1089,7 @@ export async function cancelOrReconcile(actor: string, id: string) {
   return db.$transaction(async (tx) => {
     await hubActor(tx, actor);
     const job = await tx.studioJob.findFirst({
-      where: { id, organizationId: ORG },
+      where: { id, organizationId: orgId() },
     });
     if (!job || !job.seriesId)
       throw new PolicyError("Auftrag nicht zugänglich.", 403);
