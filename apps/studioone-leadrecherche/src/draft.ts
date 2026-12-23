@@ -1,9 +1,13 @@
-// Stufe E: individueller Mailentwurf je qualifiziertem Lead.
-// Nur belegte Angaben: Firmenname, Ort (Zefix), auf der eigenen Website
-// gefundene Leistungsbegriffe. Keine Promotion (am 30.11.2026 abgelaufen),
-// keine erfundenen Referenzen. Der Entwurf wird nie versendet.
+// Stufe E: individueller Mailentwurf je qualifiziertem Lead, mit
+// automatischer Qualitätskontrolle. Nur belegte Angaben: Firmenname, Ort
+// (Zefix), auf der eigenen Website gefundene Leistungsbegriffe, belegte
+// Ansprechperson. Promotionen nur, wenn zentral konfiguriert und am Tag gültig
+// (die Promotion bis 30.11.2026 ist abgelaufen). Kein Gratis-Monat.
+// Der Entwurf wird nie versendet.
+import { createHash } from "node:crypto";
 import { PRICE_CHF, type Industry } from "./domain.js";
 import { foldUmlauts } from "./normalize.js";
+import type { Promotion } from "./settings.js";
 
 export interface DraftInput {
   firstName: string;
@@ -13,6 +17,8 @@ export interface DraftInput {
   domain: string;
   industry: Industry;
   services: string[];
+  /** Gültige Promotion des Tages oder null. */
+  promotion?: Promotion | null;
 }
 
 export interface Draft {
@@ -44,28 +50,51 @@ export function shortName(organisation: string): string {
   return organisation.replace(/\s+(AG|GmbH|SA|Sàrl|Sagl|Genossenschaft|KlG|KG)$/i, "").trim() || organisation;
 }
 
+/** Wählt 2–3 Ideen, je Unternehmen unterschiedlich, aber reproduzierbar. */
+export function pickIdeas(industry: Industry, seed: string, count = 3): string[] {
+  const hash = createHash("sha256").update(seed).digest();
+  const n = industry.ideas.length;
+  const take = Math.min(count, n);
+  const start = hash[0] % n;
+  return Array.from({ length: take }, (_, k) => industry.ideas[(start + k) % n]);
+}
+
+function subjectFor(name: string, services: string[], place: string, seed: string): string {
+  const first = services[0] ?? "";
+  const variants = [
+    `${name}: ${listDe(services.slice(0, 2))} in ${place} sichtbar machen`,
+    `Bilder und Filme für ${name} in ${place}`,
+    `${first} bei ${name}: so wird Ihre Arbeit sichtbar`,
+  ];
+  const idx = createHash("sha256").update(`s:${seed}`).digest()[0] % variants.length;
+  return variants[idx];
+}
+
 export function buildDraft(input: DraftInput): Draft {
   const issues: string[] = [];
-  if (!input.firstName || !input.lastName) issues.push("Ansprechperson fehlt.");
   if (!input.services.length) issues.push("Kein belegter Leistungsbezug auf der Website.");
   if (!input.organisation) issues.push("Unternehmen fehlt.");
   const name = shortName(input.organisation);
   const services = listDe(input.services);
-  const ideas = input.industry.ideas;
-  const subject = `${name}: ${services || input.industry.label} in ${input.place} mit Foto, Film und Social Media sichtbar machen`;
+  const seed = `${input.organisation}|${input.domain}`;
+  const ideas = pickIdeas(input.industry, seed);
+  const person = `${input.firstName} ${input.lastName}`.trim();
+  const greeting = input.firstName && input.lastName ? `Guten Tag ${person}` : "Guten Tag";
+  const subject = subjectFor(name, input.services, input.place, seed);
   const serviceHook = services ? `${services} (belegt auf ${input.domain})` : "";
+  const promo = input.promotion ? ["", input.promotion.text] : [];
   const body = [
-    `Guten Tag ${input.firstName} ${input.lastName}`,
+    greeting,
     "",
-    `Auf ${input.domain} stellt die ${input.organisation} ihre Arbeit in den Bereichen ${services} vor. Genau solche Leistungen lassen sich mit guten Bildern und kurzen Filmen besonders überzeugend zeigen.`,
+    `Auf ${input.domain} stellt die ${input.organisation} ihre Arbeit in den Bereichen ${services} vor. Solche Leistungen lassen sich mit guten Bildern und kurzen Filmen besonders überzeugend zeigen.`,
     "",
     `Für die ${name} in ${input.place} sehen wir zum Beispiel:`,
-    `– Foto: ${ideas.foto}`,
-    `– Film: ${ideas.film}`,
-    `– Produkt: ${ideas.produkt}`,
-    `– Social Media: ${ideas.social}`,
+    ...ideas.map((idea) => `– ${idea.charAt(0).toUpperCase()}${idea.slice(1)}`),
     "",
-    `Studiojeker produziert Fotografie, Film, Produkt- und Social-Media-Content aus einer Hand, seit über 30 Jahren aus Feldbrunnen bei Solothurn. Mit dem Visibility Abo ab CHF ${PRICE_CHF} pro Monat entsteht daraus ein planbarer, regelmässiger Content-Fluss, ohne dass Ihr Team Zeit in die Umsetzung stecken muss.`,
+    `Der Nutzen für Sie: ${input.industry.benefit}`,
+    "",
+    `Studiojeker produziert seit 1992 Fotografie, Film, 3D und Social-Media-Content aus einer Hand, aus Feldbrunnen bei Solothurn. Mit dem Visibility Abo ab CHF ${PRICE_CHF} pro Monat entsteht daraus ein planbarer, regelmässiger Content-Fluss, ohne dass Ihr Team Zeit in die Umsetzung stecken muss.`,
+    ...promo,
     "",
     "Hätten Sie Lust auf ein unverbindliches Gespräch von 20 Minuten? Ich zeige Ihnen gerne, wie das für Ihr Unternehmen aussehen könnte.",
     "",
@@ -74,11 +103,68 @@ export function buildDraft(input: DraftInput): Draft {
     "Studiojeker GmbH | We create visibility",
     "www.studiojeker.ch",
   ].join("\n");
-  issues.push(...draftPolicyIssues(subject, body));
+  issues.push(...qualityIssues({ subject, body }, { firstName: input.firstName, lastName: input.lastName, organisation: input.organisation, services: input.services, industry: input.industry, promotion: input.promotion ?? null }));
   return { subject, body, serviceHook, complete: issues.length === 0, issues };
 }
 
-/** Sperren für unzulässige Inhalte: abgelaufene Promotion, Gratisangebote, ß. */
+export interface QualityEvidence {
+  firstName: string;
+  lastName: string;
+  organisation: string;
+  services: string[];
+  industry: Industry;
+  promotion: Promotion | null;
+}
+
+/** Begriffe der Studiojeker-Leistungen (siehe STUDIOJEKER_SERVICES in domain.ts). */
+const STUDIOJEKER_SERVICE_TERMS = /fotografie|film|video|3d-visualisierung|animation|ki-gestützte contentproduktion|immobilienkommunikation|arbeitgeberkommunikation|social-media|rundgäng|zeitraffer|packshot/i;
+
+/** Aussagen, die ohne Beleg nicht in einen Entwurf gehören. */
+const UNSUPPORTED =
+  /marktführer|führende[rn]?\s|nummer\s?1|die besten|einzigartig|preisgekrönt|award|ausgezeichnet als|zertifiziert|\d+\s?%\s|tausende|hunderte von kunden|wie (sie|ihr) wissen|referenzkunde/i;
+const PROMISES = /garantiert|garantie|sicher(e|er)? (mehr|umsatz|erfolg)|verdoppel|risikofrei|ohne risiko|in \d+ tagen|sofortige(n|r)? (ergebnis|erfolg)/i;
+
+/**
+ * Automatische Qualitätskontrolle eines Entwurfs: Pflichtinhalte, korrekte
+ * Anrede, keine unbelegten Aussagen, keine unzulässigen Versprechen, keine
+ * abgelaufene Promotion und kein Gratisangebot.
+ */
+export function qualityIssues(draft: { subject: string; body: string }, ev: QualityEvidence): string[] {
+  const issues: string[] = [];
+  const { subject, body } = draft;
+  const all = `${subject}\n${body}`;
+  const firstLine = body.split("\n")[0]?.trim() ?? "";
+  const person = `${ev.firstName} ${ev.lastName}`.trim();
+  if (ev.firstName && ev.lastName) {
+    if (firstLine !== `Guten Tag ${person}`) issues.push("Anrede entspricht nicht der belegten Ansprechperson.");
+  } else if (firstLine !== "Guten Tag") {
+    issues.push("Anrede nennt eine nicht belegte Person.");
+  }
+  if (/(sehr geehrte|liebe[r]?)\s/i.test(firstLine)) issues.push("Anrede nicht im vereinbarten Stil.");
+  if (!all.includes(shortName(ev.organisation))) issues.push("Kein konkreter Unternehmensbezug.");
+  if (!ev.services.length || !ev.services.some((s) => body.includes(s))) issues.push("Kein belegter Leistungsbezug im Text.");
+  const named = ev.industry.services.map(([, label]) => label).filter((label) => body.includes(label));
+  const unproven = named.filter((label) => !ev.services.includes(label));
+  if (unproven.length) issues.push(`Nicht belegte Leistungen genannt: ${unproven.join(", ")}.`);
+  const ideaLines = body.split("\n").filter((l) => l.startsWith("– "));
+  if (ideaLines.length < 2 || ideaLines.length > 3) issues.push("Es braucht zwei bis drei Kommunikationsideen.");
+  if (!ideaLines.every((l) => STUDIOJEKER_SERVICE_TERMS.test(l))) issues.push("Eine Idee ist keiner Studiojeker-Leistung zugeordnet.");
+  if (!/Der Nutzen für Sie:/.test(body)) issues.push("Konkreter Nutzen fehlt.");
+  if (!/Visibility Abo ab CHF 650 pro Monat/.test(body)) issues.push("Visibility Abo ab CHF 650 pro Monat fehlt.");
+  if (!/unverbindlich/i.test(body)) issues.push("Unverbindliche Einladung fehlt.");
+  if (!/Nora Jeker/.test(body) || !/Studiojeker GmbH/.test(body)) issues.push("Absenderin Nora Jeker, Studiojeker GmbH fehlt.");
+  if (/gratis|kostenlos|gratis-monat|probemonat|erster monat (frei|geschenkt)|geschenkt/i.test(all)) issues.push("Gratisangebot im Text.");
+  const promoText = ev.promotion?.text ?? "";
+  const withoutPromo = promoText ? all.replace(promoText, "") : all;
+  if (/promotion|aktion bis|rabatt|30\.\s?11\.|30\.\s?november/i.test(withoutPromo)) issues.push("Abgelaufene oder nicht konfigurierte Promotion im Text.");
+  if (UNSUPPORTED.test(all)) issues.push("Unbelegte Aussage im Text.");
+  if (PROMISES.test(all)) issues.push("Unzulässiges Versprechen im Text.");
+  if (/ß/.test(all)) issues.push("Text enthält ß statt ss.");
+  if (subject.length < 20 || subject.length > 140) issues.push("Betreffzeile hat keine sinnvolle Länge.");
+  return issues;
+}
+
+/** Kurzform für bestehende Aufrufer: Sperren ohne Personenbezug. */
 export function draftPolicyIssues(subject: string, body: string): string[] {
   const issues: string[] = [];
   const all = `${subject}\n${body}`;
@@ -86,8 +172,6 @@ export function draftPolicyIssues(subject: string, body: string): string[] {
   if (/ß/.test(all)) issues.push("Text enthält ß statt ss.");
   if (!/CHF 650 pro Monat/.test(body)) issues.push("Visibility Abo ab CHF 650 pro Monat fehlt.");
   if (!/unverbindlich/i.test(body)) issues.push("Unverbindliche Einladung fehlt.");
-  if (subject.length < 20 || subject.length > 180) issues.push("Betreffzeile hat keine sinnvolle Länge.");
-  if (!/Foto/.test(body) || !/Film/.test(body) || !/Produkt/.test(body) || !/Social Media/.test(body)) issues.push("Vorschläge für Foto, Film, Produkt und Social Media unvollständig.");
   return issues;
 }
 
