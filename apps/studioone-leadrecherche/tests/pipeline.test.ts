@@ -239,6 +239,9 @@ test("ohne Masterlisten-Abgleich keine Kontaktsuche, wenn Abgleich verlangt ist"
   await runDay(ctx);
   assert.equal(await db.lead.count(), 0);
   assert.ok((await db.company.count()) > 0, "Vorrat wird trotzdem aufgebaut");
+  const run = await db.run.findUniqueOrThrow({ where: { day: DAY } });
+  assert.equal(run.status, "PAUSED", "Lauf wartet auf den Abgleich statt mit Fehlmenge zu enden");
+  assert.match(run.pausedReason, /Masterliste/);
 });
 
 test("Prüffall: ähnliche Firmenschreibweise wird nicht recherchiert, bis entschieden ist", async () => {

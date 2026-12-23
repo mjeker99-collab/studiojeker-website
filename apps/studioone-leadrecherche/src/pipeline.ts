@@ -502,6 +502,15 @@ export async function maybeFinish(ctx: PipelineContext, day: string): Promise<bo
   const run = await prisma.run.findUnique({ where: { day } });
   if (!run || run.status !== "RUNNING") return false;
   const verified = await prisma.lead.count({ where: { day, verification: "VERIFIED" } });
+  if (ctx.config.requireMaster && !((run.checkpoint ?? {}) as { masterSynced?: boolean }).masterSynced) {
+    const busy = await prisma.job.count({ where: { day, status: { in: ["QUEUED", "RUNNING"] }, type: { in: ["POOL_PAGE", "DEDUPE_SYNC"] } } });
+    if (busy === 0) {
+      // Ohne Masterabgleich wird nicht recherchiert; der Lauf wartet statt mit Fehlmenge zu enden.
+      await prisma.run.update({ where: { day }, data: { status: "PAUSED", pausedReason: "Masterliste nicht verbunden: Google-Schlüssel fehlt oder ist ungültig. Die Kontaktsuche startet nach dem Abgleich." } });
+      await logEvent(ctx, day, "WARN", "RUN_WAIT_MASTER", "Lauf wartet auf den Masterlisten-Abgleich (Google-Schlüssel).");
+    }
+    return false;
+  }
   const pendingJobs = await prisma.job.count({ where: { day, status: { in: ["QUEUED", "RUNNING"] }, type: { in: ["RESEARCH_COMPANY", "POOL_PAGE", "DEDUPE_SYNC"] } } });
   if (verified >= run.target || pendingJobs === 0) {
     if (verified >= run.target) await releaseQueued(prisma, day);

@@ -234,6 +234,10 @@ test("Dienstkonto-Schlüssel wird robust gelesen, ohne Geheimnisse zu melden", a
   const key = { client_email: "bot@demo.iam.gserviceaccount.com", private_key: "-----BEGIN PRIVATE KEY-----\nABC\n-----END PRIVATE KEY-----\n" };
   const json = JSON.stringify(key);
   assert.equal(parseServiceAccount(json).clientEmail, key.client_email);
+  const { serviceAccountSource } = await import("../src/sheets.js");
+  const noFile = () => { throw new Error("fehlt"); };
+  assert.equal(serviceAccountSource({ GOOGLE_SERVICE_ACCOUNT_JSON: "/etc/secrets/x.json", "google-service-account.json": json }, noFile), json, "Schlüssel in falsch benannter Variable wird gefunden");
+  assert.equal(serviceAccountSource({ GOOGLE_SERVICE_ACCOUNT_JSON: json, "google-service-account.json": "df94zufall" }, noFile), json);
   assert.equal(parseServiceAccount(`'${json}'`).clientEmail, key.client_email);
   assert.equal(parseServiceAccount(Buffer.from(json).toString("base64")).clientEmail, key.client_email);
   assert.equal(parseServiceAccount("/etc/secrets/key.json", () => json).clientEmail, key.client_email);

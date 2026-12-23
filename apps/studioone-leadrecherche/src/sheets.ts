@@ -96,16 +96,33 @@ export function googleConfigProblem(env: NodeJS.ProcessEnv = process.env): strin
   if (!spreadsheetId) return "LEAD_SHEET_ID fehlt";
   if (!/^[\w-]+$/.test(spreadsheetId)) return "LEAD_SHEET_ID hat ein ungültiges Format";
   if (env.GOOGLE_CLIENT_EMAIL && env.GOOGLE_PRIVATE_KEY) return "";
-  if (!env.GOOGLE_SERVICE_ACCOUNT_JSON) return "GOOGLE_SERVICE_ACCOUNT_JSON fehlt";
-  return parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON).problem;
+  const raw = serviceAccountSource(env);
+  if (!raw) return "GOOGLE_SERVICE_ACCOUNT_JSON fehlt";
+  return parseServiceAccount(raw).problem;
+}
+
+/** Ort des Schlüssels: bevorzugt GOOGLE_SERVICE_ACCOUNT_JSON; ist dieser unbrauchbar, eine Alternative mit gültigem Schlüssel. */
+const KEY_CANDIDATES = ["GOOGLE_SERVICE_ACCOUNT_JSON", "google-service-account.json", "GOOGLE_SERVICE_ACCOUNT", "GOOGLE_CREDENTIALS_JSON"];
+export function serviceAccountSource(env: NodeJS.ProcessEnv = process.env, readFile?: (path: string) => string): string {
+  const values = KEY_CANDIDATES.map((k) => env[k]).filter((v): v is string => Boolean(v && v.trim()));
+  values.push("/etc/secrets/google-service-account.json");
+  const usable = values.find((v) => {
+    try {
+      return !parseServiceAccount(v, readFile).problem;
+    } catch {
+      return false;
+    }
+  });
+  return usable ?? env.GOOGLE_SERVICE_ACCOUNT_JSON ?? "";
 }
 
 export function googleConfigFromEnv(env: NodeJS.ProcessEnv = process.env): GoogleSheetsConfig | null {
   const spreadsheetId = env.LEAD_SHEET_ID || env.GOOGLE_SHEET_ID || "";
   let clientEmail = env.GOOGLE_CLIENT_EMAIL || "";
   let privateKey = env.GOOGLE_PRIVATE_KEY || "";
-  if (env.GOOGLE_SERVICE_ACCOUNT_JSON && (!clientEmail || !privateKey)) {
-    const parsed = parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON);
+  const source = serviceAccountSource(env);
+  if (source && (!clientEmail || !privateKey)) {
+    const parsed = parseServiceAccount(source);
     clientEmail ||= parsed.clientEmail;
     privateKey ||= parsed.privateKey;
   }
