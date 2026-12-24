@@ -277,3 +277,5 @@ export function siteLanguage(html: string): "de" | "fr" | "unknown" {
 }
 
 export const FRENCH_HINT = "Website französischsprachig – Entwurf auf Deutsch, Sprache vor Versand prüfen";
+
+export const FRENCH_EXCLUSION = "Ausgeschlossen: französischsprachige Website (Regel vom 24.12.2026)";

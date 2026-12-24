@@ -376,3 +376,20 @@ test("Branchenzuordnung v2: Vorrat wird einmal neu zugeordnet, recherchierte Fir
   assert.equal(rows["z:3"].industryKey, "dienstleistung");
   assert.equal(await reclassifyPool(ctx, DAY), 0, "nur einmal je Version");
 });
+
+test("Regel 24.12.2026: Leads mit französischsprachiger Website werden nachträglich ausgeschlossen", async () => {
+  const { excludeFrenchLeads } = await import("../src/pipeline.js");
+  const { FRENCH_HINT } = await import("../src/extract.js");
+  const ctx = context(db, fakeWeb({}));
+  const company = await db.company.create({ data: { sourceKey: "zefix:fr", source: "ZEFIX", sourceUrl: "https://x", name: "Novo Sàrl", nameNorm: "novo", regionKey: "biel", industryKey: "it", status: "DONE" } });
+  const base = { companyId: company.id, day: DAY, firstName: "Luc", lastName: "Novo", role: "CEO", organisation: "Novo Sàrl", place: "Evilard", regionLabel: "Biel und Seeland", regionKey: "biel", industryKey: "it", website: "https://novo.ch", sourceUrl: "https://novo.ch/about", checkedAt: new Date(), history: [], subject: "Betreff", body: "Text" };
+  await db.lead.create({ data: { ...base, researchId: "fr1", email: "luc@novo.ch", verification: "VERIFIED", verificationNote: `Adresse wörtlich; ${FRENCH_HINT}`, sheetsState: "PENDING" } });
+  await db.lead.create({ data: { ...base, researchId: "de1", email: "eva@novo.ch", verification: "VERIFIED", verificationNote: "Adresse wörtlich", sheetsState: "PENDING" } });
+  assert.equal(await excludeFrenchLeads(ctx, DAY), 1);
+  const fr = await db.lead.findUniqueOrThrow({ where: { email: "luc@novo.ch" } });
+  assert.equal(fr.verification, "EXCLUDED");
+  assert.equal(fr.sheetsState, "SKIPPED");
+  assert.equal((await db.lead.findUniqueOrThrow({ where: { email: "eva@novo.ch" } })).verification, "VERIFIED");
+  assert.equal((await db.company.findUniqueOrThrow({ where: { id: company.id } })).status, "EXCLUDED");
+  assert.equal(await excludeFrenchLeads(ctx, DAY), 0);
+});

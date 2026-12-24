@@ -17,7 +17,7 @@ import {
 import { activePromotion, loadSettings, quotasFor, type EngineSettings } from "./settings.js";
 import { fetchZefixPage, ZEFIX_ATTRIBUTION, ZEFIX_FILTER_VERSION } from "./sources/zefix.js";
 import { findWebsite, safeGet } from "./sources/website.js";
-import { contactLinks, extractContacts, FRENCH_HINT, pageText, siteLanguage, type PageInput } from "./extract.js";
+import { contactLinks, extractContacts, FRENCH_EXCLUSION, FRENCH_HINT, pageText, siteLanguage, type PageInput } from "./extract.js";
 import { admitLead, check, checkCompany, keysFor, similarCompany, storeExclusions, syncSheetTabs } from "./dedupe.js";
 import { buildDraft, evidencedServices } from "./draft.js";
 import { enqueue, type ClaimedJob } from "./queue.js";
@@ -201,7 +201,11 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
   const allText = pages.map((p) => pageText(p.html)).join("\n");
   const services = evidencedServices(industry, allText);
   const french = siteLanguage(site.match.homepage.text) === "fr";
-  if (french) step(FRENCH_HINT);
+  if (french) {
+    // Regel Martin 24.12.2026: französischsprachige Firmen ausschliessen; sie zählen nicht zum Tagesziel.
+    await finish("EXCLUDED", FRENCH_EXCLUSION, { website: site.match.url, domain: site.match.domain });
+    return;
+  }
 
   if (!contacts.length) {
     await finish("NO_CONTACT", "Keine persönliche Geschäftsadresse oder marketing@/kommunikation@ mit belegtem Namen gefunden.", { website: site.match.url, domain: site.match.domain });
@@ -259,7 +263,7 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
       sourceUrl: contact.sourceUrl,
       checkedAt: now,
       verification: verified ? "VERIFIED" : "OPEN",
-      verificationNote: verified ? `Adresse wörtlich auf ${contact.sourceUrl}; Firma per ${site.match.evidence}${contact.role ? "" : "; Funktion nicht veröffentlicht"}${french ? `; ${FRENCH_HINT}` : ""}` : `Fehlt: ${missing.join(" ")}`,
+      verificationNote: verified ? `Adresse wörtlich auf ${contact.sourceUrl}; Firma per ${site.match.evidence}${contact.role ? "" : "; Funktion nicht veröffentlicht"}` : `Fehlt: ${missing.join(" ")}`,
       serviceHook: draft.serviceHook,
       history: history as unknown as Prisma.InputJsonValue,
       subject: verified ? draft.subject : "",
@@ -448,10 +452,26 @@ export async function reclassifyPool(ctx: PipelineContext, day: string): Promise
   return changed;
 }
 
+/**
+ * Leads, die vor der Regel vom 24.12.2026 mit französischsprachiger Website aufgenommen wurden,
+ * nachträglich ausschliessen (zählen nicht mehr zum Tagesziel, werden nicht mehr geschrieben).
+ */
+export async function excludeFrenchLeads(ctx: PipelineContext, day: string): Promise<number> {
+  const prisma = ctx.prisma;
+  const leads = await prisma.lead.findMany({ where: { verification: "VERIFIED", verificationNote: { contains: FRENCH_HINT } }, select: { id: true, companyId: true, email: true } });
+  for (const lead of leads) {
+    await prisma.lead.update({ where: { id: lead.id }, data: { verification: "EXCLUDED", verificationNote: FRENCH_EXCLUSION, sheetsState: "SKIPPED" } });
+    if (lead.companyId) await prisma.company.updateMany({ where: { id: lead.companyId }, data: { status: "EXCLUDED", statusReason: FRENCH_EXCLUSION } });
+  }
+  if (leads.length) await logEvent(ctx, day, "INFO", "EXCLUDE_FR", `${leads.length} Leads mit französischsprachiger Website nachträglich ausgeschlossen.`);
+  return leads.length;
+}
+
 export async function startOrResume(ctx: PipelineContext, day: string, trigger: string): Promise<void> {
   const prisma = ctx.prisma;
   const settings = await loadSettings(prisma);
   await reclassifyPool(ctx, day);
+  await excludeFrenchLeads(ctx, day);
   const existing = await prisma.run.findUnique({ where: { day } });
   if (!existing) {
     await prisma.run.create({ data: { day, trigger, target: settings.dailyTarget, quotas: quotasFor(settings), checkpoint: { startedBy: trigger, regions: settings.regions, industries: settings.industries } } });
