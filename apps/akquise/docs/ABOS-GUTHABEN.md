@@ -33,11 +33,11 @@ Geschätzte Kosten, nicht gemessen. Vor dem Pilotbetrieb durch echte Messwerte e
 | --- | --- | --- |
 | Text | 5000 Tokens hinein, 1000 heraus (USD 2 / 10 pro Million) | rund USD 0.02 |
 | Recherche | 40 000 hinein, 5000 heraus, 5 Websuchen (USD 10 pro 1000) | rund USD 0.18 |
-| Bild | noch offen, Rechenwert | USD 0.08 |
+| Bild | vorsichtiger Rechenwert; Nachfolgemodell mittlere Qualität, quadratisch, laut Vergleichsseiten rund USD 0.043 | USD 0.08 |
 
 Damit kostet ein Guthaben den Betreiber rund USD 0.02 bis 0.023. Voll ausgeschöpft: Start rund USD 3.40, Business rund USD 9, Pro rund USD 23 pro Monat. Die Kostengrenze liegt bewusst darüber und fängt Ausreisser ab. Nicht enthalten: Server, Datenbank, Speicher, Zahlungsgebühren, Support, Mailversand.
 
-Das Bildmodell `gpt-image-1.5` ist laut Anbieter seit 1. Dezember 2026 abgeschaltet. Nachfolger und Preis sind vor dem Pilotbetrieb festzulegen.
+Das Bildmodell `gpt-image-1.5` ist laut Anbieter seit 1. Dezember 2026 abgeschaltet. Der Anbieter nennt `gpt-image-2.6-sunburst` und `-flare` als Nachfolger. Modell und Preis sind vor dem Pilotbetrieb festzulegen und mit echten Bildern zu prüfen.
 
 ## Mailversand für Kundenfirmen
 
