@@ -333,6 +333,8 @@ export async function anthropicResponses(
     content.push(...(last.content || []));
     for (const [key, value] of Object.entries(last.usage || {}))
       if (typeof value === "number") usage[key] = (usage[key] || 0) + value;
+    const searches = (last.usage?.server_tool_use as { web_search_requests?: number } | undefined)?.web_search_requests;
+    if (searches) usage.web_search_requests = (usage.web_search_requests || 0) + searches;
     if (last.stop_reason !== "pause_turn") break;
   }
   return {

@@ -7,7 +7,9 @@ import { PolicyError } from "@/lib/policy";
 import * as accounts from "@/lib/tenancy/accounts";
 import { multiTenant } from "@/lib/tenancy/context";
 import { demoLogin, demoPeople } from "@/lib/tenancy/demo";
+import * as sender from "@/lib/tenancy/sender";
 import { inSession } from "@/lib/tenancy/session";
+import { researchCompany } from "@/lib/tenancy/onboarding";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,6 +80,7 @@ async function handle(req: NextRequest, route: string): Promise<unknown> {
   const session = tokenHash((await cookies()).get(sessionCookieName())!.value);
   if (req.method === "GET") {
     if (route === "me") return accounts.accountState(user, session);
+    if (route === "sender/mailbox") return sender.testMailbox();
     if (route === "platform") return accounts.platformState(user);
   } else {
     const body = await readJson(req);
@@ -91,6 +94,13 @@ async function handle(req: NextRequest, route: string): Promise<unknown> {
       "team/revoke": () => accounts.revokeInvitation(user, body),
       "team/user": () => accounts.updateUser(user, body),
       company: () => accounts.saveCompany(user, body),
+      "company/research": () => researchCompany(user, body),
+      plan: () => accounts.requestPlan(user, body),
+      sender: () => sender.saveSender(user, body),
+      "sender/confirm": () => sender.confirmSender(user, body),
+      "sender/pause": () => sender.pauseSender(user, body),
+      "sender/remove": () => sender.removeSender(user),
+      "platform/limits": () => accounts.saveLimits(user, body),
       integration: () => accounts.saveIntegration(user, body),
       "integration/remove": () => accounts.removeIntegration(user, body),
       "platform/company": () => accounts.updateCompany(user, body),

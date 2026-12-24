@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { validateProduction } from "../lib/config.mjs";
 import { getPlan, plans } from "../lib/product/config";
+import { defaultLimits } from "../lib/product/limits";
 import { emptyKnowledge } from "../lib/customer-knowledge";
 import { emptyProfile } from "../lib/tenancy/profile";
 import { multiTenant, orgId, runAsTenant, type Tenant } from "../lib/tenancy/context";
@@ -34,6 +35,9 @@ const tenant = (organizationId: string, role: Tenant["role"]): Tenant => ({
   knowledge: emptyKnowledge,
   profile: emptyProfile,
   integrations: {},
+  subscription: { state: "ACTIVE", trialEndsAt: null, endsAt: null },
+  limits: defaultLimits,
+  mail: null,
 });
 
 test("Mandantenbetrieb startet nur in der isolierten Testumgebung", () => {

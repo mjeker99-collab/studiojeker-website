@@ -53,7 +53,7 @@ const senderLines = (sender: MailSender) =>
     sender.website,
     sender.claim,
   ].filter(Boolean);
-function companyMessage(body: string, preview: boolean, sender: MailSender) {
+function companyMessage(body: string, preview: boolean, sender: MailSender, unsubscribe = "") {
   const lines = senderLines(sender);
   const normalized = body.replace(/\r\n?/g, "\n").trim();
   const closing =
@@ -70,11 +70,16 @@ function companyMessage(body: string, preview: boolean, sender: MailSender) {
   }
   const block = (value: string) =>
     `<div style="margin:0 0 20px;line-height:1.6;overflow-wrap:anywhere">${renderMailContent(value, preview).html}</div>`;
+  // The preview shows the line without a link; the real link is personal and added when sending.
+  const optOut = `Keine weiteren Mails von ${sender.company}?`;
+  const optOutHtml = unsubscribe
+    ? `<a href="${escapeHtml(unsubscribe)}" style="color:#666666">Abmelden</a>`
+    : "Abmelden";
   return {
-    text: [renderMailContent(before).text, lines.join("\n"), renderMailContent(after).text]
+    text: [renderMailContent(before).text, lines.join("\n"), renderMailContent(after).text, `${optOut} Abmelden${unsubscribe ? `: ${unsubscribe}` : ""}`]
       .filter(Boolean)
       .join("\n\n"),
-    html: `<div style="background:#ffffff;color:#333333;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;text-align:left">${block(before)}<p style="margin:0 0 20px;font-size:14px;line-height:21px"><strong>${escapeHtml(lines[0] || "")}</strong>${lines.slice(1).map((line) => `<br>${escapeHtml(line)}`).join("")}</p>${after ? block(after) : ""}</div>`,
+    html: `<div style="background:#ffffff;color:#333333;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;text-align:left">${block(before)}<p style="margin:0 0 20px;font-size:14px;line-height:21px"><strong>${escapeHtml(lines[0] || "")}</strong>${lines.slice(1).map((line) => `<br>${escapeHtml(line)}`).join("")}</p>${after ? block(after) : ""}<p style="margin:0;font-size:12px;line-height:18px;color:#666666">${escapeHtml(optOut)} ${optOutHtml}</p></div>`,
   };
 }
 
@@ -97,9 +102,9 @@ export function signatureParts(body: string) {
   return { before: before.trim(), after: tail.join("\n").trim() };
 }
 
-export function signedMessage(body: string, preview = false) {
+export function signedMessage(body: string, preview = false, unsubscribe = "") {
   const sender = currentSender();
-  if (sender) return companyMessage(body, preview, sender);
+  if (sender) return companyMessage(body, preview, sender, unsubscribe);
   const { before, after } = signatureParts(body);
   const src = (index: number) =>
     preview

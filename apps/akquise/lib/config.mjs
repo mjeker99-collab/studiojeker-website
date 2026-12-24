@@ -98,7 +98,8 @@ export function validateProduction(env = process.env) {
     if (
       env.MAIL_MODE !== "disabled" ||
       env.ENABLE_EMAIL_SENDING !== "false" ||
-      env.SMTP_CONFIGURATION_CONFIRMED !== "false"
+      env.SMTP_CONFIGURATION_CONFIRMED !== "false" ||
+      env.CUSTOMER_MAIL_SENDING === "true"
     )
       throw new Error("In der Testumgebung ist jeder Versand deaktiviert.");
     for (const key of [

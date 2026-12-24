@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isolatedTestEnvironment } from "../config.mjs";
-import { isOperator, multiTenant } from "../tenancy/context";
+import { getPlan } from "../product/config";
+import { currentTenant, isOperator, multiTenant } from "../tenancy/context";
 import { ANTHROPIC_DEFAULT_TEXT_MODEL, textProvider } from "../ai/anthropic";
 // Without an own logo a customer company gets an empty area, never ours.
 const emptyLogo = Buffer.from(
@@ -26,6 +27,7 @@ export function studioConfig() {
   const anthropicKey = process.env.ANTHROPIC_API_KEY || "";
   const textKey =
     provider === "simulated" ? "simulated" : provider === "anthropic" ? anthropicKey : key;
+  const tenant = multiTenant() && !isOperator() ? currentTenant() : null;
   const enabled = process.env.CONTENT_AI_ENABLED === "true";
   const s3 = !!(
     process.env.STUDIO_S3_ENDPOINT &&
@@ -45,7 +47,9 @@ export function studioConfig() {
         ? process.env.ANTHROPIC_TEXT_MODEL || ANTHROPIC_DEFAULT_TEXT_MODEL
         : process.env.CONTENT_TEXT_MODEL || "gpt-4.1-mini",
     imageModel: process.env.CONTENT_IMAGE_MODEL || "gpt-image-1.5",
-    dailyRequests: number("CONTENT_DAILY_REQUEST_LIMIT", 20, 1000),
+    dailyRequests: tenant
+      ? tenant.limits.plans[getPlan(tenant.plan).id].perDay
+      : number("CONTENT_DAILY_REQUEST_LIMIT", 20, 1000),
     dailyBudget: number("CONTENT_DAILY_BUDGET_USD", 5, 1000),
     textReserve: number("CONTENT_TEXT_RESERVE_USD", 0.1, 100),
     imageReserve: number("CONTENT_IMAGE_RESERVE_USD", 0.25, 100),
@@ -59,7 +63,7 @@ export function studioConfig() {
           ? "LOCAL"
         : "DISCONNECTED",
     connected: enabled && !!textKey,
-    imageConnected: enabled && !!key,
+    imageConnected: enabled && (!!key || provider === "simulated"),
   };
 }
 export function publicConfig() {

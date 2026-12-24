@@ -7,5 +7,5 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Firma und Konto · StudioONE" };
 export default function Page() {
   if (!multiTenant()) notFound();
-  return <Account plans={plans.map(({ id, name, users }) => ({ id, name, users }))} />;
+  return <Account plans={plans.map(({ id, name, users, monthlyChf }) => ({ id, name, users, monthlyChf }))} />;
 }

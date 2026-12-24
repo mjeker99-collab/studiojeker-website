@@ -1,3 +1,4 @@
+import { reserveCredits } from "../tenancy/subscription";
 import { companyName, multiTenant, orgId } from "../tenancy/context";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -396,8 +397,10 @@ export async function assistWebsite(
         reply: suggestionSchema.parse(j.result).reply,
       })),
     };
+    const charge = await reserveCredits(tx, "TEXT", reserveUsd);
     const job = await tx.studioJob.create({
       data: {
+        ...charge,
         organizationId: orgId(),
         requestKey: input.requestKey,
         kind,

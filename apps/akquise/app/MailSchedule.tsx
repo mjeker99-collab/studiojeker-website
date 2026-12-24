@@ -1,5 +1,5 @@
 "use client";
-import { senderLabel } from "../lib/workspace-company";
+import { isCustomerCompany, mailSimulated, senderLabel, sentLabel } from "../lib/workspace-company";
 import { useEffect, useState } from "react";
 import {
   insideMailWindow,
@@ -54,7 +54,9 @@ type Candidate = {
 const labels: Record<string, string> = {
   QUEUED: "Eingeplant",
   SENDING: "Versand läuft",
-  SENT: "Versandt",
+  get SENT() {
+    return sentLabel();
+  },
   SKIPPED: "Übersprungen",
   CANCELLED: "Entfernt",
   BLOCKED: "Prüfung nötig",
@@ -235,7 +237,9 @@ export default function MailSchedule({
   const waiting = !data
     ? "Status wird geladen …"
     : !data.productionReady
-      ? "Produktionsversand ist deaktiviert."
+      ? isCustomerCompany()
+        ? "Der Versand ist nicht aktiv. Absender und Versandstopp findest du unter «Firma und Konto», Mailversand."
+        : "Produktionsversand ist deaktiviert."
       : !data.schedule.enabled
         ? "Versand ist pausiert."
         : !data.workerHealthy
@@ -247,7 +251,7 @@ export default function MailSchedule({
               ? "Keine weiteren Mails eingeplant."
               : !insideMailWindow(data.schedule)
                 ? "Wartet auf das nächste Versandfenster."
-                : `Versand läuft einzeln im wechselnden Abstand von ${mailGapRange(data.schedule.intervalMinutes).min}–${mailGapRange(data.schedule.intervalMinutes).max} Minuten. Der Status wird alle 30 Sekunden aktualisiert.`;
+                : `${mailSimulated() ? "Simulierter Versand" : "Versand"} läuft einzeln im wechselnden Abstand von ${mailGapRange(data.schedule.intervalMinutes).min}–${mailGapRange(data.schedule.intervalMinutes).max} Minuten. Der Status wird alle 30 Sekunden aktualisiert.`;
   const nextSlot =
     data &&
     data.schedule.enabled &&

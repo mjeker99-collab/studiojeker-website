@@ -53,7 +53,8 @@ export default function Dashboard({
     },
   ].filter(
     ({ label }) =>
-      label !== "Newsletter erstellen" || sectionAvailable("Newsletter"),
+      (label !== "Newsletter erstellen" || sectionAvailable("Newsletter")) &&
+      (label !== "Neue Kunden gewinnen" || sectionAvailable("Mail-Studio")),
   );
   useEffect(() => {
     const controller = new AbortController();

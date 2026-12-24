@@ -61,6 +61,8 @@ Object.assign(process.env, {
   AI_TEXT_PROVIDER: "simulated",
   STUDIO_LOCAL_ASSETS: "true",
   PRODUCT_SITE_ENABLED: "true",
+  // Angezeigt auf jeder Seite, damit niemand den Neustart für Datenverlust hält.
+  TEST_DATA_SINCE: new Date().toISOString(),
 });
 configureRender();
 const run = (...args) => {

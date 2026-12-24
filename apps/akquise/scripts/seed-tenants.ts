@@ -8,6 +8,7 @@ import { hashPassword } from "../lib/auth";
 import { isolatedTestEnvironment } from "../lib/config.mjs";
 import { db } from "../lib/db";
 import { personKey } from "../lib/policy";
+import { createSeries } from "../lib/studio/service";
 import { storeAsset } from "../lib/studio/assets";
 import { multiTenant, runAsSystem, runAsTenant } from "../lib/tenancy/context";
 import { demoCompanies, demoOperator } from "../lib/tenancy/demo-data";
@@ -32,6 +33,12 @@ async function people(organizationId: string, list: (typeof demoCompanies)[numbe
       });
     });
 }
+await runAsSystem(async () => {
+  if (await db.studioOrganization.findUnique({ where: { id: demoOperator.id } })) return;
+  await db.studioOrganization.create({
+    data: { id: demoOperator.id, name: demoOperator.name, plan: "pro", brand: {} },
+  });
+});
 await people(demoOperator.id, demoOperator.people);
 
 for (const company of demoCompanies) {
@@ -72,6 +79,13 @@ for (const company of demoCompanies) {
         notes: "ERFUNDENE TESTDATEN. Keine reale Person oder Organisation.",
       })),
     });
+    // Verified and simulated. Open around the clock, so that sending can be tried at any time.
+    await db.mailSender.create({
+      data: { address: company.profile.senderEmail, transport: "SIMULATED", status: "VERIFIED", verifiedAt: new Date(), updatedBy: admin.id },
+    });
+    await db.mailSchedule.create({
+      data: { id: company.id, weekdaysOnly: false, startHour: 0, endHour: 24, intervalMinutes: 1 },
+    });
     const campaign = await db.campaign.create({
       data: {
         ...company.campaign,
@@ -80,26 +94,21 @@ for (const company of demoCompanies) {
         ownerId: admin.id,
       },
     });
-    await db.studioSeries.create({
-      data: {
-        title: company.series.title,
-        ownerId: admin.id,
-        briefing: {
-          title: company.series.title,
-          topic: company.series.topic,
-          offer: company.knowledge.offers,
-          goal: company.campaign.goal,
-          audience: company.campaign.audience,
-          tone: company.knowledge.voice,
-          channels: ["INSTAGRAM", "LINKEDIN"],
-          count: 1,
-          formats: ["1:1"],
-          campaignId: campaign.id,
-          customerId: null,
-          referenceAssetIds: [],
-          workspace: "CONTENT_DRAFT",
-        },
-      },
+    // With real posts, so that texts and images can be tried right away.
+    await createSeries(admin.id, {
+      title: company.series.title,
+      topic: company.series.topic,
+      offer: company.knowledge.offers,
+      goal: company.campaign.goal,
+      audience: company.campaign.audience,
+      tone: company.knowledge.voice,
+      channels: ["INSTAGRAM", "LINKEDIN"],
+      count: 1,
+      formats: ["1:1"],
+      campaignId: campaign.id,
+      customerId: null,
+      referenceAssetIds: [],
+      workspace: "CONTENT_DRAFT",
     });
     await db.libraryItem.create({
       data: { kind: "TEXT", title: `Notiz ${company.profile.senderName}`, text: company.note, rights: "Testdaten" },

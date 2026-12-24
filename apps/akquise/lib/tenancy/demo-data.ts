@@ -1,5 +1,4 @@
 import type { UserRole } from "@prisma/client";
-import { OPERATOR_ORG } from "./mode.mjs";
 import { emptyKnowledge, type CustomerKnowledge } from "../customer-knowledge";
 import type { CompanyProfile } from "./profile";
 
@@ -85,8 +84,10 @@ export const demoCompanies: DemoCompany[] = [
     color: "#0b6e86",
   },
 ];
+/** Plattform-Administration der Testumgebung. Bewusst nicht in der Firma Studiojeker. */
 export const demoOperator = {
-  id: OPERATOR_ORG,
+  id: "test_plattform",
+  name: "Plattformbetrieb (Test)",
   people: [{ name: "Paula Plattform", email: "paula@studioone.example", role: "PLATFORM_ADMIN" as UserRole }],
 };
 export const demoOrganizationIds = [...demoCompanies.map((c) => c.id), demoOperator.id];

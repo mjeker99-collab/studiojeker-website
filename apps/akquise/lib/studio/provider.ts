@@ -5,7 +5,8 @@ import { agencyGuidance } from "../concepts/agency";
 import { generatedPostSchema, type Briefing } from "./input";
 import { studioConfig } from "./config";
 import { companyName } from "../tenancy/context";
-import { simulatedResponse, withCompanyProfile } from "../tenancy/ai";
+import { simulatedImage, simulatedResponse, withCompanyProfile } from "../tenancy/ai";
+import { assertChargedJob, recordCost } from "../tenancy/subscription";
 import { AnthropicFailure, anthropicResponses, type ResponsesBody } from "../ai/anthropic";
 export class ProviderFailure extends Error {
   constructor(
@@ -43,17 +44,32 @@ export interface AIProvider {
  * Zentrale KI-Anfrage. Textanfragen («responses») gehen je nach
  * AI_TEXT_PROVIDER an Claude oder OpenAI; Bildanfragen immer an OpenAI.
  */
-export async function openAIRequest(
+export async function openAIRequest(path: string, body: BodyInit, json: boolean) {
+  const config = studioConfig();
+  try {
+    await assertChargedJob();
+  } catch (e) {
+    throw new ProviderFailure(false, e instanceof Error ? e.message : "KI-Anfrage verweigert.");
+  }
+  const response = await providerRequest(config, path, body, json);
+  // Recorded before the answer is checked: an unusable answer costs us, not the customer.
+  await recordCost(
+    path === "responses" ? config.textModel : config.imageModel,
+    (response.data as { usage?: unknown }).usage,
+  );
+  return response;
+}
+async function providerRequest(
+  config: ReturnType<typeof studioConfig>,
   path: string,
   body: BodyInit,
   json: boolean,
 ) {
-  const config = studioConfig();
   // Single place for all text requests: exactly the profile of this company.
   if (path === "responses") body = withCompanyProfile(body as string);
-  if (path === "responses" && config.textProvider === "simulated")
+  if (config.textProvider === "simulated")
     try {
-      return await simulatedResponse(body as string);
+      return path === "responses" ? await simulatedResponse(body as string) : await simulatedImage();
     } catch (e) {
       throw new ProviderFailure(false, e instanceof Error ? e.message : "Nicht simuliert.");
     }

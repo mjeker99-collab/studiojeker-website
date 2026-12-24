@@ -1,3 +1,4 @@
+import { reserveCredits } from "../tenancy/subscription";
 import { orgId } from "../tenancy/context";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
@@ -88,8 +89,10 @@ export async function assistCustomer(
         "Ein KI-Auftrag wartet oder läuft bereits. Bitte zuerst abschliessen.",
         409,
       );
+    const charge = await reserveCredits(tx, input.mode === "RESEARCH" ? "RESEARCH" : "TEXT", reserveUsd);
     const job = await tx.studioJob.create({
       data: {
+        ...charge,
         organizationId: orgId(),
         requestKey: input.requestKey,
         kind,

@@ -1911,3 +1911,6 @@ button.dashboard-status:hover { background: #f2f8fd; border-color: var(--cyan); 
 @media(max-width:600px) { .library-folder-grid { grid-template-columns:1fr; } .library-move { align-items:stretch; flex-direction:column; } }
 
 .sidebar .company-link { display: block; padding: 12px; min-height: 44px; box-sizing: border-box; text-decoration: none; }
+.test-banner { background: #fff4cc; color: #3d3000; padding: 10px 16px; font-size: 14px; line-height: 1.45; border-bottom: 1px solid #e6cf7a; }
+.workspace-notice { background: #fff4cc; color: #3d3000; border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; }
+.credit-link { color: inherit; font-size: 14px; padding: 10px 0; white-space: nowrap; }

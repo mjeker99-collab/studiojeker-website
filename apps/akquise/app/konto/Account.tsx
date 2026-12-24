@@ -2,11 +2,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { knowledgeFields, type CustomerKnowledge } from "@/lib/customer-knowledge";
 import type { CompanyProfile } from "@/lib/tenancy/profile";
+import type { Limits } from "@/lib/product/limits";
+import Companies from "./Companies";
+import { Mailing, Setup, Subscription } from "./Plan";
+import TestBanner, { type TestNotice } from "./TestBanner";
 import { account, fields, PasswordField, useAction } from "./ui";
 
 type Role = "PLATFORM_ADMIN" | "ORG_ADMIN" | "MEMBER";
 type Member = { id: string; name: string; email?: string; role: Role; active: boolean; mfa?: boolean };
-type State = {
+export type State = {
   company: { id: string; name: string; revision: number; profile: CompanyProfile; knowledge: CustomerKnowledge };
   plan: { id: string; name: string; users: number };
   me: { id: string; name: string; email: string; role: Role; mfa: boolean; recoveryCodes: number };
@@ -18,23 +22,57 @@ type State = {
   sessions: { key: string; createdAt: string; userAgent: string | null; current: boolean }[];
   integrations: { provider: string; label: string }[];
   sandbox: boolean;
+  test: TestNotice;
+  subscription: {
+    state: string;
+    trialEndsAt: string | null;
+    endsAt: string | null;
+    problem: string | null;
+    request: Request | null;
+    features: { key: string; label: string; included: boolean; planned: boolean }[];
+  } | null;
+  credits: {
+    included: number;
+    extra: number;
+    total: number;
+    used: number;
+    left: number;
+    units: { label: string; jobs: number; credits: number }[];
+    failed: number;
+    cost: Limits["cost"];
+    renewsAt: string;
+    simulated: boolean;
+  } | null;
+  mail: {
+    simulated: boolean;
+    released: boolean;
+    sender: { address: string; host: string; status: string; paused: boolean; verifiedAt: string | null } | null;
+  } | null;
+  setup: { area: string; label: string; done: boolean }[] | null;
 };
-type Plan = { id: string; name: string; users: number };
-type Company = { id: string; name: string; status: string; plan: string; users: number; limit: number };
+export type Request = { type: "PLAN" | "CANCEL"; plan?: string; at: string };
+export type Plan = { id: string; name: string; users: number; monthlyChf: number };
 const roles: Record<Role, string> = {
   PLATFORM_ADMIN: "Plattform-Administration",
   ORG_ADMIN: "Firmen-Administration",
   MEMBER: "Mitarbeit",
 };
-const areas = ["Firmenprofil", "Team", "Verbindungen", "Sicherheit", "Kundenfirmen"] as const;
+const areas = ["Einrichtung", "Firmenprofil", "Team", "Abo", "Mailversand", "Verbindungen", "Sicherheit", "Kundenfirmen"] as const;
 type Area = (typeof areas)[number];
-const date = (value: string) =>
+export const date = (value: string) =>
   new Date(value).toLocaleString("de-CH", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Zurich" });
 
 export default function Account({ plans }: { plans: Plan[] }) {
   const [state, setState] = useState<State | null>(null);
   const [failed, setFailed] = useState("");
   const [area, setArea] = useState<Area>("Firmenprofil");
+  useEffect(() => {
+    // Direkter Sprung aus dem Arbeitsbereich, z. B. /konto?bereich=abo
+    const wanted = new URLSearchParams(window.location.search).get("bereich");
+    const found = areas.find((a) => a.toLowerCase() === wanted);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Adresszeile gibt es erst im Browser
+    if (found) setArea(found);
+  }, []);
   const reload = useCallback(async () => {
     try {
       setState(await account<State>("me"));
@@ -65,9 +103,15 @@ export default function Account({ plans }: { plans: Plan[] }) {
       </main>
     );
   const visible = areas.filter(
-    (a) => (a !== "Kundenfirmen" || state.platform) && (a !== "Verbindungen" || state.admin),
+    (a) =>
+      (a !== "Kundenfirmen" || state.platform) &&
+      (a !== "Verbindungen" || state.admin) &&
+      (!["Einrichtung", "Abo"].includes(a) || state.subscription) &&
+      (a !== "Mailversand" || (state.mail && state.subscription?.features.some((f) => f.key === "acquisition" && f.included))),
   );
   return (
+    <>
+    <TestBanner test={state.test} />
     <main className="konto">
       <header>
         <div>
@@ -95,11 +139,15 @@ export default function Account({ plans }: { plans: Plan[] }) {
       {area === "Team" && <Team state={state} reload={reload} />}
       {area === "Verbindungen" && <Connections state={state} reload={reload} />}
       {area === "Sicherheit" && <Security state={state} reload={reload} />}
-      {area === "Kundenfirmen" && <Companies plans={plans} />}
+      {area === "Einrichtung" && <Setup state={state} open={(a) => setArea(a as Area)} reload={reload} />}
+      {area === "Abo" && <Subscription state={state} plans={plans} reload={reload} />}
+      {area === "Mailversand" && <Mailing state={state} reload={reload} />}
+      {area === "Kundenfirmen" && <Companies plans={plans} own={state.company.id} />}
     </main>
+    </>
   );
 }
-type Props = { state: State; reload: () => Promise<void> };
+export type Props = { state: State; reload: () => Promise<void> };
 
 const profileLabels: [keyof CompanyProfile, string, string][] = [
   ["senderName", "Absendername", "name"],
@@ -362,8 +410,6 @@ function Connections({ state, reload }: Props) {
         </form>
       )}
       {result}
-      <h3>Eigener Mailversand</h3>
-      <p>In Vorbereitung. Bis dahin bereitest du Mails vor, versendet wird nichts.</p>
       <h3>Facebook, Instagram und LinkedIn</h3>
       <p>
         {state.sandbox
@@ -499,71 +545,5 @@ function Security({ state, reload }: Props) {
         {sessions.result}
       </section>
     </>
-  );
-}
-function Companies({ plans }: { plans: Plan[] }) {
-  const { busy, run, result, setError } = useAction();
-  const [list, setList] = useState<Company[] | null>(null);
-  const load = useCallback(
-    async () => setList((await account<{ companies: Company[] }>("platform")).companies),
-    [],
-  );
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- lädt den Stand vom Server
-    load().catch((e) => setError(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- einmal beim Öffnen
-  }, []);
-  const change = (body: object, text: string) =>
-    void run(async () => {
-      await account("platform/company", body);
-      await load();
-      return text;
-    });
-  return (
-    <section className="panel">
-      <h2>Kundenfirmen</h2>
-      <p className="muted">Du siehst Firmen, Abos und Benutzerzahlen. Inhalte der Kunden sind hier nicht einsehbar.</p>
-      {result}
-      <ul className="konto-rows">
-        {list?.map((c) => (
-          <li key={c.id}>
-            <div>
-              <strong>{c.name}</strong>
-              <small>
-                {c.users} von {c.limit} Benutzern{c.status === "SUSPENDED" && " · gesperrt"}
-              </small>
-            </div>
-            <div className="actions">
-              <select
-                aria-label={`Abo von ${c.name}`}
-                value={c.plan}
-                disabled={busy}
-                onChange={(e) => change({ id: c.id, plan: e.target.value }, `Abo von ${c.name} geändert.`)}
-              >
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              {c.id !== "studiojeker" && (
-                <button
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    change(
-                      { id: c.id, status: c.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED" },
-                      c.status === "SUSPENDED" ? `${c.name} ist wieder aktiv.` : `${c.name} ist gesperrt. Die Daten bleiben erhalten.`,
-                    )
-                  }
-                >
-                  {c.status === "SUSPENDED" ? "Entsperren" : "Sperren"}
-                </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

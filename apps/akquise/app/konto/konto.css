@@ -38,3 +38,17 @@
 .konto .panel h2 { margin-bottom: 8px; }
 .konto .panel h2 + .muted, .konto .panel h2 + p { margin: 0 0 20px; }
 .konto .panel h3 { margin: 24px 0 6px; }
+.konto-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.konto-actions button { min-height: 44px; }
+.konto label.konto-check { display: flex; gap: 10px; align-items: flex-start; }
+.konto label.konto-check input { width: 22px; min-height: 22px; flex: none; margin: 0; }
+.konto fieldset { border: 0; border-top: 1px solid var(--line); padding: 16px 0 0; margin: 0; }
+.konto legend { font-weight: 600; padding: 0 10px 0 0; }
+.credit-number { font-size: 18px; margin: 0 0 8px; }
+.credit-number strong { font-size: 34px; }
+.credit-bar { width: 100%; height: 14px; accent-color: #007c8a; }
+.feature-list { list-style: none; padding: 0; margin: 0 0 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px 20px; }
+.feature-list .off { color: var(--muted); }
+.test-mail { border-top: 1px solid var(--line); padding: 14px 0; overflow-wrap: anywhere; }
+.test-mail summary { cursor: pointer; min-height: 44px; }
+.konto-card .test-banner { border-radius: 10px; margin: 0 0 24px; }
