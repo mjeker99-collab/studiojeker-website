@@ -52,3 +52,7 @@
 .test-mail { border-top: 1px solid var(--line); padding: 14px 0; overflow-wrap: anywhere; }
 .test-mail summary { cursor: pointer; min-height: 44px; }
 .konto-card .test-banner { border-radius: 10px; margin: 0 0 24px; }
+.konto .panel .konto-done, .konto .panel > button { margin: 14px 0; }
+.konto .credit-bar { display: block; margin: 0 0 12px; }
+.konto .konto-rows .konto-done { margin: 10px 0 0; }
+.konto .panel > p + .konto-rows { margin-top: 16px; }

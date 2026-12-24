@@ -317,7 +317,8 @@ export async function accountState(actor: Actor, currentSession: string) {
           request: org.planRequest as PlanRequest | null,
           features: (Object.keys(features) as FeatureKey[])
             .filter((key) => plans.some((p) => planFeatures(p).includes(key)))
-            .map((key) => ({ key, label: features[key].label, included: included.has(key), planned: features[key].status === "planned" })),
+            // Newsletter: gebaut für Studiojeker, für Kundenfirmen noch nicht freigeschaltet.
+            .map((key) => ({ key, label: features[key].label, included: included.has(key), planned: features[key].status === "planned" || key === "newsletter" })),
         }
       : null,
     credits: await creditSummary(),

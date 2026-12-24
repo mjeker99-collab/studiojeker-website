@@ -10,7 +10,7 @@ import { PrismaClient } from "@prisma/client";
 import { contactInput } from "../../lib/import";
 import { emptyConcept } from "../../lib/concepts/input";
 import { totpCode, totpStep } from "../../lib/tenancy/crypto";
-import { as, BASE, type Json, ORIGIN, Person } from "./client";
+import { as, BASE, type Json, Person } from "./client";
 
 const db = new PrismaClient();
 after(async () => {

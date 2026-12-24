@@ -234,13 +234,17 @@ export default function MailSchedule({
         data.schedule[key as keyof Schedule],
     ),
   );
+  // Customer companies release every mail themselves and stop with one switch.
+  // The separate automatic schedule belongs to the Studiojeker installation.
+  const customer = isCustomerCompany();
+  const running = customer ? !!data?.productionReady : !!data?.schedule.enabled;
   const waiting = !data
     ? "Status wird geladen …"
     : !data.productionReady
       ? isCustomerCompany()
         ? "Der Versand ist nicht aktiv. Absender und Versandstopp findest du unter «Firma und Konto», Mailversand."
         : "Produktionsversand ist deaktiviert."
-      : !data.schedule.enabled
+      : !running
         ? "Versand ist pausiert."
         : !data.workerHealthy
           ? "Hintergrunddienst meldet sich nicht. Versanddienst prüfen."
@@ -254,7 +258,7 @@ export default function MailSchedule({
                 : `${mailSimulated() ? "Simulierter Versand" : "Versand"} läuft einzeln im wechselnden Abstand von ${mailGapRange(data.schedule.intervalMinutes).min}–${mailGapRange(data.schedule.intervalMinutes).max} Minuten. Der Status wird alle 30 Sekunden aktualisiert.`;
   const nextSlot =
     data &&
-    data.schedule.enabled &&
+    running &&
     data.workerHealthy &&
     data.productionReady &&
     count("QUEUED")
@@ -273,9 +277,9 @@ export default function MailSchedule({
     }
     if (!data) return;
     onSummaryChange?.(
-      `${data.schedule.weekdaysOnly ? "Montag bis Freitag" : "Jeden Tag"}, ${String(data.schedule.startHour).padStart(2, "0")}:00–${String(data.schedule.endHour).padStart(2, "0")}:00 Uhr · maximal ${Math.min(data.schedule.dailyLimit, data.serverLimit)} Mails pro Tag. ${!data.productionReady ? "Versand derzeit deaktiviert." : !data.workerHealthy ? "Versanddienst derzeit nicht erreichbar." : data.schedule.enabled ? "Beginn im nächsten verfügbaren Zeitfenster." : "Der Versand ist pausiert. Die eingeplanten Mails warten, bis du ihn unter Versand fortsetzt."}`,
+      `${data.schedule.weekdaysOnly ? "Montag bis Freitag" : "Jeden Tag"}, ${String(data.schedule.startHour).padStart(2, "0")}:00–${String(data.schedule.endHour).padStart(2, "0")}:00 Uhr · maximal ${Math.min(data.schedule.dailyLimit, data.serverLimit)} Mails pro Tag. ${!data.productionReady ? "Versand derzeit deaktiviert." : !data.workerHealthy ? "Versanddienst derzeit nicht erreichbar." : running ? "Beginn im nächsten verfügbaren Zeitfenster." : "Der Versand ist pausiert. Die eingeplanten Mails warten, bis du ihn unter Versand fortsetzt."}`,
     );
-  }, [data, error, onSummaryChange]);
+  }, [data, error, onSummaryChange, running]);
   const staleWorker = !data?.workerHealthy;
   const capacity = settings
     ? Math.ceil(
@@ -294,7 +298,7 @@ export default function MailSchedule({
       <div className="section-head">
         <h2 id="mail-schedule-title">Versand</h2>
         <strong>
-          {data?.schedule.enabled ? "Automatik aktiv" : "Pausiert"}
+          {customer ? (!data ? "" : running ? "Bereit" : "Gestoppt") : running ? "Automatik aktiv" : "Pausiert"}
         </strong>
       </div>
       {error && (
@@ -405,7 +409,11 @@ export default function MailSchedule({
                 {data.items.filter((i) => i.status === "QUEUED").length})
               </button>
             )}
-            {data.schedule.enabled ? (
+            {customer ? (
+              <a className="button-link" href="/konto?bereich=mailversand">
+                {running ? "Versandstopp" : "Versand freigeben"}
+              </a>
+            ) : data.schedule.enabled ? (
               <button
                 className="secondary"
                 disabled={busy || reviewBusy}

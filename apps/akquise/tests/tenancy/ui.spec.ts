@@ -152,9 +152,74 @@ for (const [device, width, height] of [["iPhone", 390, 844], ["iPad", 820, 1180]
     await enter(page, "Eva Probe");
     await shot(page, `${device}-uebersicht`);
     await page.goto("/konto");
-    for (const area of ["Firmenprofil", "Team", "Verbindungen", "Sicherheit"]) {
+    for (const area of ["Einrichtung", "Firmenprofil", "Team", "Abo", "Verbindungen", "Sicherheit"]) {
       await page.getByRole("button", { name: area, exact: true }).click();
       await sound(page);
       await shot(page, `${device}-${area}`);
     }
   });
+
+test("Start-Abo: Akquise ist ausgeblendet, Guthaben und Testhinweis sind sichtbar", async ({ page }) => {
+  await enter(page, "Eva Probe");
+  const main = page.getByRole("navigation", { name: "Hauptnavigation" });
+  await expect(main.getByRole("button", { name: "Akquise" })).toHaveCount(0);
+  await expect(page.getByLabel("Hinweis zur Testumgebung")).toContainText("KI und Mailversand sind simuliert");
+  await page.getByRole("link", { name: /KI-Guthaben \d+ von \d+/ }).click();
+  await expect(page.getByRole("heading", { name: "KI-Guthaben" })).toBeVisible();
+  await expect(page.getByText("nicht enthalten").first()).toBeVisible();
+  await page.getByLabel("Abo wählen").selectOption("business");
+  await page.getByRole("button", { name: "Abo wünschen" }).click();
+  await expect(page.getByText("Wechsel zu Business gewünscht.")).toBeVisible();
+  await shot(page, "abo-start");
+  await sound(page);
+  // Plattform-Administration bestätigt, danach ist die Akquise da.
+  await enter(page, "Paula Plattform");
+  await page.goto("/konto?bereich=kundenfirmen");
+  await expect(page.getByText("Wünscht Business.")).toBeVisible();
+  await shot(page, "plattform");
+  await sound(page);
+  await page.getByRole("button", { name: "Bestätigen" }).click();
+  await expect(page.getByText("Wunsch von Velowerk Seefeld (Test) bestätigt.")).toBeVisible();
+  await enter(page, "Eva Probe");
+  await expect(main.getByRole("button", { name: "Akquise" })).toBeVisible();
+  await enter(page, "Paula Plattform");
+  await page.goto("/konto?bereich=kundenfirmen");
+  await page.getByLabel("Abo von Velowerk Seefeld (Test)").selectOption("start");
+  await expect(page.getByText("Abo von Velowerk Seefeld (Test) geändert.")).toBeVisible();
+});
+
+test("Versand im Browser: wählen, erstellen, prüfen, freigeben, Testpostfach, Versandstopp", async ({ page }) => {
+  test.setTimeout(90000);
+  await enter(page, "Anna Beispiel");
+  const step = page.locator("nav.simple-subnav");
+  await page.getByRole("button", { name: "Akquise", exact: true }).click();
+  await step.getByRole("button", { name: "Mails vorbereiten" }).click();
+  await page.getByRole("checkbox", { name: /Büro Grundriss/ }).check();
+  await shot(page, "versand-1-kontakte");
+  await page.locator("main").getByRole("button", { name: "Personalisierte Mails erstellen", exact: true }).last().click();
+  await expect(page.getByText("1 Entwürfe zur Prüfung bereit.").or(page.getByText("1 Entwurf zur Prüfung bereit."))).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: "Mails prüfen", exact: true }).click();
+  await expect(page.getByText("Keine weiteren Mails von Alpenholz Schreinerei (Test)?").first()).toBeVisible();
+  await page.getByLabel(/Grundlage der Kontaktaufnahme/).fill("Bestehende Kundin seit 2024, Testdaten.");
+  await page.getByLabel(/geprüft und für den nächsten Schritt freigegeben/).check();
+  await shot(page, "versand-2-pruefen");
+  await page.getByRole("button", { name: "Weiter zum Versand" }).click();
+  await page.getByLabel("Ab sofort senden (gestaffelt)").check();
+  await page.getByLabel(/genau diesen Versand frei/).check();
+  await shot(page, "versand-3-freigeben");
+  await page.getByRole("button", { name: /ab sofort gestaffelt senden/ }).click();
+  await expect(page.getByRole("heading", { name: "Versand erfasst" })).toBeVisible();
+  await fetch("http://localhost:3100/api/internal/mail-tick", { method: "POST", headers: { authorization: `Bearer ${process.env.INTERNAL_MAIL_TICK_TOKEN}` } });
+  await page.locator("main").getByRole("button", { name: "Versandverlauf" }).last().click();
+  await expect(page.getByText("Bereit", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Versendet (1)" })).toBeVisible();
+  await shot(page, "versand-4-verlauf");
+  await page.getByRole("link", { name: "Versandstopp" }).click();
+  await expect(page.getByText("clara.musterfrau@grundriss.example").first()).toBeVisible();
+  await shot(page, "versand-5-testpostfach");
+  await sound(page);
+  await page.getByRole("button", { name: "Versand stoppen" }).click();
+  await expect(page.getByRole("button", { name: "Versand wieder einschalten" })).toBeVisible();
+  await page.getByRole("button", { name: "Versand wieder einschalten" }).click();
+  await expect(page.getByRole("button", { name: "Versand stoppen" })).toBeVisible();
+});

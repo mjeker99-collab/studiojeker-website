@@ -1913,4 +1913,6 @@ button.dashboard-status:hover { background: #f2f8fd; border-color: var(--cyan); 
 .sidebar .company-link { display: block; padding: 12px; min-height: 44px; box-sizing: border-box; text-decoration: none; }
 .test-banner { background: #fff4cc; color: #3d3000; padding: 10px 16px; font-size: 14px; line-height: 1.45; border-bottom: 1px solid #e6cf7a; }
 .workspace-notice { background: #fff4cc; color: #3d3000; border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; }
-.credit-link { color: inherit; font-size: 14px; padding: 10px 0; white-space: nowrap; }
+.credit-link { color: inherit; font-size: 14px; letter-spacing: 0; padding: 10px 0; white-space: nowrap; }
+.button-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: inherit; font-weight: 700; text-decoration: none; }
+@media (max-width: 700px) { header:has(.credit-link) { flex-wrap: wrap; gap: 0 14px; } header:has(.credit-link) .credit-link { font-size: 13px; } }

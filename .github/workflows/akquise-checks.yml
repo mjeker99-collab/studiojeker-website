@@ -143,7 +143,7 @@ jobs:
         run: npm run test:tenancy
       - name: Two fictional companies over HTTP, raw SQL and in the browser
         run: |
-          export ACCOUNT_ENCRYPTION_KEY="$(openssl rand -hex 32)" STUDIOONE_TEST_SANDBOX=true AI_TEXT_PROVIDER=simulated CONTENT_AI_ENABLED=true STUDIO_LOCAL_ASSETS=true
+          export ACCOUNT_ENCRYPTION_KEY="$(openssl rand -hex 32)" STUDIOONE_TEST_SANDBOX=true AI_TEXT_PROVIDER=simulated CONTENT_AI_ENABLED=true STUDIO_LOCAL_ASSETS=true INTERNAL_MAIL_TICK_TOKEN="$(openssl rand -hex 32)"
           npm run db:migrate
           npx prisma db execute --schema prisma/schema.prisma --file prisma/tenancy/activate.sql
           node --import tsx scripts/seed-tenants.ts
@@ -157,6 +157,7 @@ jobs:
           npx playwright install --with-deps chromium
           TENANCY_SCREENSHOTS=.local/tenancy-screenshots npx playwright test -c tests/tenancy/playwright.config.ts
           node --import tsx tests/tenancy/http.test.ts
+          node --import tsx tests/tenancy/plans.test.ts
       - name: Backup and restore with active separation
         run: bash scripts/check-tenant-backup.sh "${{ job.services.postgres.id }}" studioone_tester_sandbox
       - name: Start the self-contained test service like on Render
