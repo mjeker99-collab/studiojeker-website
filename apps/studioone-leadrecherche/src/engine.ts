@@ -16,6 +16,7 @@ import {
   releaseQueued,
   setCheckpoint,
   startOrResume,
+  reclassifyPool,
   type PipelineContext,
 } from "./pipeline.js";
 import { buildDayWorkbook, readBackWorkbook } from "./export.js";
@@ -108,6 +109,8 @@ export class Engine {
     if (this.running) return;
     this.running = true;
     await recoverExpired(this.ctx.prisma);
+    // Neue Branchenzuordnung sofort auf den bestehenden Vorrat anwenden (einmal je Version).
+    await reclassifyPool(this.ctx, zurichDay()).catch((error) => console.error(`[engine] Neuzuordnung fehlgeschlagen: ${(error as Error).message}`));
     // Acht regionale Rechercheagenten; Branchenkontingente steuert die Planung.
     for (const region of REGIONS) {
       this.loops.push(this.loop(`${this.options.workerId}:${region.key}`, { types: ["RESEARCH_COMPANY"], regionKey: region.key }));
