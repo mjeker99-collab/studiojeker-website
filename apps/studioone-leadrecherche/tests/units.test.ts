@@ -252,3 +252,28 @@ test("Dienstkonto-Schlüssel wird robust gelesen, ohne Geheimnisse zu melden", a
   assert.equal(parseServiceAccount(JSON.stringify({ private_key: "k" })).problem, "client_email fehlt");
   assert.equal(googleConfigProblem({ LEAD_SHEET_ID: "abc" }), "GOOGLE_SERVICE_ACCOUNT_JSON fehlt");
 });
+
+test("Branchenzuordnung: Dienstleistung ist nur Auffangbranche, neue Stichwörter greifen", async () => {
+  assert.equal(classifyIndustry("Planung und Montage von Photovoltaikanlagen")?.key, "energie");
+  assert.equal(classifyIndustry("Beratung und Planung im Bereich Fernwärme")?.key, "energie");
+  assert.equal(classifyIndustry("Herstellung von Backwaren und Beratung")?.key, "lebensmittel");
+  assert.equal(classifyIndustry("Handel mit Ersatzteilen und Komponenten")?.key, "handel");
+  assert.equal(classifyIndustry("Immobilienberatung und Bauherrenberatung")?.key, "immobilien");
+  assert.equal(classifyIndustry("Unternehmensberatung und Treuhand")?.key, "dienstleistung");
+});
+
+test("Sprache der Website: französisch wird erkannt, zweisprachig mit deutschem Inhalt nicht", async () => {
+  const { siteLanguage } = await import("../src/extract.js");
+  assert.equal(siteLanguage('<html lang="fr"><body>Bienvenue</body></html>'), "fr");
+  const fr = "<html><body>" + "Nous sommes votre entreprise avec une équipe pour vos services depuis 1990. ".repeat(3) + "</body></html>";
+  assert.equal(siteLanguage(fr), "fr");
+  assert.equal(siteLanguage('<html lang="de"><body>Wir sind Ihr Partner mit Team und Kontakt. Nous</body></html>'), "de");
+});
+
+test("Priorität: A Marketing, B andere Funktion, C ohne Funktion oder französische Website", async () => {
+  const { leadPriority } = await import("../src/export.js");
+  assert.equal(leadPriority({ role: "Leiterin Marketing", verificationNote: "" }), "A");
+  assert.equal(leadPriority({ role: "Geschäftsführer", verificationNote: "" }), "B");
+  assert.equal(leadPriority({ role: "", verificationNote: "Funktion nicht veröffentlicht" }), "C");
+  assert.equal(leadPriority({ role: "Inhaber", verificationNote: "Website französischsprachig – Entwurf auf Deutsch" }), "C");
+});

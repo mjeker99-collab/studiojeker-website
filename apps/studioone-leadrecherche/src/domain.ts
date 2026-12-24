@@ -153,7 +153,7 @@ export const INDUSTRIES: Industry[] = [
     key: "handel",
     label: "Technischer Handel",
     quota: 8,
-    keywords: /technischer handel|handel mit (technischen|industrie|maschinen|werkzeug|elektro|baustoff)|grosshandel|import und export|vertrieb von (technischen|maschinen|werkzeug|apparaten)|fachhandel|baustoffhandel|werkzeughandel/i,
+    keywords: /technischer handel|handel mit (technischen|industrie|maschinen|werkzeug|elektro|baustoff|ersatzteil|geräten|apparaten|komponenten|sanitär|hydraulik|pneumatik)|grosshandel|vertrieb von (technischen|maschinen|werkzeug|apparaten|geräten|komponenten|ersatzteil)|fachhandel|baustoffhandel|werkzeughandel|industriebedarf|befestigungstechnik|ersatzteilhandel/i,
     services: [
       [/handel|vertrieb/i, "technischer Handel"], [/werkzeug/i, "Werkzeuge"], [/ersatzteil/i, "Ersatzteile"], [/lager/i, "Lagerhaltung"],
       [/beratung/i, "Fachberatung"], [/service|wartung/i, "Service und Wartung"], [/onlineshop|shop/i, "Onlineshop"], [/baustoff/i, "Baustoffe"],
@@ -186,7 +186,7 @@ export const INDUSTRIES: Industry[] = [
     key: "lebensmittel",
     label: "Lebensmittel und Getränke",
     quota: 8,
-    keywords: /bäckerei|konditorei|metzgerei|käserei|brauerei|weinbau|weinhandel|getränke|lebensmittel|confiserie|molkerei|catering|kaffee|rösterei|brennerei|mosterei/i,
+    keywords: /bäckerei|konditorei|metzgerei|käserei|brauerei|weinbau|weinhandel|weinkellerei|getränke|lebensmittel|nahrungsmittel|confiserie|chocolat|schokolade|molkerei|catering|kaffee|rösterei|brennerei|mosterei|backwaren|fleischwaren|feinkost|spirituosen|teigwaren|gemüsebau|obstbau|mühle/i,
     services: [
       [/brot|bäckerei/i, "Backwaren"], [/konditor|confiserie|patisserie/i, "Confiserie"], [/metzgerei|fleisch/i, "Fleischspezialitäten"],
       [/käse/i, "Käse"], [/bier|brauerei/i, "Bier"], [/wein/i, "Wein"], [/kaffee|rösterei/i, "Kaffee"], [/catering|party/i, "Catering"],
@@ -220,7 +220,7 @@ export const INDUSTRIES: Industry[] = [
     key: "energie",
     label: "Energie und Cleantech",
     quota: 9,
-    keywords: /energie|solar|photovoltaik|wärmepumpe|cleantech|umwelttechnik|recycling|entsorgung|wasserkraft|biogas|elektromobilität|ladestation|energieeffizienz/i,
+    keywords: /energie|solar|photovoltaik|wärmepumpe|cleantech|umwelttechnik|recycling|entsorgung|wasserkraft|biogas|elektromobilität|e-mobilität|ladestation|ladeinfrastruktur|energieeffizienz|fernwärme|wärmeverbund|holzenergie|pellets|batteriespeicher|stromspeicher|elektrizitätswerk|minergie/i,
     services: [
       [/photovoltaik|solar/i, "Photovoltaik"], [/wärmepumpe/i, "Wärmepumpen"], [/speicher|batterie/i, "Energiespeicher"],
       [/lade|e-mobil/i, "Ladeinfrastruktur"], [/recycling|entsorgung/i, "Recycling und Entsorgung"], [/energieberatung|effizienz/i, "Energieberatung"],
@@ -237,7 +237,7 @@ export const INDUSTRIES: Industry[] = [
     key: "immobilien",
     label: "Immobilienwirtschaft",
     quota: 8,
-    keywords: /immobilienbewirtschaftung|immobilienverwaltung|liegenschaftsverwaltung|immobilienvermittlung|immobilienmakler|maklerdienst|immobilienentwicklung|immobiliendienstleist|immobilientreuhand|(bewirtschaftung|vermittlung|verwaltung|vermarktung|entwicklung) von (immobilien|liegenschaften)/i,
+    keywords: /immobilienbewirtschaftung|immobilienverwaltung|liegenschaftsverwaltung|immobilienvermittlung|immobilienmakler|maklerdienst|immobilienentwicklung|immobiliendienstleist|immobilientreuhand|immobilienberatung|immobilienschätz|liegenschaftsbewirtschaftung|bauherrenberatung|(bewirtschaftung|vermittlung|verwaltung|vermarktung|entwicklung) von (immobilien|liegenschaften)/i,
     services: [
       [/bewirtschaftung|verwaltung/i, "Bewirtschaftung"], [/vermarktung|verkauf/i, "Vermarktung"], [/vermietung/i, "Vermietung"],
       [/entwicklung/i, "Projektentwicklung"], [/schätzung|bewertung/i, "Immobilienbewertung"], [/erstvermietung/i, "Erstvermietung"],
@@ -254,13 +254,32 @@ export const INDUSTRIES: Industry[] = [
 
 export const DAILY_TARGET = INDUSTRIES.reduce((sum, i) => sum + i.quota, 0); // 100
 
+/** Version der Branchenzuordnung; bei Änderung wird der Vorrat einmal neu zugeordnet. */
+export const CLASSIFIER_VERSION = 2;
+
+/**
+ * Branche aus Firmenname und Zefix-Zweck. «B2B-Dienstleistungen» ist Auffangbranche:
+ * Wörter wie «Beratung» oder «Planung» stehen in fast jedem Zweck und dürfen eine
+ * spezifische Branche (z. B. «Planung von Photovoltaikanlagen») nicht verdrängen.
+ */
+/** Allgemeine Wörter, die bei einer spezifischen Branche nur halb zählen («Herstellung von Backwaren»). */
+const WEAK_WORDS: Record<string, RegExp> = { industrie: /herstellung|produktion von|fertigung|industrie/gi };
+
 export function classifyIndustry(text: string): Industry | null {
   let best: { industry: Industry; hits: number } | null = null;
+  let fallback: Industry | null = null;
   for (const industry of INDUSTRIES) {
-    const hits = text.match(new RegExp(industry.keywords.source, "gi"))?.length ?? 0;
-    if (hits && (!best || hits > best.hits)) best = { industry, hits };
+    const raw = text.match(new RegExp(industry.keywords.source, "gi"))?.length ?? 0;
+    const weak = WEAK_WORDS[industry.key] ? (text.match(WEAK_WORDS[industry.key])?.length ?? 0) : 0;
+    const hits = raw - weak * 0.5;
+    if (hits <= 0) continue;
+    if (industry.key === "dienstleistung") {
+      fallback = industry;
+      continue;
+    }
+    if (!best || hits > best.hits) best = { industry, hits };
   }
-  return best?.industry ?? null;
+  return best?.industry ?? fallback;
 }
 
 export function industryByKey(key: string): Industry {

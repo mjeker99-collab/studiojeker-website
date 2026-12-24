@@ -12,9 +12,20 @@ export function historyText(history: unknown): string {
     .slice(0, 1500);
 }
 
+/**
+ * A: Marketing/Kommunikation. B: andere belegte Funktion (GF, Inhaber, Verkauf …).
+ * C: Funktion nicht veröffentlicht oder französischsprachige Website (Sprache vor Versand prüfen).
+ */
+export function leadPriority(lead: Pick<Lead, "role" | "verificationNote">): "A" | "B" | "C" {
+  if (/französischsprachig/i.test(lead.verificationNote)) return "C";
+  if (!lead.role.trim()) return "C";
+  return /marketing|kommunikation/i.test(lead.role) ? "A" : "B";
+}
+
 export function leadSheetValues(lead: Lead): Record<SheetField, string> {
   const industry = industryByKey(lead.industryKey);
   const hints = [
+    ...(lead.role.trim() ? [] : ["Funktion auf der Website nicht veröffentlicht (Regel «sofern vorhanden»)."]),
     `Branche: ${industry.label}`,
     `Region: ${lead.regionLabel}`,
     `Website: ${lead.website}`,
@@ -32,7 +43,7 @@ export function leadSheetValues(lead: Lead): Record<SheetField, string> {
     "E-Mail": lead.email,
     "Prüfstatus": lead.verification === "VERIFIED" ? "Verifiziert (offizielle Website)" : "Offen",
     "Prüfdatum": lead.checkedAt.toISOString().slice(0, 10),
-    "Priorität": /marketing|kommunikation/i.test(lead.role) ? "A" : "B",
+    "Priorität": leadPriority(lead),
     "Quellen-URL": lead.sourceUrl,
     "Newsletter-Einwilligung": "Nein",
     "Akquise-Status": lead.contactStatus,

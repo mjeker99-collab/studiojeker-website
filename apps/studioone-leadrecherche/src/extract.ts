@@ -256,3 +256,24 @@ export function contactLinks(html: string, baseUrl: string, limit = 6): string[]
   }
   return out;
 }
+
+const FR_WORDS = /\b(nous|notre|nos|vous|votre|entreprise|accueil|services|qualité|avec|pour|depuis|équipe|contactez)\b/gi;
+const DE_WORDS = /\b(wir|unser|unsere|ihr|ihre|und|mit|für|seit|über|kontakt|team|dienstleistungen)\b/gi;
+
+/**
+ * Sprache der Firmenwebsite: zuerst das lang-Attribut, sonst ein einfacher Wortvergleich.
+ * Zweisprachige Seiten (Biel/Bienne) mit deutschem Inhalt gelten als deutsch.
+ */
+export function siteLanguage(html: string): "de" | "fr" | "unknown" {
+  const lang = /<html\b[^>]*\blang=["']?([a-z]{2})/i.exec(html)?.[1]?.toLowerCase();
+  if (lang === "fr") return "fr";
+  const text = pageText(html);
+  const fr = text.match(FR_WORDS)?.length ?? 0;
+  const de = text.match(DE_WORDS)?.length ?? 0;
+  if (lang === "de" && de >= fr) return "de";
+  if (fr >= 8 && fr > de * 2) return "fr";
+  if (de > 0 || lang === "de") return "de";
+  return "unknown";
+}
+
+export const FRENCH_HINT = "Website französischsprachig – Entwurf auf Deutsch, Sprache vor Versand prüfen";

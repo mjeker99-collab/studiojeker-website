@@ -356,3 +356,23 @@ test("Nachqualifizierung: offene Verifikation ohne Funktion wird mit Entwurf zum
   assert.ok(lead.body.startsWith("Guten Tag Mia Nach"));
   assert.ok(await db.dedupeKey.findFirst({ where: { kind: "EMAIL", value: "mia.nach@nach.ch" } }));
 });
+
+test("Branchenzuordnung v2: Vorrat wird einmal neu zugeordnet, recherchierte Firmen bleiben", async () => {
+  const { reclassifyPool } = await import("../src/pipeline.js");
+  const ctx = context(db, fakeWeb({}));
+  const base = { source: "ZEFIX", sourceUrl: "https://example.org", uid: "", legalForm: "AG", street: "", zip: "4500", locality: "Solothurn", regionKey: "solothurn" };
+  await db.company.createMany({
+    data: [
+      { ...base, sourceKey: "z:1", name: "Sonnenkraft AG", nameNorm: "sonnenkraft", purpose: "Planung und Montage von Photovoltaikanlagen", industryKey: "dienstleistung", status: "POOL" },
+      { ...base, sourceKey: "z:2", name: "Beck AG", nameNorm: "beck", purpose: "Herstellung von Backwaren", industryKey: "", status: "OUT_OF_SCOPE", statusReason: "Branche aus Zefix-Zweck nicht zuordenbar." },
+      { ...base, sourceKey: "z:3", name: "Solar Done AG", nameNorm: "solar done", purpose: "Planung von Photovoltaikanlagen", industryKey: "dienstleistung", status: "DONE" },
+    ],
+  });
+  assert.equal(await reclassifyPool(ctx, DAY), 2);
+  const rows = Object.fromEntries((await db.company.findMany()).map((c) => [c.sourceKey, c]));
+  assert.equal(rows["z:1"].industryKey, "energie");
+  assert.equal(rows["z:2"].industryKey, "lebensmittel");
+  assert.equal(rows["z:2"].status, "POOL");
+  assert.equal(rows["z:3"].industryKey, "dienstleistung");
+  assert.equal(await reclassifyPool(ctx, DAY), 0, "nur einmal je Version");
+});

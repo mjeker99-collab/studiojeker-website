@@ -8,6 +8,7 @@ import {
   INDUSTRIES,
   REGIONS,
   classifyIndustry,
+  CLASSIFIER_VERSION,
   industryByKey,
   redistributeQuotas,
   regionByKey,
@@ -16,7 +17,7 @@ import {
 import { activePromotion, loadSettings, quotasFor, type EngineSettings } from "./settings.js";
 import { fetchZefixPage, ZEFIX_ATTRIBUTION, ZEFIX_FILTER_VERSION } from "./sources/zefix.js";
 import { findWebsite, safeGet } from "./sources/website.js";
-import { contactLinks, extractContacts, pageText, type PageInput } from "./extract.js";
+import { contactLinks, extractContacts, FRENCH_HINT, pageText, siteLanguage, type PageInput } from "./extract.js";
 import { admitLead, check, checkCompany, keysFor, similarCompany, storeExclusions, syncSheetTabs } from "./dedupe.js";
 import { buildDraft, evidencedServices } from "./draft.js";
 import { enqueue, type ClaimedJob } from "./queue.js";
@@ -199,6 +200,8 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
   const industry = industryByKey(company.industryKey);
   const allText = pages.map((p) => pageText(p.html)).join("\n");
   const services = evidencedServices(industry, allText);
+  const french = siteLanguage(site.match.homepage.text) === "fr";
+  if (french) step(FRENCH_HINT);
 
   if (!contacts.length) {
     await finish("NO_CONTACT", "Keine persönliche Geschäftsadresse oder marketing@/kommunikation@ mit belegtem Namen gefunden.", { website: site.match.url, domain: site.match.domain });
@@ -256,7 +259,7 @@ export async function handleResearchCompany(ctx: PipelineContext, job: ClaimedJo
       sourceUrl: contact.sourceUrl,
       checkedAt: now,
       verification: verified ? "VERIFIED" : "OPEN",
-      verificationNote: verified ? `Adresse wörtlich auf ${contact.sourceUrl}; Firma per ${site.match.evidence}${contact.role ? "" : "; Funktion nicht veröffentlicht"}` : `Fehlt: ${missing.join(" ")}`,
+      verificationNote: verified ? `Adresse wörtlich auf ${contact.sourceUrl}; Firma per ${site.match.evidence}${contact.role ? "" : "; Funktion nicht veröffentlicht"}${french ? `; ${FRENCH_HINT}` : ""}` : `Fehlt: ${missing.join(" ")}`,
       serviceHook: draft.serviceHook,
       history: history as unknown as Prisma.InputJsonValue,
       subject: verified ? draft.subject : "",
@@ -410,9 +413,45 @@ export async function enforceBudget(ctx: PipelineContext, day: string, settings:
 /* ------------------------------ Lauf ------------------------------ */
 
 /** Startet oder setzt den Tageslauf fort (idempotent, beliebig oft aufrufbar). */
+/**
+ * Bestehenden Vorrat einmal je Version der Branchenzuordnung neu zuordnen
+ * (nur Firmen im Vorrat oder mangels Branche ausgeschlossene; bereits recherchierte bleiben).
+ */
+export async function reclassifyPool(ctx: PipelineContext, day: string): Promise<number> {
+  const prisma = ctx.prisma;
+  const row = await prisma.setting.findUnique({ where: { key: "classifier" } });
+  if (Number((row?.value as { version?: number } | null)?.version ?? 1) >= CLASSIFIER_VERSION) return 0;
+  let changed = 0;
+  let cursor: string | undefined;
+  for (;;) {
+    const batch = await prisma.company.findMany({
+      where: { OR: [{ status: "POOL" }, { status: "OUT_OF_SCOPE", statusReason: { startsWith: "Branche" } }] },
+      orderBy: { id: "asc" },
+      take: 1000,
+      ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+      select: { id: true, name: true, purpose: true, industryKey: true, status: true },
+    });
+    if (!batch.length) break;
+    cursor = batch[batch.length - 1].id;
+    for (const company of batch) {
+      const key = classifyIndustry(`${company.name} ${company.purpose}`)?.key ?? "";
+      if (key === company.industryKey) continue;
+      await prisma.company.updateMany({
+        where: { id: company.id, status: company.status },
+        data: key ? { industryKey: key, status: "POOL", statusReason: "" } : { industryKey: "", status: "OUT_OF_SCOPE", statusReason: "Branche aus Zefix-Zweck nicht zuordenbar." },
+      });
+      changed += 1;
+    }
+  }
+  await prisma.setting.upsert({ where: { key: "classifier" }, create: { key: "classifier", value: { version: CLASSIFIER_VERSION } }, update: { value: { version: CLASSIFIER_VERSION } } });
+  await logEvent(ctx, day, "INFO", "RECLASSIFY", `Branchenzuordnung v${CLASSIFIER_VERSION}: ${changed} Firmen im Vorrat neu zugeordnet.`);
+  return changed;
+}
+
 export async function startOrResume(ctx: PipelineContext, day: string, trigger: string): Promise<void> {
   const prisma = ctx.prisma;
   const settings = await loadSettings(prisma);
+  await reclassifyPool(ctx, day);
   const existing = await prisma.run.findUnique({ where: { day } });
   if (!existing) {
     await prisma.run.create({ data: { day, trigger, target: settings.dailyTarget, quotas: quotasFor(settings), checkpoint: { startedBy: trigger, regions: settings.regions, industries: settings.industries } } });
