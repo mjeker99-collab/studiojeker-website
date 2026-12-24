@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lead Research Engine – StudioONE</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main class="page" id="main">
+    <header class="intro">
+      <p class="eyebrow">StudioONE · Akquise · Neue Kunden gewinnen</p>
+      <h1>Lead Research Engine</h1>
+      <p class="lead">StudioONE sucht täglich neue Firmenkontakte in acht Regionen, prüft sie gegen alle bekannten Kontakte und schreibt je Lead einen persönlichen Mailentwurf. <strong>E-Mail-Versand ist gesperrt.</strong></p>
+    </header>
+
+    <section class="panel" id="login" hidden aria-labelledby="login-title">
+      <h2 id="login-title">Anmelden</h2>
+      <form id="login-form">
+        <label for="password">Zugangscode</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Anmelden</button>
+        <p class="error" id="login-error" role="alert"></p>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <section class="panel hero" aria-labelledby="status-title">
+        <div class="hero-text">
+          <h2 id="status-title">Heute</h2>
+          <p id="status-line" aria-live="polite">Status wird geladen …</p>
+        </div>
+        <div class="hero-actions">
+          <button type="button" id="primary" class="primary">Recherche starten</button>
+          <button type="button" id="pause" class="secondary" hidden>Pausieren</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="progress-title">
+        <h2 id="progress-title">Tagesziel</h2>
+        <div class="goal">
+          <p class="big"><span id="verified">0</span> <span class="muted">von <span id="target">100</span> neuen qualifizierten Leads</span></p>
+          <div class="bar" role="progressbar" aria-labelledby="progress-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><span id="bar-fill"></span></div>
+        </div>
+        <dl class="tiles">
+          <div><dt>Unternehmensvorrat</dt><dd id="pool">–</dd></div>
+          <div><dt>Heute geprüfte Unternehmen</dt><dd id="processed">–</dd></div>
+          <div><dt>Gefundene Kontakte</dt><dd id="contacts">–</dd></div>
+          <div><dt>Dubletten</dt><dd id="duplicates">–</dd></div>
+          <div><dt>Bestandskunden ausgeschlossen</dt><dd id="excluded">–</dd></div>
+          <div><dt>Offene Prüffälle</dt><dd id="reviews-count">–</dd></div>
+          <div><dt>Historische Nachträge</dt><dd id="gaps">–</dd></div>
+          <div><dt>Fertige Mailentwürfe</dt><dd id="drafts">–</dd></div>
+          <div><dt>In Google Sheets bestätigt</dt><dd id="sheets">–</dd></div>
+          <div><dt>Recherchekosten heute</dt><dd id="cost">–</dd></div>
+        </dl>
+        <p class="badges"><span class="badge ok">E-Mail-Versand gesperrt</span> <span class="badge" id="badge-dedupe">Dublettenprüfung</span> <span class="badge" id="badge-sheets">Google-Sheets-Rücklesekontrolle</span></p>
+      </section>
+
+      <section class="panel" id="advice-panel" aria-labelledby="advice-title" hidden>
+        <h2 id="advice-title">Was zu tun ist</h2>
+        <ul id="advice" class="advice"></ul>
+      </section>
+
+      <section class="panel" id="reviews-panel" aria-labelledby="reviews-title" hidden>
+        <h2 id="reviews-title">Prüffälle</h2>
+        <p class="muted">Diese Firmen ähneln einem bekannten Eintrag. StudioONE führt nichts automatisch zusammen. Bitte je Fall entscheiden.</p>
+        <ul id="reviews" class="reviews"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="regions-title">
+        <h2 id="regions-title">Regionale Rechercheleistung</h2>
+        <table class="grid"><thead><tr><th scope="col">Region</th><th scope="col">Leads</th><th scope="col">Geprüft</th></tr></thead><tbody id="regions"></tbody></table>
+      </section>
+
+      <section class="panel" aria-labelledby="leads-title">
+        <div class="row">
+          <h2 id="leads-title">Neue Leads und Mailentwürfe</h2>
+          <a id="xlsx" class="link-button" href="#">Excel exportieren</a>
+        </div>
+        <p class="muted">Status aller neuen Kontakte: «Nicht kontaktiert – keine Versandfreigabe».</p>
+        <ol id="leads" class="leads"></ol>
+        <p id="no-leads" class="muted">Noch keine qualifizierten Leads heute.</p>
+      </section>
+
+      <details class="panel" id="settings-panel">
+        <summary>Einstellungen</summary>
+        <form id="settings-form" class="settings">
+          <div class="fields">
+            <label>Tagesziel (Leads)<input type="number" name="dailyTarget" min="1" max="500" required></label>
+            <label>Kostenlimit pro Tag (CHF)<input type="number" name="costLimitDayChf" min="0" step="0.5" required></label>
+            <label>Kostenlimit pro Monat (CHF)<input type="number" name="costLimitMonthChf" min="0" step="1" required></label>
+            <label>Ansprechpersonen pro Firma<input type="number" name="maxContactsPerCompany" min="1" max="3" required></label>
+            <label>Tägliche Startzeit (Uhr)<input type="number" name="dailyHour" min="0" max="23" required></label>
+          </div>
+          <fieldset><legend>Regionen</legend><div id="set-regions" class="checks"></div></fieldset>
+          <fieldset><legend>Branchen</legend><div id="set-industries" class="checks"></div></fieldset>
+          <fieldset>
+            <legend>Promotion (optional)</legend>
+            <p class="muted">Erscheint nur zwischen Start- und Enddatum im Mailentwurf. Abgelaufene Promotionen werden nie verwendet. Kein Gratis-Monat.</p>
+            <label>Satz im Mailentwurf<input type="text" name="promoText" maxlength="400"></label>
+            <div class="fields">
+              <label>Gültig ab<input type="date" name="promoFrom"></label>
+              <label>Gültig bis<input type="date" name="promoUntil"></label>
+            </div>
+          </fieldset>
+          <button type="submit">Einstellungen speichern</button>
+          <p id="settings-msg" role="status"></p>
+        </form>
+      </details>
+
+      <details class="panel">
+        <summary>Nachträge importieren</summary>
+        <p class="muted">Historische Recherchedateien (XLSX oder CSV) einlesen. Bekannte Kontakte kommen ins Dublettenregister, Zeilen mit Lücken werden als Nachträge geführt und nie als neue Leads gezählt. Jede Datei wird nur einmal übernommen.</p>
+        <form id="import-form">
+          <label for="import-file">Datei</label>
+          <input id="import-file" type="file" accept=".xlsx,.csv" required>
+          <button type="submit">Importieren</button>
+          <p id="import-msg" role="status"></p>
+        </form>
+      </details>
+
+      <details class="panel" id="ops-panel">
+        <summary>Synchronisation, Statistik und Protokoll</summary>
+        <h3>Google Sheets</h3>
+        <p id="sync-line" class="muted">–</p>
+        <h3>Statistik</h3>
+        <table class="grid"><thead><tr><th scope="col">Zeitraum</th><th scope="col">Leads</th><th scope="col">pro Lauftag</th><th scope="col">Ziel erreicht</th><th scope="col">In Sheets</th><th scope="col">Kosten CHF</th></tr></thead><tbody id="stats"></tbody></table>
+        <h3>Branchen</h3>
+        <table class="grid"><thead><tr><th scope="col">Branche</th><th scope="col">Geliefert</th><th scope="col">Kontingent</th></tr></thead><tbody id="industries"></tbody></table>
+        <h3>Tagesrapport</h3>
+        <dl id="report" class="report"></dl>
+        <p><a id="report-link" href="#">Rapport als Text öffnen</a></p>
+        <h3>Fehlerprotokoll</h3>
+        <ul id="events" class="events"></ul>
+      </details>
+    </div>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>

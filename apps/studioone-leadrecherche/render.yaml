@@ -1,0 +1,27 @@
+# Staging der Lead Research Engine (Issue #428). Nur dieser Dienst und seine
+# Datenbank; StudioONE V1 und die Website sind nicht Teil dieses Blueprints.
+# Freigegeben von Martin am 23.12.2026 (Postgres Basic-256mb + Starter, ca. USD 13/Monat).
+databases:
+  - name: studioone-leadrecherche-db
+    plan: basic-256mb
+    region: frankfurt
+    postgresMajorVersion: "17"
+    diskSizeGB: 1
+services:
+  - type: web
+    name: studioone-leadrecherche-test
+    runtime: node
+    plan: starter
+    region: frankfurt
+    branch: feat/studioone-v2-leadrecherche-pipeline
+    buildCommand: cd apps/studioone-leadrecherche && npm ci && npm run build
+    startCommand: cd apps/studioone-leadrecherche && node dist/src/server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: studioone-leadrecherche-db
+          property: connectionString
+      - key: LEAD_EMBEDDED_DB
+        value: "false"
