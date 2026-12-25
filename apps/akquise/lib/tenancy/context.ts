@@ -3,6 +3,7 @@ import type { UserRole } from "@prisma/client";
 import { multiTenant, OPERATOR_ORG } from "./mode.mjs";
 import type { CompanyProfile } from "./profile";
 import type { CustomerKnowledge } from "../customer-knowledge";
+import type { Limits } from "../product/limits";
 export { multiTenant, OPERATOR_ORG };
 
 /**
@@ -19,6 +20,12 @@ export type Tenant = {
   /** Entschlüsselte firmeneigene Zugangsdaten je Anbieter. */
   integrations: Record<string, Record<string, string>>;
   role?: UserRole;
+  /** E-Mail-Adresse der Registrierung bestätigt. Vorher keine KI und kein Versand. */
+  confirmed: boolean;
+  subscription: { state: string; trialEndsAt: Date | null; endsAt: Date | null };
+  limits: Limits;
+  /** Geprüfter eigener Absender. null = noch keiner eingerichtet. */
+  mail: { address: string; transport: string; host: string; port: number; status: string; paused: boolean } | null;
 };
 type Scope = { tenant: Tenant } | { system: true };
 
@@ -51,6 +58,9 @@ export function orgId(): string {
 export const isOperator = () => orgId() === OPERATOR_ORG;
 export const companyName = () =>
   isOperator() ? "Studiojeker" : currentTenant()!.name;
+/** Schutz vor Doppelversand gilt je Firma. Die Schlüssel von Studiojeker bleiben unverändert. */
+export const productionDeliveryKey = (recipient: string) =>
+  isOperator() ? `production:${recipient}` : `production:${orgId()}:${recipient}`;
 export const suppressionKey = (email: string) => ({
   organizationId_email: { organizationId: orgId(), email },
 });

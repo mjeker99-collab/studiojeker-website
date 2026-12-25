@@ -1,4 +1,6 @@
 "use client";
+import { companyCredits } from "@/lib/workspace-company";
+import { CreditNote } from "@/app/CreditNote";
 import { companyLabel } from "../../lib/workspace-company";
 import StudioChat, {
   type StudioChatHandle,
@@ -1015,6 +1017,12 @@ export default function ContentStudio({
                       </div>
                     ))}
                 </details>
+                {companyCredits() ? (
+                  <>
+                    <CreditNote unit={series.contents.length > 1 ? "SERIES" : "TEXT"} busy={busy} />
+                    <CreditNote unit={refs.length ? "IMAGE_EDIT" : "IMAGE"} busy={busy} />
+                  </>
+                ) : (
                 <p>
                   Textauftrag: {series.contents.length} Beitrag/Beiträge,
                   Budgetreservierung USD {state.config.textReserve.toFixed(2)}.
@@ -1023,6 +1031,7 @@ export default function ContentStudio({
                   {state.config.dailyRequests} Aufträge / USD{" "}
                   {state.config.dailyBudget.toFixed(2)} Reservierungen (UTC).
                 </p>
+                )}
                 <label className="check">
                   <input
                     type="checkbox"

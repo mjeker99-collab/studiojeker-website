@@ -1,4 +1,4 @@
-import { orgId } from "./tenancy/context";
+import { orgId, productionDeliveryKey } from "./tenancy/context";
 import { z } from "zod";
 import { db } from "./db";
 import { allowedAccount } from "./config.mjs";
@@ -244,7 +244,7 @@ export async function mailScheduleMutation(
             const { v } = await checked(tx, userId, item.draftId, item.version);
             if (
               await tx.delivery.findUnique({
-                where: { idempotencyKey: `production:${v.recipient}` },
+                where: { idempotencyKey: productionDeliveryKey(v.recipient) },
               })
             )
               throw new PolicyError("Bereits verarbeitet.");

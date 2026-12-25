@@ -1,4 +1,6 @@
 "use client";
+import { companyCredits } from "@/lib/workspace-company";
+import { CreditNote } from "@/app/CreditNote";
 import { companyLabel } from "../../lib/workspace-company";
 import { useEffect, useState } from "react";
 import ProjectSave from "../projects/ProjectSave";
@@ -478,9 +480,10 @@ export default function Concepts({
                     onChange={(e) => setConsent(e.target.checked)}
                   />
                   Ich bin einverstanden, dass mein Konzept und die benötigten
-                  Kundenangaben an Claude übermittelt werden. Kostenlimit pro
-                  Anfrage: USD {index.config.textReserve.toFixed(2)}.
+                  Kundenangaben an Claude übermittelt werden. 
+                  {!companyCredits() && ` Kostenlimit pro Anfrage: USD ${index.config.textReserve.toFixed(2)}.`}
                 </label>
+                <CreditNote unit="TEXT" busy={busy} />
                 {(!doc || dirty) && (
                   <p className="muted">
                     Beim Claude-Start wird dein Konzept automatisch angelegt und gespeichert.

@@ -39,6 +39,8 @@ export type SmtpSender = (
   message: OutboundMessage,
 ) => Promise<{ accepted: string[]; rejected: string[] }>;
 export const smtpSender: SmtpSender = async (message) => {
+  // Loaded on demand: the sender administration itself builds on this module.
+  if (!isOperator()) return (await import("./tenancy/sender")).sendForCompany(message);
   const transport = createMetanetTransport();
   try {
     const result = await transport.sendMail({

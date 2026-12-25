@@ -45,7 +45,7 @@ DECLARE
     ['NewsletterExport','userId','User'], ['MailchimpTransfer','userId','User'],
     ['StudioSeries','ownerId','User'], ['StudioAsset','userId','User'], ['StudioJob','userId','User'],
     ['DriveConnection','userId','User'], ['SocialConnection','ownerId','User'],
-    ['NewsletterVideoShare','assetId','StudioAsset'], ['Suppression','userId','User']];
+    ['NewsletterVideoShare','assetId','StudioAsset'], ['MailSender','updatedBy','User'], ['Suppression','userId','User']];
 BEGIN
   FOR t IN
     SELECT c.oid, c.relname FROM pg_class c
@@ -87,18 +87,30 @@ BEGIN
     EXECUTE format('CREATE POLICY platform ON %I USING (app_is_system()) WITH CHECK (app_is_system())', args);
   END LOOP;
   -- Nur nachschlagen, zu welcher Firma ein öffentlicher Link gehört.
-  FOREACH args IN ARRAY ARRAY['WebsitePublication','NewsletterVideoShare','DriveOAuthState','SocialOAuthState','OrganizationIntegration'] LOOP
+  FOREACH args IN ARRAY ARRAY['WebsitePublication','NewsletterVideoShare','DriveOAuthState','SocialOAuthState','OrganizationIntegration','MailSender'] LOOP
     EXECUTE format('DROP POLICY IF EXISTS platform ON %I', args);
     EXECUTE format('CREATE POLICY platform ON %I FOR SELECT USING (app_is_system())', args);
   END LOOP;
   -- Protokolleinträge der Anmeldung schreiben, aber nicht lesen.
   DROP POLICY IF EXISTS platform ON "Audit";
   CREATE POLICY platform ON "Audit" FOR INSERT WITH CHECK (app_is_system());
-  -- Anmeldesperre nach Fehlversuchen: nur Anmeldung.
-  ALTER TABLE "LoginAttempt" ENABLE ROW LEVEL SECURITY;
-  ALTER TABLE "LoginAttempt" FORCE ROW LEVEL SECURITY;
-  DROP POLICY IF EXISTS platform ON "LoginAttempt";
-  CREATE POLICY platform ON "LoginAttempt" USING (app_is_system()) WITH CHECK (app_is_system());
+  -- Anmeldesperre nach Fehlversuchen und Vorgaben der Plattform: nie im Firmenkontext.
+  FOREACH args IN ARRAY ARRAY['LoginAttempt','PlatformSetting'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', args);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', args);
+    EXECUTE format('DROP POLICY IF EXISTS platform ON %I', args);
+    EXECUTE format('CREATE POLICY platform ON %I USING (app_is_system()) WITH CHECK (app_is_system())', args);
+  END LOOP;
+  -- Kostenzähler der ganzen Plattform: eine Summe pro Monat, keine Kundendaten.
+  -- Jede Firma zählt darauf. Ohne gesetzte Firma unlesbar, und nie löschbar.
+  ALTER TABLE "AiSpend" ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE "AiSpend" FORCE ROW LEVEL SECURITY;
+  DROP POLICY IF EXISTS counter_read ON "AiSpend";
+  DROP POLICY IF EXISTS counter_add ON "AiSpend";
+  DROP POLICY IF EXISTS counter_update ON "AiSpend";
+  CREATE POLICY counter_read ON "AiSpend" FOR SELECT USING (app_is_system() OR coalesce(current_setting('app.org', true), '') <> '');
+  CREATE POLICY counter_add ON "AiSpend" FOR INSERT WITH CHECK (app_is_system() OR coalesce(current_setting('app.org', true), '') <> '');
+  CREATE POLICY counter_update ON "AiSpend" FOR UPDATE USING (app_is_system() OR coalesce(current_setting('app.org', true), '') <> '') WITH CHECK (app_is_system() OR coalesce(current_setting('app.org', true), '') <> '');
 END $$;
 
 -- Globale Eindeutigkeit aufheben: Zwei Firmen dürfen denselben Kontakt führen.

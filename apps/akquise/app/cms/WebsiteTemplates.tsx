@@ -1,4 +1,5 @@
 "use client";
+import { isCustomerCompany } from "@/lib/workspace-company";
 import { useState } from "react";
 import {
   websiteTemplates,
@@ -18,8 +19,8 @@ export default function WebsiteTemplates({
     <section aria-label="Grundtemplates" className="website-templates">
       <h3>Mit einer Grundvorlage starten</h3>
       <p>
-        1. Vorlage auswählen · 2. Kunde und Ziel angeben · 3. Mit Claude
-        personalisieren
+        1. Vorlage auswählen · 2. Kunde und Ziel angeben · 3.{" "}
+        {isCustomerCompany() ? "Texte anpassen" : "Mit Claude personalisieren"}
       </p>
       <div className="website-template-grid">
         {websiteTemplates.map((t, index) => (

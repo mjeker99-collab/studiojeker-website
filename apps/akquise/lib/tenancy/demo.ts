@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { createSession } from "../auth";
-import { isolatedTestEnvironment } from "../config.mjs";
+import { isolatedTestEnvironment, pilotProof } from "../config.mjs";
 import { db } from "../db";
 import { PolicyError } from "../policy-error";
-import { multiTenant, runAsSystem } from "./context";
+import { multiTenant, OPERATOR_ORG, runAsSystem } from "./context";
 import { demoOrganizationIds } from "./demo-data";
 import { roleLabels } from "./roles";
 
@@ -15,8 +15,14 @@ function assertSandbox() {
   if (!multiTenant() || !isolatedTestEnvironment())
     throw new PolicyError("Nicht gefunden.", 404);
 }
+/** Hinweis für jede Seite der Testumgebung. null ausserhalb. */
+export const testNotice = () =>
+  multiTenant() && (isolatedTestEnvironment() || pilotProof())
+    ? { since: process.env.TEST_DATA_SINCE || null, pilot: pilotProof() }
+    : null;
 const where = {
-  organizationId: { in: demoOrganizationIds },
+  // Never the operator: password-free sign-in exists for invented companies only.
+  organizationId: { in: demoOrganizationIds.filter((id) => id.startsWith("test_") && id !== OPERATOR_ORG) },
   email: { endsWith: ".example" },
   active: true,
 };
@@ -33,6 +39,7 @@ export async function demoPeople() {
       select: { id: true, name: true },
     });
     return {
+      test: testNotice(),
       people: users.map((u) => ({
         id: u.id,
         name: u.name,

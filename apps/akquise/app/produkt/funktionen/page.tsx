@@ -7,18 +7,18 @@ export const metadata = page(
   "/produkt/funktionen",
 );
 const groups: [string, FeatureKey[]][] = [
-  ["Kunden gewinnen", ["acquisition", "newsletter", "campaigns"]],
+  ["Kunden gewinnen", ["acquisition", "research", "newsletter", "campaigns"]],
   ["Inhalte erstellen", ["studio", "texts", "images", "video"]],
-  ["Veröffentlichen und planen", ["social", "website", "calendar"]],
+  ["Veröffentlichen und planen", ["social", "website", "websiteAi", "calendar"]],
   ["Zusammenarbeiten", ["library", "approvals", "brands", "support"]],
 ];
 export default function Funktionen() {
-  const ready = Object.values(features).filter((f) => f.status !== "planned");
+  const ready = Object.values(features).filter((f) => f.customer !== "unavailable");
   return (
     <>
       <PageHead
         title="Was StudioONE für dich erledigt"
-        text={`${ready.length} von ${Object.keys(features).length} Funktionen sind umgesetzt. Bei jeder steht, wie weit sie ist.`}
+        text={`${ready.length} von ${Object.keys(features).length} Funktionen lassen sich in der Testversion ausprobieren. Bei jeder steht, wie weit sie ist.`}
       />
       {groups.map(([title, keys]) => (
         <section className="ps-section ps-tight" key={title}>

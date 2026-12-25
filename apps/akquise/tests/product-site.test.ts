@@ -46,8 +46,9 @@ test("Beträge in Schweizer Schreibweise", () => {
   assert.equal(chf(1590), "CHF 1’590");
 });
 test("Nicht verfügbare Funktionen sind als solche bezeichnet", () => {
-  for (const key of ["images", "video", "brands", "approvals"] as const)
-    assert.equal(features[key].status, "planned");
+  for (const key of ["newsletter", "research", "websiteAi", "video", "brands", "approvals", "support"] as const)
+    assert.equal(features[key].customer, "unavailable");
+  for (const key of ["acquisition", "texts", "images"] as const) assert.equal(features[key].customer, "simulated");
   for (const plan of plans) assert.equal(plan.monthlyCredits, null);
 });
 test("Produktwebsite ist ohne ausdrücklichen Schalter aus", () => {

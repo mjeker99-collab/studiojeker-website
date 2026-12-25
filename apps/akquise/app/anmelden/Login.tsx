@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import type { TestNotice } from "../konto/TestBanner";
 import { AccessCard, account, fields, PasswordField, useAction } from "../konto/ui";
 
 type Person = { id: string; name: string; role: string; company: string };
@@ -7,9 +8,16 @@ export default function Login() {
   const { busy, run, result } = useAction();
   const [challenge, setChallenge] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
+  const [test, setTest] = useState<TestNotice>(null);
   useEffect(() => {
     // Nur in der Testumgebung vorhanden; sonst bleibt die Liste leer.
-    account<{ people: Person[] }>("demo").then((r) => setPeople(r.people), () => {});
+    account<{ people: Person[]; test: TestNotice }>("demo").then(
+      (r) => {
+        setPeople(r.people);
+        setTest(r.test);
+      },
+      () => {},
+    );
   }, []);
   const enter = () => window.location.assign("/");
   if (challenge)
@@ -37,11 +45,11 @@ export default function Login() {
       </AccessCard>
     );
   return (
-    <AccessCard title="Anmelden">
+    <AccessCard title="Anmelden" test={test}>
       {people.length > 0 && (
         <section aria-labelledby="demo-title">
           <h2 id="demo-title">Testperson wählen</h2>
-          <p className="muted">Testumgebung mit erfundenen Firmen. Ein Klick genügt.</p>
+          <p className="muted">Nur für die erfundenen Testfirmen. Ein Klick genügt.</p>
           <ul className="konto-people">
             {people.map((p) => (
               <li key={p.id}>

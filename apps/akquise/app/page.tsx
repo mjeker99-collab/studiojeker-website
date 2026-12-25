@@ -1,8 +1,12 @@
 "use client";
+import { CreditLink } from "./CreditNote";
+import TestBanner from "./konto/TestBanner";
 import {
   companyLabel,
   isCustomerCompany,
+  mailSimulated,
   sectionAvailable,
+  sentLabel,
   senderLabel,
   setWorkspaceCompany,
   type WorkspaceCompany,
@@ -96,7 +100,9 @@ const labels: Record<string, string> = {
   APPROVED: "Freigegeben",
   REJECTED: "Abgelehnt",
   SEND_READY: "Versandbereit",
-  SENT: "Versandt",
+  get SENT() {
+    return sentLabel();
+  },
   REPLIED: "Beantwortet",
   FAILED: "Fehler",
   DO_NOT_CONTACT: "Gesperrt",
@@ -253,7 +259,11 @@ export default function App() {
   const mailLabel = data?.externalSending
     ? data.mailMode === "test"
       ? "Interner SMTP-Testmodus"
-      : "Produktionsversand aktiv"
+      : mailSimulated()
+        ? "Versand simuliert"
+        : isCustomerCompany()
+          ? "Versand aktiv"
+          : "Produktionsversand aktiv"
     : "Versand deaktiviert";
   const [managedSelection, setManagedSelection] = useState<{
     contacts: string[];
@@ -582,7 +592,9 @@ export default function App() {
       <aside className="sidebar" inert={showContact || !!draft}>
         <AppLogo />
         <nav aria-label="Hauptnavigation">
-          {workspaceGroups.map((group) => (
+          {workspaceGroups
+            .filter((group) => group.sections.some((item) => sectionAvailable(item.section)))
+            .map((group) => (
             <button
               key={group.label}
               aria-current={
@@ -596,7 +608,7 @@ export default function App() {
                 if (workspaceGroup(tab)?.label !== group.label)
                   navigate(
                     lastWorkspace[group.label] || {
-                      section: group.sections[0].section,
+                      section: group.sections.find((item) => sectionAvailable(item.section))!.section,
                     },
                   );
               }}
@@ -647,14 +659,28 @@ export default function App() {
         </div>
       </aside>
       <div className="workspace" inert={showContact || !!draft}>
+        <TestBanner test={data.company?.test} />
         <header>
           <span>
             {isCustomerCompany() ? companyLabel() : "STUDIOJEKER GMBH"}{" "}
             <span className="muted">/ StudioONE</span>
           </span>
+          {data.company?.credits && <CreditLink credits={data.company.credits} />}
           <span className="test-tag">● {mailLabel}</span>
         </header>
         <main className="content">
+          {data.company?.problem && (
+            <p role="alert" className="workspace-notice">
+              {data.company.problem}{" "}
+              <a href="/konto?bereich=abo">Abo ansehen</a>
+            </p>
+          )}
+          {data.company?.needsSetup && (
+            <p className="workspace-notice">
+              Der Assistent kennt deine Firma noch nicht.{" "}
+              <a href="/konto?bereich=einrichtung">Jetzt einrichten</a>
+            </p>
+          )}
           <div className="page-heading">
             <div>
               {tab !== "Übersicht" && (

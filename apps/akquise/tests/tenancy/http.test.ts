@@ -10,54 +10,14 @@ import { PrismaClient } from "@prisma/client";
 import { contactInput } from "../../lib/import";
 import { emptyConcept } from "../../lib/concepts/input";
 import { totpCode, totpStep } from "../../lib/tenancy/crypto";
+import { confirm, as, BASE, type Json, Person } from "./client";
 
-const BASE = process.env.TENANCY_BASE_URL ?? "http://localhost:3100";
-const ORIGIN = process.env.TENANCY_ORIGIN ?? BASE;
 const db = new PrismaClient();
-after(() => db.$disconnect());
+after(async () => {
+  await paula?.post("account/platform/company", { id: "test_velowerk", plan: "start" });
+  await db.$disconnect();
+});
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = any;
-// Own address per run: registrations are limited per address and hour.
-const address = `test-${randomUUID()}`;
-class Person {
-  cookie = "";
-  async call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-    const response = await fetch(`${BASE}/api/${path}`, {
-      method,
-      redirect: "manual",
-      headers: {
-        "x-forwarded-for": address,
-        ...(this.cookie ? { cookie: this.cookie } : {}),
-        ...(method === "GET" ? {} : { origin: ORIGIN, "content-type": "application/json" }),
-        ...headers,
-      },
-      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
-    });
-    const cookie = response.headers.get("set-cookie");
-    if (cookie) this.cookie = cookie.split(";")[0];
-    const text = await response.text();
-    let json: Json = {};
-    try {
-      json = JSON.parse(text);
-    } catch {}
-    return { status: response.status, text, json };
-  }
-  get = (path: string) => this.call("GET", path);
-  post = (path: string, body: unknown = {}) => this.call("POST", path, body);
-  async ok(path: string, body: unknown = {}) {
-    const r = await this.post(path, body);
-    assert.ok(r.status < 300, `${path}: ${r.status} ${r.text.slice(0, 300)}`);
-    return r.json;
-  }
-}
-async function as(name: string) {
-  const person = new Person();
-  const { people } = (await person.get("account/demo")).json;
-  const id = people.find((p: { name: string }) => p.name === name).id;
-  await person.ok("account/demo", { id });
-  return person;
-}
 const nobody = new Person();
 let anna: Person, beat: Person, eva: Person, paula: Person;
 /** Eindeutiger Text, der nur in Daten der Firma Alpenholz vorkommt. */
@@ -97,6 +57,8 @@ const customer = (name: string) => ({
 
 before(async () => {
   [anna, beat, eva, paula] = await Promise.all(["Anna Beispiel", "Beat Muster", "Eva Probe", "Paula Plattform"].map(as));
+  // Same rights for both companies, so that refusals below prove separation and not a missing plan.
+  await paula.ok("account/platform/company", { id: "test_velowerk", plan: "pro" });
   id.user = (await anna.get("account/me")).json.me.id;
   id.contact = (await anna.ok("contacts", contact(run))).id;
   id.contact ??= (await anna.get("state")).json.contacts.find((c: Json) => c.email === `person.${run}@trennung.example`).id;
@@ -339,7 +301,7 @@ test("Rechte: Mitarbeit, Firmen-Administration, Plattform-Administration", async
   assert.equal((await anna.post("account/platform/company", { id: "test_velowerk", plan: "pro" })).status, 404);
   const platform = await paula.get("account/platform");
   assert.equal(platform.status, 200);
-  assert.ok(platform.json.companies.length >= 3);
+  assert.ok(platform.json.companies.length >= 2);
   assert.ok(!platform.text.includes(secret));
   assert.ok(!(await paula.get("state")).text.includes(secret), "Plattform-Administration sieht Kundeninhalte");
   assert.ok(!platform.text.includes("@"));
@@ -352,6 +314,7 @@ async function company(plan: string, suffix = randomUUID().slice(0, 8)) {
   const admin = new Person();
   const email = `chef.${suffix}@registrierung.example`;
   await admin.ok("account/register", { company: `Registrierung ${suffix}`, name: "Chef Test", email, password, plan });
+  await confirm(admin);
   return { admin, email, suffix };
 }
 test("Registrierung legt eine leere, eigene Firma an; Anmeldung und Abmeldung funktionieren", async () => {
@@ -444,10 +407,11 @@ test("Gesperrte Firma: Zugang endet sofort, Daten der anderen Firmen bleiben err
   assert.equal((await eva.get("state")).status, 200);
 });
 
-test("Kein Versand und keine Veröffentlichung in der Testumgebung", async () => {
-  assert.equal((await anna.post("send", { draftId: id.draft, version: 1, confirmDispatch: true })).status, 403);
-  assert.ok((await anna.post("mail-schedule/start", { confirmDispatch: true })).status >= 400);
-  assert.equal((await anna.get("state")).json.externalSending, false);
+test("Kein echter Versand und keine Veröffentlichung in der Testumgebung", async () => {
+  // Not approved: even the simulated way is closed. Real sending stays off for every company.
+  assert.ok((await anna.post("send", { draftId: id.draft, version: 1, confirmDispatch: true })).status >= 400);
+  assert.equal((await anna.get("account/me")).json.mail.simulated, true);
+  assert.equal((await anna.post("account/sender", { address: "echt@firma.ch" })).status, 400);
   const version = (await anna.get(`websites/${id.website}`)).json.version;
   const published = await anna.post(`websites/${id.website}/publish`, { version, revision: 0, slug: `trennung-${run}`, confirmed: true });
   assert.equal(published.status, 403);

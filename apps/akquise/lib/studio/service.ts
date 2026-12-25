@@ -1,3 +1,4 @@
+import { reserveCredits } from "../tenancy/subscription";
 import { companyName, orgId } from "../tenancy/context";
 import {
   prepareDriveImages,
@@ -710,8 +711,16 @@ export async function queueJob(actor: string, raw: unknown) {
           }
         : {}),
     };
+    const charge = await reserveCredits(
+      tx,
+      data.kind === "IMAGE"
+        ? data.photoEdit || data.referenceIds.length || driveSelection ? "IMAGE_EDIT" : "IMAGE"
+        : data.kind === "TEXT" && series.contents.length > 1 ? "SERIES" : "TEXT",
+      reserveUsd,
+    );
     const j = await tx.studioJob.create({
       data: {
+        ...charge,
         seriesId: series.id,
         organizationId: orgId(),
         requestKey: data.requestKey,

@@ -11,17 +11,29 @@ import {
   type Tenant,
 } from "./context";
 import { openSecret, sha256 } from "./crypto";
+import { loadLimits } from "./limits-store";
 import { companyProfileSchema, emptyProfile } from "./profile";
 
 /** Firma mit Profil und eigenen Zugangsdaten. null, wenn sie fehlt oder gesperrt ist. */
-export async function loadTenant(id: string): Promise<Tenant | null> {
+export async function loadTenant(id: string, anyStatus = false): Promise<Tenant | null> {
   return runAsSystem(async () => {
     const org = await db.studioOrganization.findUnique({ where: { id } });
-    if (!org || org.status !== "ACTIVE") return null;
+    if (!org || (org.status !== "ACTIVE" && !anyStatus)) return null;
     const rows = await db.organizationIntegration.findMany({
       where: { organizationId: id },
     });
+    const [mail, limits] = await Promise.all([
+      db.mailSender.findUnique({
+        where: { organizationId: id },
+        select: { address: true, transport: true, host: true, port: true, status: true, paused: true },
+      }),
+      loadLimits(),
+    ]);
     return {
+      confirmed: Boolean(org.confirmedAt),
+      subscription: { state: org.subscription, trialEndsAt: org.trialEndsAt, endsAt: org.endsAt },
+      limits,
+      mail,
       organizationId: org.id,
       name: org.name,
       plan: org.plan,

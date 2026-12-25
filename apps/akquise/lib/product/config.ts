@@ -12,7 +12,18 @@ export const statusLabels: Record<FeatureStatus, string> = {
   planned: "In Vorbereitung",
 };
 
-type Feature = { label: string; status: FeatureStatus; text: string };
+/**
+ * Stand für Kundenfirmen, geprüft in der Testversion. Website und Abo-Seite
+ * zeigen diesen Wert; «status» gilt nur für die Installation von Studiojeker.
+ */
+export type CustomerState = "available" | "simulated" | "unavailable";
+export const customerLabels: Record<CustomerState, string> = {
+  available: "Verfügbar",
+  simulated: "In der Testversion simuliert",
+  unavailable: "Noch nicht verfügbar",
+};
+
+type Feature = { label: string; status: FeatureStatus; customer: CustomerState; text: string };
 export type FeatureKey =
   | "texts"
   | "studio"
@@ -23,6 +34,8 @@ export type FeatureKey =
   | "images"
   | "campaigns"
   | "website"
+  | "websiteAi"
+  | "research"
   | "calendar"
   | "brands"
   | "video"
@@ -32,71 +45,97 @@ export const features: Record<FeatureKey, Feature> = {
   acquisition: {
     label: "Kundenakquise",
     status: "live",
+    customer: "simulated",
     text: "Kontakte auswählen, persönliche Mails vorbereiten, prüfen und gestaffelt versenden.",
   },
   studio: {
     label: "Content Studio",
     status: "trial",
+    customer: "available",
     text: "Texte, Grafiken und Filmideen an einem Ort vorbereiten, vergleichen und weiterverwenden.",
   },
   texts: {
     label: "KI-Textassistent",
     status: "trial",
+    customer: "simulated",
     text: "Entwürfe für Beiträge, Mails und Webseiten in deinem Ton. Du korrigierst im Gespräch.",
   },
   social: {
     label: "Social-Media-Planung",
     status: "trial",
+    customer: "available",
     text: "Beiträge für Facebook, Instagram und LinkedIn vorbereiten und terminieren. Automatisches Veröffentlichen folgt später.",
   },
   newsletter: {
     label: "Newsletter",
     status: "trial",
+    customer: "unavailable",
     text: "Schreiben, prüfen und nach deiner Freigabe über Mailchimp versenden.",
   },
   website: {
     label: "Website und Landingpages",
     status: "trial",
-    text: "Seiten aus Vorlagen aufbauen, Texte anpassen und nach Freigabe veröffentlichen.",
+    customer: "available",
+    text: "Seiten aus Vorlagen aufbauen, Texte von Hand anpassen und nach Freigabe veröffentlichen.",
+  },
+  websiteAi: {
+    label: "KI-Assistent für Webseiten",
+    status: "trial",
+    customer: "unavailable",
+    text: "Eine Seite im Gespräch entwerfen und überarbeiten lassen.",
+  },
+  research: {
+    label: "Kontaktrecherche",
+    status: "trial",
+    customer: "unavailable",
+    text: "Passende Firmen und Ansprechpersonen mit Quellen finden.",
   },
   campaigns: {
     label: "Kampagnenmanagement",
     status: "trial",
+    customer: "available",
     text: "Ziel, Inhalte, Aufgaben und Termine einer Kampagne zusammenhalten.",
   },
   library: {
     label: "Medienbibliothek",
     status: "trial",
+    customer: "available",
     text: "Bilder, Logos und Dokumente geordnet ablegen und direkt im nächsten Auftrag einsetzen.",
   },
   calendar: {
     label: "Kalender",
     status: "trial",
+    customer: "available",
     text: "Geplante Beiträge, Newsletter und Aufgaben auf einen Blick.",
   },
   images: {
     label: "KI-Bildgenerierung",
     status: "planned",
+    customer: "simulated",
     text: "Bilder und Varianten zum Auftrag erzeugen und bestehende Fotos bearbeiten.",
   },
   video: {
     label: "KI-Videoproduktion",
     status: "planned",
+    customer: "unavailable",
     text: "Kurze Videos aus Idee, Bildern und Text. Heute plant StudioONE Filme, erstellt sie aber noch nicht.",
   },
   brands: {
     label: "Mehrere Marken",
     status: "planned",
+    customer: "unavailable",
     text: "Eigener Auftritt, eigene Zielgruppen und eigene Medien pro Marke.",
   },
   approvals: {
     label: "Freigabe-Workflows",
     status: "planned",
+    customer: "unavailable",
     text: "Festlegen, wer im Team was freigibt. Die einfache Freigabe vor jedem Versand gehört zu jedem Abo.",
   },
   support: {
     label: "Prioritärer Support",
     status: "planned",
+    customer: "unavailable",
     text: "Deine Anfragen werden zuerst bearbeitet.",
   },
 };
@@ -113,7 +152,7 @@ export type Plan = {
   includes?: PlanId;
   features: FeatureKey[];
   recommended?: boolean;
-  /** Monatliches KI-Guthaben. null = noch nicht festgelegt (Kostenanalyse in Phase C). */
+  /** Öffentlich genanntes KI-Guthaben. null = noch kein Verkaufsversprechen; Testwerte stehen in limits.ts. */
   monthlyCredits: number | null;
 };
 export const plans: Plan[] = [

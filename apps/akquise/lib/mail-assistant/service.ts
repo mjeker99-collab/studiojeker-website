@@ -1,3 +1,4 @@
+import { assertBuiltForCustomers, reserveCredits } from "../tenancy/subscription";
 import { orgId } from "../tenancy/context";
 import { Prisma } from "@prisma/client";
 import { greetingFor, withGreeting } from "../salutation";
@@ -26,6 +27,7 @@ export async function assistMail(
   provider = generateMailAssistant,
 ) {
   const input = assistantInput.parse(raw);
+  if (input.mode === "RESEARCH") assertBuiltForCustomers("Kontaktrecherche");
   const config = studioConfig();
   const reservation = await db.$transaction(async (tx) => {
     await hubActor(tx, actor);
@@ -93,8 +95,10 @@ export async function assistMail(
         "Ein KI-Auftrag wartet oder läuft bereits. Bitte zuerst abschliessen.",
         409,
       );
+    const charge = await reserveCredits(tx, input.mode === "RESEARCH" ? "RESEARCH" : input.items.length > 1 ? "SERIES" : "TEXT", reserveUsd);
     const job = await tx.studioJob.create({
       data: {
+        ...charge,
         organizationId: orgId(),
         requestKey: input.requestKey,
         kind,

@@ -39,6 +39,48 @@ export function appOrigin(env = process.env) {
 export function isolatedTestEnvironment(env = process.env) {
   return env.STUDIOONE_TEST_SANDBOX === "true";
 }
+/**
+ * Pilotnachweis: eigene, leere Datenbank mit echter KI und echtem Versand, aber
+ * nur an ausdrücklich freigegebene eigene Testadressen. Nie Produktion.
+ */
+export function pilotProof(env = process.env) {
+  return env.STUDIOONE_PILOT === "true" && !isolatedTestEnvironment(env);
+}
+/** @param {string} address «test+anna@firma.ch» gehört zum Postfach «test@firma.ch». */
+export function pilotRecipient(address, env = process.env) {
+  const box = address.trim().toLowerCase().replace(/\+[^@]*@/, "@");
+  return pilotRecipients(env).includes(box);
+}
+const pilotRecipients = (env) =>
+  (env.PILOT_RECIPIENTS || "").split(",").map((v) => v.trim().toLowerCase()).filter(Boolean);
+/** Zugangsdaten der produktiven Installation haben hier nichts zu suchen. */
+const productionOnly = [
+  "SMTP_PASSWORD", "MAILCHIMP_API_KEY", "GOOGLE_CLIENT_EMAIL", "GOOGLE_PRIVATE_KEY", "GOOGLE_SHEET_ID",
+  "DRIVE_CLIENT_ID", "DRIVE_CLIENT_SECRET", "SANITY_API_WRITE_TOKEN", "SANITY_API_READ_TOKEN",
+  "INTERNAL_CONTACT_SYNC_TOKEN", "CHATGPT_CONNECTOR_TOKEN", "CHATGPT_CONNECTOR_WRITE_TOKEN",
+  "STUDIO_S3_ACCESS_KEY_ID", "STUDIO_S3_SECRET_ACCESS_KEY", "SOCIAL_TOKEN_ENCRYPTION_KEY",
+  "META_CLIENT_ID", "META_CLIENT_SECRET", "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET",
+  "SOCIAL_META_APP_SECRET", "SOCIAL_LINKEDIN_CLIENT_SECRET",
+];
+/** Liste der offenen Punkte, ohne Werte. Leer = startbereit. */
+export function pilotProblems(env = process.env) {
+  const problems = [];
+  const need = (ok, name, hint) => ok || problems.push({ name, hint });
+  const cap = Number(env.AI_MONTHLY_CAP_USD);
+  need(env.AI_TEXT_PROVIDER === "anthropic" && env.ANTHROPIC_API_KEY, "ANTHROPIC_API_KEY", "Eigener KI-Schlüssel nur für diesen Nachweis");
+  need(cap > 0 && cap <= 50, "AI_MONTHLY_CAP_USD", "Kostenlimit in USD, höchstens 50");
+  const boxes = pilotRecipients(env);
+  need(boxes.length > 0 && boxes.length <= 5 && boxes.every((v) => emailPattern.test(v) && !v.includes("*") && !v.includes("+") && !synthetic(v.slice(v.indexOf("@")))),
+    "PILOT_RECIPIENTS", "Eigene Testpostfächer, durch Komma getrennt, höchstens 5");
+  need(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(env.ACCOUNT_SMTP_HOST || ""), "ACCOUNT_SMTP_HOST", "Mailserver des Testpostfachs");
+  need(["465", "587"].includes(env.ACCOUNT_SMTP_PORT || ""), "ACCOUNT_SMTP_PORT", "465 oder 587");
+  need(env.ACCOUNT_SMTP_USER, "ACCOUNT_SMTP_USER", "Benutzername des Testpostfachs");
+  need(env.ACCOUNT_SMTP_PASSWORD, "ACCOUNT_SMTP_PASSWORD", "Passwort des Testpostfachs");
+  need(emailPattern.test(env.ACCOUNT_MAIL_FROM || "") && !/@(.+\.)?studiojeker\.ch$/i.test(env.ACCOUNT_MAIL_FROM || ""),
+    "ACCOUNT_MAIL_FROM", "Absender der Kontomails, nicht @studiojeker.ch");
+  for (const key of productionOnly) need(!env[key], key, "Gehört zur Produktion und muss hier entfernt werden");
+  return problems;
+}
 export function allowedAccount(user, env = process.env) {
   // Mandantenbetrieb: Firma, Rolle und Status entscheiden, keine feste Namensliste.
   if (multiTenant(env)) return user.active !== false;
@@ -63,8 +105,12 @@ export function validateProduction(env = process.env) {
   appOrigin(env);
   if (multiTenant(env)) {
     // Phase B: Kundenkonten laufen ausschliesslich in der isolierten Testumgebung.
-    if (!isolatedTestEnvironment(env))
+    if (!isolatedTestEnvironment(env) && !pilotProof(env))
       throw new Error("Mandantenbetrieb ist für die Produktion noch nicht freigegeben.");
+    if (pilotProof(env)) {
+      const open = pilotProblems(env);
+      if (open.length) throw new Error(`Pilotnachweis unvollständig: ${open.map((p) => p.name).join(", ")}`);
+    }
     if (!/^[a-f0-9]{64}$/i.test(env.ACCOUNT_ENCRYPTION_KEY || ""))
       throw new Error("ACCOUNT_ENCRYPTION_KEY (64 Hexzeichen) fehlt.");
   }
@@ -98,7 +144,8 @@ export function validateProduction(env = process.env) {
     if (
       env.MAIL_MODE !== "disabled" ||
       env.ENABLE_EMAIL_SENDING !== "false" ||
-      env.SMTP_CONFIGURATION_CONFIRMED !== "false"
+      env.SMTP_CONFIGURATION_CONFIRMED !== "false" ||
+      env.CUSTOMER_MAIL_SENDING === "true"
     )
       throw new Error("In der Testumgebung ist jeder Versand deaktiviert.");
     for (const key of [
@@ -118,7 +165,13 @@ export function validateProduction(env = process.env) {
     // Simulierte Antworten rufen keinen Anbieter auf.
     if ((env.CONTENT_AI_ENABLED === "true" && env.AI_TEXT_PROVIDER !== "simulated") || env.SITE_CMS_ALLOW_PUBLISH === "true")
       throw new Error("Testumgebung darf keine externen Aktionen erlauben.");
+  } else if (multiTenant(env)) {
+    if (!/^\/studioone_pilot(_\d+)?$/.test(database.pathname) || database.hostname.startsWith(PRODUCTION_DATABASE_HOST))
+      throw new Error("Der Pilotnachweis benötigt seine eigene Datenbank.");
+    if (env.MAIL_MODE !== "disabled" || env.SITE_CMS_ALLOW_PUBLISH === "true")
+      throw new Error("Der Pilotnachweis verwendet keine Verbindung der Produktion.");
   } else {
+    if (env.STUDIOONE_PILOT === "true") throw new Error("STUDIOONE_PILOT gilt nur im Mandantenbetrieb.");
     for (const key of ["MARTIN_EMAIL", "NORA_EMAIL"])
       if (!emailPattern.test(env[key] || "") || synthetic(env[key] || ""))
         throw new Error(`${key}: persönliche reale E-Mail-Adresse erforderlich.`);

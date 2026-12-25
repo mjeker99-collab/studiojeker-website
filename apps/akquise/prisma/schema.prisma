@@ -127,6 +127,43 @@ model OrganizationIntegration {
   @@id([organizationId, provider])
 }
 
+model CreditGrant {
+  id             String   @id @default(cuid())
+  organizationId String   @default(dbgenerated("app_current_org()"))
+  credits        Int
+  note           String   @default("")
+  createdBy      String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+// Verified sender of one company. SMTP access data is encrypted and bound to it.
+model MailSender {
+  organizationId String    @id @default(dbgenerated("app_current_org()"))
+  address        String
+  transport      String // SMTP or SIMULATED (test environment only)
+  host           String    @default("")
+  port           Int       @default(0)
+  encrypted      String    @default("")
+  status         String    @default("UNVERIFIED")
+  codeHash       String?
+  codeExpiresAt  DateTime?
+  codeTries      Int       @default(0)
+  verifiedAt     DateTime?
+  paused         Boolean   @default(false)
+  updatedBy      String
+  updatedAt      DateTime  @updatedAt
+}
+
+// Values set by the platform administration, e.g. credit limits per plan.
+model PlatformSetting {
+  id        String   @id
+  value     Json
+  updatedBy String
+  updatedAt DateTime @updatedAt
+}
+
 model LoginAttempt {
   key         String    @id
   failures    Int       @default(0)
@@ -494,6 +531,13 @@ model StudioOrganization {
   // Address, sender and website of the company.
   profile       Json               @default("{}")
   profileRevision Int              @default(1)
+  // ACTIVE, TRIAL (until trialEndsAt) or CANCELED (usable until endsAt).
+  subscription  String             @default("ACTIVE")
+  trialEndsAt   DateTime?
+  endsAt        DateTime?
+  planRequest   Json?
+  /// Leer, bis die Adresse der registrierenden Person bestätigt ist.
+  confirmedAt DateTime? @default(now())
   createdAt     DateTime           @default(now())
   library       LibraryItem[]
   libraryFolders LibraryFolder[]
@@ -608,6 +652,10 @@ model StudioJob {
   result            Json?
   model             String
   reserveUsd        Float
+  // Credits count while the job is queued, running or succeeded; failed jobs cost nothing.
+  credits           Int                @default(0)
+  creditUnit        String?
+  costUsd           Float              @default(0)
   usage             Json?
   error             String?
   providerRequestId String?
@@ -845,4 +893,11 @@ model NewsletterVideoShare {
   revokedAt      DateTime?
 
   @@index([assetId])
+}
+
+/// KI-Kosten der ganzen Plattform pro Monat (Zürich), ohne Kundendaten.
+model AiSpend {
+  period    String   @id
+  usd       Float    @default(0)
+  updatedAt DateTime @default(now())
 }

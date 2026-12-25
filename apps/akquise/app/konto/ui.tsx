@@ -2,6 +2,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import "../studioone-design-system.css";
 import "./konto.css";
+import TestBanner, { type TestNotice } from "./TestBanner";
 
 export async function account<T = Record<string, unknown>>(route: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api/account/${route}`, {
@@ -55,13 +56,14 @@ export function useAction() {
   );
   return { busy, run, result, setError };
 }
-export function AccessCard({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
+export function AccessCard({ title, text, test, children }: { title: string; text?: string; test?: TestNotice; children: ReactNode }) {
   return (
     <main className="login">
       <div className="login-card konto-card">
         <p className="konto-brand">
           Studio<strong>ONE</strong>
         </p>
+        {test && <TestBanner test={test} />}
         <h1>{title}</h1>
         {text && <p className="muted">{text}</p>}
         {children}

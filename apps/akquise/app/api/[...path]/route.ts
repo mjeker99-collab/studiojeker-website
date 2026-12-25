@@ -1,4 +1,5 @@
-import { companyName, isOperator, multiTenant, orgId } from "@/lib/tenancy/context";
+import {
+  currentTenant, companyName, isOperator, multiTenant, orgId } from "@/lib/tenancy/context";
 import { companySender } from "@/lib/tenancy/mail";
 import { authorizeRoute, isAdmin } from "@/lib/tenancy/roles";
 import { inSession } from "@/lib/tenancy/session";
@@ -8,6 +9,8 @@ import {
   mailAssistantHistory,
 } from "@/lib/mail-assistant/service";
 import { uploadMailImage } from "@/lib/mail-images";
+import { creditSummary, metered, subscriptionProblem, tenantFeatures } from "@/lib/tenancy/subscription";
+import { testNotice } from "@/lib/tenancy/demo";
 import { dashboardState } from "@/lib/dashboard";
 import { projectDrafts, saveProjectDraft } from "@/lib/projects/service";
 import {
@@ -683,6 +686,11 @@ async function handle(
               operator: isOperator(),
               admin: isAdmin(user.role),
               sender: companySender(),
+              features: isOperator() ? null : tenantFeatures(currentTenant()!),
+              credits: await creditSummary(),
+              problem: metered() ? subscriptionProblem(currentTenant()!) : null,
+              needsSetup: metered() && !currentTenant()!.knowledge.offers,
+              test: testNotice(),
             }
           : null,
         contacts: contacts.map((contact) => ({

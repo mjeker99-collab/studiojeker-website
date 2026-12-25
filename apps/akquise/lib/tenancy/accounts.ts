@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { Prisma, type UserRole } from "@prisma/client";
 import { z } from "zod";
 import { checkPassword, createSession, hashPassword } from "../auth";
-import { appOrigin, isolatedTestEnvironment } from "../config.mjs";
+import { appOrigin, isolatedTestEnvironment, pilotProof, pilotRecipient } from "../config.mjs";
 import { customerKnowledgeSchema } from "../customer-knowledge";
 import { db } from "../db";
 import { PolicyError } from "../policy-error";
-import { getPlan, plans } from "../product/config";
-import { currentTenant, orgId, runAsSystem } from "./context";
+import { features, getPlan, planFeatures, plans, type FeatureKey } from "../product/config";
+import { limitsSchema } from "../product/limits";
+import { currentTenant, OPERATOR_ORG, orgId, runAsSystem, runAsTenant } from "./context";
 import {
   newTotpSecret,
   openSecret,
@@ -16,7 +17,15 @@ import {
   verifyTotp,
 } from "./crypto";
 import { companyProfileSchema } from "./profile";
+import { sendAccountMail } from "./account-mail";
+import { testNotice } from "./demo";
+import { platformSpend } from "./spend";
+import { demoOperator } from "./demo-data";
+import { loadLimits } from "./limits-store";
 import { isAdmin } from "./roles";
+import { senderState } from "./sender";
+import { loadTenant } from "./session";
+import { allowance, creditSummary, creditUsage, metered, nextMonth, planRequestInput, subscriptionProblem, type PlanRequest } from "./subscription";
 
 type Tx = Prisma.TransactionClient;
 const password = z
@@ -80,9 +89,14 @@ async function redeem(tx: Tx, secret: string, kind: string) {
     throw new PolicyError("Dieser Link ist abgelaufen oder wurde schon verwendet.", 410);
   return tx.accountToken.findUniqueOrThrow({ where: { id } });
 }
-/** Legt die Mail ab. Es ist kein Versand angeschlossen. */
+/** Legt die Mail ab. Verschickt wird sie danach mit sendAccountMail, sofern eingeschaltet. */
 const queueMail = (tx: Tx, organizationId: string, recipient: string, subject: string, body: string) =>
   tx.accountMail.create({ data: { organizationId, recipient, subject, body } });
+/** Im Pilotnachweis erhalten nur eigene Testpostfächer ein Konto. */
+function assertPilotAccount(address: string) {
+  if (pilotProof() && !pilotRecipient(address))
+    throw new PolicyError("Im Pilotnachweis sind nur die freigegebenen Testadressen möglich.", 403);
+}
 const fictional = (address: string) => /\.example$/i.test(address);
 
 async function assertSeat(tx: Tx, organizationId: string, countInvites: boolean) {
@@ -115,8 +129,9 @@ export async function register(raw: unknown, userAgent: string) {
     })
     .strict()
     .parse(raw);
+  assertPilotAccount(input.email);
   const passwordHash = hashPassword(input.password);
-  return runAsSystem(() =>
+  const { session, confirmation } = await runAsSystem(() =>
     db.$transaction(async (tx) => {
       if (isolatedTestEnvironment() && (await tx.studioOrganization.count()) >= 60)
         throw new PolicyError("Alle Testplätze sind vergeben.", 403);
@@ -126,11 +141,16 @@ export async function register(raw: unknown, userAgent: string) {
           409,
         );
       const organizationId = `f_${randomBytes(12).toString("hex")}`;
+      const { trial } = await loadLimits();
       await tx.studioOrganization.create({
         data: {
           id: organizationId,
           name: input.company,
           plan: input.plan,
+          // Kein kostenpflichtiges Abo: Testzeitraum mit kleinem Guthaben bis zur Freischaltung.
+          subscription: "TRIAL",
+          trialEndsAt: minutes(trial.days * 24 * 60),
+          confirmedAt: null,
           brand: {},
           profile: { ...companyProfileSchema.parse({}), senderName: input.name, senderEmail: input.email },
         },
@@ -139,7 +159,41 @@ export async function register(raw: unknown, userAgent: string) {
         data: { organizationId, name: input.name, email: input.email, passwordHash, role: "ORG_ADMIN" },
       });
       await log(tx, user.id, organizationId, "COMPANY_REGISTERED", { plan: input.plan });
-      return createSession(tx, user, userAgent);
+      return { session: await createSession(tx, user, userAgent), confirmation: await issueConfirmation(tx, user) };
+    }),
+  );
+  await sendAccountMail(confirmation.mail, confirmation.link);
+  return session;
+}
+/** Ohne bestätigte Adresse gibt es weder KI noch Versand noch Einladungen. */
+async function issueConfirmation(tx: Tx, user: { id: string; name: string; email: string; organizationId: string }) {
+  await tx.accountToken.deleteMany({ where: { userId: user.id, kind: "CONFIRM" } });
+  const secret = await issueToken(tx, { organizationId: user.organizationId, kind: "CONFIRM", userId: user.id }, 24 * 60);
+  return {
+    link: `${appOrigin()}/bestaetigen?token=${secret}`,
+    mail: await queueMail(tx, user.organizationId, user.email, "StudioONE: E-Mail-Adresse bestätigen", `Guten Tag ${user.name}\n\nMit dem Link in dieser Mail bestätigst du deine Adresse. Er gilt 24 Stunden.`),
+  };
+}
+export async function resendConfirmation(actor: Actor) {
+  assertAdmin(actor);
+  if (currentTenant()!.confirmed) throw new PolicyError("Deine Adresse ist bereits bestätigt.", 409);
+  await throttle(`confirm:${orgId()}`, 5, 60);
+  const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
+  const { mail, link } = await db.$transaction((tx) => issueConfirmation(tx, user));
+  const sent = await sendAccountMail(mail, link);
+  if (!sent && !isolatedTestEnvironment())
+    throw new PolicyError("Die Mail konnte nicht verschickt werden. Bitte versuche es später nochmals.", 502);
+  // The test environment sends nothing, so it shows the link instead.
+  return { ok: true, ...(sent ? {} : { testLink: link }) };
+}
+export async function confirmEmail(raw: unknown) {
+  const input = z.object({ token }).strict().parse(raw);
+  return runAsSystem(() =>
+    db.$transaction(async (tx) => {
+      const claim = await redeem(tx, input.token, "CONFIRM");
+      await tx.studioOrganization.update({ where: { id: claim.organizationId }, data: { confirmedAt: new Date() } });
+      await log(tx, claim.userId!, claim.organizationId, "EMAIL_CONFIRMED");
+      return { ok: true };
     }),
   );
 }
@@ -189,7 +243,7 @@ async function confirmSecondFactor(tx: Tx, user: MfaUser, code: string) {
 export async function forgotPassword(raw: unknown) {
   const input = z.object({ email }).strict().parse(raw);
   await throttle(`reset:${input.email}`, 3, 60);
-  const secret = await runAsSystem(() =>
+  const reset = await runAsSystem(() =>
     db.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { email: input.email } });
       if (!user?.active) return null;
@@ -200,21 +254,23 @@ export async function forgotPassword(raw: unknown) {
         30,
       );
       // The link itself is not stored in readable form.
-      await queueMail(
+      const mail = await queueMail(
         tx,
         user.organizationId,
         user.email,
         "StudioONE: Passwort zurücksetzen",
         `Guten Tag ${user.name}\n\nMit dem Link in dieser Mail setzt du dein Passwort zurück. Er gilt 30 Minuten.`,
       );
-      return secret;
+      return { mail, link: `${appOrigin()}/passwort?token=${secret}` };
     }),
   );
+  // Not awaited: the response time must not reveal whether the account exists.
+  if (reset) void sendAccountMail(reset.mail, reset.link);
   return {
     ok: true,
     // Nur für erfundene Testpersonen (.example), weil hier keine Mail hinausgeht.
-    ...(secret && isolatedTestEnvironment() && fictional(input.email)
-      ? { testLink: `${appOrigin()}/passwort?token=${secret}` }
+    ...(reset && isolatedTestEnvironment() && fictional(input.email)
+      ? { testLink: reset.link }
       : {}),
   };
 }
@@ -295,7 +351,24 @@ export async function accountState(actor: Actor, currentSession: string) {
     db.organizationIntegration.findMany({ select: { provider: true, label: true, updatedAt: true } }),
   ]);
   const plan = getPlan(org.plan);
+  const included = new Set(planFeatures(plan));
   return {
+    subscription: metered()
+      ? {
+          state: org.subscription,
+          trialEndsAt: org.trialEndsAt,
+          endsAt: org.endsAt,
+          problem: subscriptionProblem(currentTenant()!),
+          request: org.planRequest as PlanRequest | null,
+          features: (Object.keys(features) as FeatureKey[])
+            .filter((key) => plans.some((p) => planFeatures(p).includes(key)))
+            .map((key) => ({ key, label: features[key].label, included: included.has(key), state: features[key].customer })),
+        }
+      : null,
+    credits: await creditSummary(),
+    mail: await senderState(),
+    setup: await setupState(),
+    confirmed: currentTenant()!.confirmed,
     company: {
       id: org.id,
       name: org.name,
@@ -328,7 +401,42 @@ export async function accountState(actor: Actor, currentSession: string) {
     })),
     integrations: admin ? integrations : [],
     sandbox: isolatedTestEnvironment(),
+    test: testNotice(),
   };
+}
+/** Einrichtung: Jeder Schritt ergibt sich aus den Daten der Firma, nichts wird von Hand abgehakt. */
+async function setupState() {
+  if (!metered()) return null;
+  const { profile, knowledge, mail, plan } = currentTenant()!;
+  const [people, brand, jobs] = await Promise.all([
+    db.user.count({ where: { active: true } }),
+    db.libraryItem.count({ where: { kind: "IMAGE", archivedAt: null } }),
+    db.studioJob.count({ where: { status: { in: ["SUCCEEDED", "APPLIED"] } } }),
+  ]);
+  return [
+    { area: "Firmenprofil", label: "Firma und Website erfassen", done: Boolean(profile.website && profile.street && profile.place) },
+    { area: "Firmenprofil", label: "Angebot, Zielgruppe und Ton beschreiben", done: Boolean(knowledge.offers && knowledge.audiences && knowledge.voice) },
+    { area: "Bibliothek", label: "Logo oder Bilder ablegen", done: brand > 0 },
+    ...(getPlan(plan).users > 1 ? [{ area: "Team", label: "Team einladen", done: people > 1 }] : []),
+    ...(planFeatures(getPlan(plan)).includes("acquisition") ? [{ area: "Mailversand", label: "Absender bestätigen", done: mail?.status === "VERIFIED" }] : []),
+    { area: "Arbeitsbereich", label: "Erste Aufgabe starten", done: jobs > 0 },
+  ];
+}
+/** Wunsch der Firma. Ohne Zahlungsanbindung bestätigt ihn die Plattform-Administration. */
+export async function requestPlan(actor: Actor, raw: unknown) {
+  assertAdmin(actor);
+  if (!metered()) throw new PolicyError("Für diese Firma gibt es kein Abo.", 409);
+  const input = planRequestInput.parse(raw);
+  if (input.type === "PLAN") {
+    const limit = getPlan(input.plan).users;
+    const active = await db.user.count({ where: { active: true } });
+    if (active > limit)
+      throw new PolicyError(`${getPlan(input.plan).name} umfasst ${limit} Benutzer, bei dir sind ${active} aktiv. Deaktiviere zuerst Konten.`, 409);
+  }
+  const request: PlanRequest | null = input.type === "WITHDRAW" ? null : { ...input, at: new Date().toISOString() };
+  await db.studioOrganization.update({ where: { id: orgId() }, data: { planRequest: request ?? Prisma.DbNull } });
+  await log(db, actor.id, orgId(), "PLAN_REQUESTED", input);
+  return { ok: true };
 }
 async function assertPassword(actor: Actor, value: string) {
   await throttle(`password:${actor.id}`, 8, 15);
@@ -410,12 +518,14 @@ const assignable = z.enum(["ORG_ADMIN", "MEMBER"]);
 export async function inviteUser(actor: Actor, raw: unknown) {
   assertAdmin(actor);
   const input = z.object({ email, role: assignable }).strict().parse(raw);
+  assertPilotAccount(input.email);
+  if (!currentTenant()!.confirmed) throw new PolicyError("Bitte bestätige zuerst deine E-Mail-Adresse.", 402);
   const organizationId = orgId();
   const taken = await runAsSystem(() =>
     db.user.findUnique({ where: { email: input.email }, select: { id: true } }),
   );
   if (taken) throw new PolicyError("Diese Adresse kann nicht eingeladen werden.", 409);
-  return db.$transaction(async (tx) => {
+  const { mail, link } = await db.$transaction(async (tx) => {
     await lockCompany(tx, organizationId);
     await tx.accountToken.deleteMany({ where: { kind: "INVITE", email: input.email, usedAt: null } });
     await assertSeat(tx, organizationId, true);
@@ -424,11 +534,12 @@ export async function inviteUser(actor: Actor, raw: unknown) {
       { organizationId, kind: "INVITE", email: input.email, role: input.role, createdBy: actor.id },
       7 * 24 * 60,
     );
-    await queueMail(tx, organizationId, input.email, "Einladung zu StudioONE", `Du wurdest zu ${currentTenant()!.name} eingeladen. Der Link in dieser Mail gilt 7 Tage.`);
+    const mail = await queueMail(tx, organizationId, input.email, "Einladung zu StudioONE", `Du wurdest zu ${currentTenant()!.name} eingeladen. Der Link in dieser Mail gilt 7 Tage.`);
     await log(tx, actor.id, organizationId, "USER_INVITED", { role: input.role });
-    // Shown once to the inviting admin, who can pass it on personally.
-    return { link: `${appOrigin()}/einladung?token=${secret}` };
+    return { mail, link: `${appOrigin()}/einladung?token=${secret}` };
   });
+  // Without mail delivery the inviting admin sees the link once and passes it on personally.
+  return (await sendAccountMail(mail, link)) ? { sent: true } : { link };
 }
 export async function revokeInvitation(actor: Actor, raw: unknown) {
   assertAdmin(actor);
@@ -530,13 +641,33 @@ export async function platformState(actor: Actor) {
     const [orgs, counts] = await Promise.all([
       db.studioOrganization.findMany({
         orderBy: { createdAt: "asc" },
-        select: { id: true, name: true, plan: true, status: true, createdAt: true },
+        select: { id: true, name: true, plan: true, status: true, createdAt: true, subscription: true, trialEndsAt: true, endsAt: true, planRequest: true },
       }),
       db.user.groupBy({ by: ["organizationId"], where: { active: true }, _count: true }),
     ]);
+    const limits = await loadLimits();
+    const customers = orgs.filter((org) => ![OPERATOR_ORG, demoOperator.id].includes(org.id));
+    // Numbers only: the sums run inside each company, so no content leaves its context.
+    const usage = new Map(
+      await Promise.all(
+        customers.map(async ({ id }) => {
+          const tenant = (await loadTenant(id, true))!;
+          const used = await runAsTenant(tenant, () => creditUsage());
+          return [id, { used: used.used, total: allowance(tenant).credits + used.extra, costUsd: used.costUsd, costLimitUsd: allowance(tenant).costUsd }] as const;
+        }),
+      ),
+    );
     return {
-      companies: orgs.map((org) => ({
+      limits,
+      spend: await platformSpend(),
+      simulated: process.env.AI_TEXT_PROVIDER === "simulated",
+      // Berechnet aus freigeschalteten Abos. Es ist noch keine Zahlung angeschlossen.
+      monthlyChf: customers
+        .filter((org) => org.subscription === "ACTIVE" && org.status === "ACTIVE" && org.id !== demoOperator.id)
+        .reduce((sum, org) => sum + getPlan(org.plan).monthlyChf, 0),
+      companies: customers.map((org) => ({
         ...org,
+        usage: usage.get(org.id)!,
         planName: getPlan(org.plan).name,
         limit: getPlan(org.plan).users,
         users: counts.find((c) => c.organizationId === org.id)?._count ?? 0,
@@ -551,23 +682,66 @@ export async function updateCompany(actor: Actor, raw: unknown) {
       id: z.string().min(1).max(60),
       plan: planId.optional(),
       status: z.enum(["ACTIVE", "SUSPENDED"]).optional(),
+      activate: z.literal(true).optional(),
+      request: z.enum(["ACCEPT", "DECLINE"]).optional(),
+      grant: z.object({ credits: z.number().int().min(1).max(100000), note: z.string().trim().max(200) }).strict().optional(),
     })
     .strict()
     .parse(raw);
-  if (input.id === orgId() && input.status === "SUSPENDED")
+  const own = orgId();
+  if ([own, OPERATOR_ORG].includes(input.id) && input.status === "SUSPENDED")
     throw new PolicyError("Die eigene Firma kann nicht gesperrt werden.", 409);
+  if (input.grant) {
+    const grant = input.grant;
+    const tenant = await runAsSystem(() => loadTenant(input.id, true));
+    if (!tenant) throw new PolicyError("Firma nicht gefunden.", 404);
+    // Zusatzguthaben gilt im laufenden Monat.
+    await runAsTenant(tenant, () => db.creditGrant.create({ data: { organizationId: input.id, ...grant, createdBy: actor.id } }));
+  }
   return runAsSystem(() =>
     db.$transaction(async (tx) => {
       await lockCompany(tx, input.id);
-      const { count } = await tx.studioOrganization.updateMany({
-        where: { id: input.id },
-        data: { plan: input.plan, status: input.status },
+      const org = await tx.studioOrganization.findUnique({ where: { id: input.id } });
+      if (!org) throw new PolicyError("Firma nicht gefunden.", 404);
+      const request = input.request ? (org.planRequest as PlanRequest | null) : null;
+      if (input.request && !request) throw new PolicyError("Es liegt kein Wunsch vor.", 409);
+      const accepted = input.request === "ACCEPT" ? request : null;
+      const plan = input.plan ?? (accepted?.type === "PLAN" ? accepted.plan : undefined);
+      if (plan && plan !== org.plan) {
+        const active = await tx.user.count({ where: { organizationId: org.id, active: true } });
+        if (active > getPlan(plan).users)
+          throw new PolicyError(`${getPlan(plan).name} umfasst ${getPlan(plan).users} Benutzer, aktiv sind ${active}.`, 409);
+      }
+      await tx.studioOrganization.update({
+        where: { id: org.id },
+        data: {
+          plan,
+          status: input.status,
+          ...(input.request ? { planRequest: Prisma.DbNull } : {}),
+          ...(input.activate || accepted?.type === "PLAN" ? { subscription: "ACTIVE", trialEndsAt: null, endsAt: null } : {}),
+          // Gekündigt wird auf Monatsende; bis dahin bleibt alles nutzbar.
+          ...(accepted?.type === "CANCEL" ? { subscription: "CANCELED", trialEndsAt: null, endsAt: nextMonth() } : {}),
+        },
       });
-      if (!count) throw new PolicyError("Firma nicht gefunden.", 404);
       if (input.status === "SUSPENDED")
         await tx.session.deleteMany({ where: { organizationId: input.id } });
-      await log(tx, actor.id, "studiojeker", "PLATFORM_COMPANY_UPDATED", input);
+      await log(tx, actor.id, own, "PLATFORM_COMPANY_UPDATED", input);
       return { ok: true };
     }),
   );
+}
+
+export async function saveLimits(actor: Actor, raw: unknown) {
+  assertPlatform(actor);
+  const value = limitsSchema.parse(raw);
+  const own = orgId();
+  return runAsSystem(async () => {
+    await db.platformSetting.upsert({
+      where: { id: "limits" },
+      create: { id: "limits", value, updatedBy: actor.id },
+      update: { value, updatedBy: actor.id },
+    });
+    await log(db, actor.id, own, "PLATFORM_LIMITS_SAVED");
+    return { ok: true };
+  });
 }

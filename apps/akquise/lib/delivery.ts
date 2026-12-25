@@ -1,10 +1,11 @@
-import { orgId, suppressionKey } from "./tenancy/context";
+import { orgId, productionDeliveryKey, suppressionKey } from "./tenancy/context";
 import type { Prisma } from "@prisma/client";
 import { greetingHasFirstName } from "./salutation";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import { allowedAccount } from "./config.mjs";
-import { readMailConfig } from "./tenancy/mail";
+import { messageDomain, readMailConfig } from "./tenancy/mail";
+import { assertSenderActive } from "./tenancy/sender";
 import {
   PolicyError,
   verifiedContact,
@@ -81,6 +82,7 @@ export async function dispatchApproved(
   const claim = await db.$transaction(
     async (tx) => {
       await locks(tx, initial.contactId);
+      await assertSenderActive(tx);
       const now = new Date();
       let schedule;
       if (queueId) {
@@ -135,7 +137,7 @@ export async function dispatchApproved(
       const key =
         mode === "TEST"
           ? `test:${draftId}:${version}`
-          : `production:${v.recipient}`;
+          : productionDeliveryKey(v.recipient);
       const prior = await tx.delivery.findUnique({
         where: { idempotencyKey: key },
       });
@@ -182,7 +184,7 @@ export async function dispatchApproved(
           mode,
           envelopeRecipients:
             mode === "TEST" ? config.testRecipients : [v.recipient],
-          messageId: `<${randomUUID()}@studiojeker.ch>`,
+          messageId: `<${randomUUID()}@${messageDomain()}>`,
           idempotencyKey: key,
         },
       });

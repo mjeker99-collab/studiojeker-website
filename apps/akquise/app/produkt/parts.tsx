@@ -5,9 +5,9 @@ import {
   features,
   getPlan,
   plans,
-  statusLabels,
+  customerLabels,
   type FeatureKey,
-  type FeatureStatus,
+  type CustomerState,
 } from "@/lib/product/config";
 
 export const page = (
@@ -27,10 +27,10 @@ export function PageHead({ title, text }: { title: string; text: string }) {
   );
 }
 
-export function Status({ status }: { status: FeatureStatus }) {
+export function Status({ status }: { status: CustomerState }) {
   return (
-    <span className={`ps-status ps-status-${status}`}>
-      {statusLabels[status]}
+    <span className={`ps-status ps-status-${{ available: "live", simulated: "trial", unavailable: "planned" }[status]}`}>
+      {customerLabels[status]}
     </span>
   );
 }
@@ -38,10 +38,10 @@ export function Status({ status }: { status: FeatureStatus }) {
 export function StatusNote() {
   return (
     <p className="ps-note">
-      Die Angaben zeigen den Stand in der Installation von Studiojeker. «Im
-      Einsatz»: wird im Alltag genutzt. «Im Praxistest»: umgesetzt, wird noch
-      erprobt. «In Vorbereitung»: noch nicht nutzbar. Zugänge für Kunden folgen
-      nach dem Pilotbetrieb.
+      Die Angaben zeigen den Stand für Kundenfirmen in der Testversion.
+      «Verfügbar»: lässt sich dort vollständig bedienen. «Simuliert»: Der Ablauf
+      steht, KI oder Versand sind noch nicht echt. «Noch nicht verfügbar»: ist
+      vorgesehen. Zugänge für Kunden folgen nach dem Pilotbetrieb.
     </p>
   );
 }
@@ -53,7 +53,7 @@ export function FeatureList({ keys }: { keys: FeatureKey[] }) {
         <li key={key}>
           <div>
             <h3>{features[key].label}</h3>
-            <Status status={features[key].status} />
+            <Status status={features[key].customer} />
           </div>
           <p>{features[key].text}</p>
         </li>
@@ -98,8 +98,8 @@ export function PlanCards() {
             {plan.features.map((key) => (
               <li key={key}>
                 {features[key].label}
-                {features[key].status === "planned" && (
-                  <span className="ps-soon"> (in Vorbereitung)</span>
+                {features[key].customer === "unavailable" && (
+                  <span className="ps-soon"> (vorgesehen)</span>
                 )}
               </li>
             ))}

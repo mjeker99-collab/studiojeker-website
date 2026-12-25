@@ -4,7 +4,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { emptyKnowledge } from "../../lib/customer-knowledge";
-import { ProviderFailure } from "../../lib/studio/provider";
 const url = new URL(process.env.DATABASE_URL!);
 if (!["localhost", "127.0.0.1"].includes(url.hostname))
   throw new Error("Nur lokale Testdatenbank.");
@@ -12,6 +11,7 @@ const schema = "customer_assistant_" + randomBytes(8).toString("hex");
 url.searchParams.set("schema", schema);
 process.env.DATABASE_URL = url.toString();
 const { db } = await import("../../lib/db");
+const { ProviderFailure } = await import("../../lib/studio/provider");
 const { assistCustomer } = await import("../../lib/customer-assistant/service");
 const { studioState, runJob, applyJob } =
   await import("../../lib/studio/service");
