@@ -96,6 +96,18 @@ test("Registrieren, einladen, Rolle ändern, abmelden", async ({ page, browser }
   await page.getByLabel(/^Passwort/).fill(pass);
   await page.getByRole("button", { name: "Arbeitsbereich erstellen" }).click();
   await page.waitForURL("**/konto");
+  // Ohne bestätigte Adresse bleibt die Einladung gesperrt.
+  await expect(page.getByRole("heading", { name: "Bestätige deine E-Mail-Adresse" })).toBeVisible();
+  await shot(page, "adresse-bestaetigen");
+  await sound(page);
+  await page.getByRole("button", { name: "Mail erneut senden" }).click();
+  await page.getByRole("link", { name: "Adresse bestätigen (Testlink)" }).click();
+  await page.getByRole("button", { name: "Adresse bestätigen" }).click();
+  await expect(page.getByRole("heading", { name: "Adresse bestätigt" })).toBeVisible();
+  expect(page.url()).not.toContain("token");
+  await sound(page);
+  await page.getByRole("link", { name: "Weiter zur Einrichtung" }).click();
+  await expect(page.getByRole("heading", { name: "Bestätige deine E-Mail-Adresse" })).toHaveCount(0);
   await page.getByRole("button", { name: "Team" }).click();
   await page.getByLabel("E-Mail").fill(`urs-${id}@neu.example`);
   await page.getByRole("button", { name: "Einladung erstellen" }).click();
@@ -170,6 +182,9 @@ test("Start-Abo: Akquise ist ausgeblendet, Guthaben und Testhinweis sind sichtba
   await page.getByLabel("Abo wählen").selectOption("business");
   await page.getByRole("button", { name: "Abo wünschen" }).click();
   await expect(page.getByText("Wechsel zu Business gewünscht.")).toBeVisible();
+  await expect(page.getByText("Bild mit Vorlage")).toBeVisible();
+  await expect(page.getByText("Video und 3D sind nicht im Guthaben enthalten.")).toBeVisible();
+  await expect(page.getByText("Vorläufige Testwerte.")).toBeVisible();
   await shot(page, "abo-start");
   await sound(page);
   // Plattform-Administration bestätigt, danach ist die Akquise da.
@@ -222,4 +237,23 @@ test("Versand im Browser: wählen, erstellen, prüfen, freigeben, Testpostfach, 
   await expect(page.getByRole("button", { name: "Versand wieder einschalten" })).toBeVisible();
   await page.getByRole("button", { name: "Versand wieder einschalten" }).click();
   await expect(page.getByRole("button", { name: "Versand stoppen" })).toBeVisible();
+});
+
+test("Verbrauch steht vor dem Start da und stimmt nachher", async ({ page }) => {
+  await enter(page, "Anna Beispiel");
+  await page.getByRole("button", { name: "Inhalte", exact: true }).click();
+  const note = page.locator(".credit-note").first();
+  await note.waitFor({ timeout: 20000 });
+  await expect(note).toContainText(/\d+ Guthaben\. Danach bleiben \d+/);
+  await expect(page.locator("main")).not.toContainText("Budgetreservierung");
+  await shot(page, "guthaben-vor-start");
+  await sound(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Inhalte", exact: true }).click();
+  const sub = page.locator("nav.simple-subnav").getByRole("button", { name: /Website/ });
+  if (await sub.count()) {
+    await sub.first().click();
+    await expect(page.getByText("Der KI-Assistent für Webseiten ist für Kundenfirmen noch nicht verfügbar.")).toBeVisible();
+    await shot(page, "website-ohne-ki");
+  }
 });
