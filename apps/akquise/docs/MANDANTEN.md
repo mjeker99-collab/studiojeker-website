@@ -1,6 +1,6 @@
 # StudioONE für mehrere Kundenfirmen (Phase B)
 
-Stand: 24. Dezember 2026. Entwurf. Nicht in Produktion. Abos, Guthaben und Mailversand: `docs/ABOS-GUTHABEN.md`.
+Stand: 25. Dezember 2026. Entwurf. Nicht in Produktion. Abos, Guthaben und Mailversand: `docs/ABOS-GUTHABEN.md`.
 
 Reihenfolge der Entwürfe: PR #440 (Phase A, Produktwebsite) → #441 (Phase B, Mandanten) → #442 (Phase C, Abos und Versand). Jeder baut auf dem vorherigen auf.
 
@@ -32,7 +32,7 @@ Abos: Namen und Benutzerlimiten stehen zentral in `lib/product/config.ts`. Benut
 Nur nach Freigabe. Bis dahin ausschliesslich mit Testdaten.
 
 1. **Sicherung.** `pg_dump --format=custom` der Datenbank, dazu die Dateien im Objektspeicher. In eine leere Datenbank zurückspielen und Zeilenzahlen vergleichen. Erst danach weiter.
-2. **Erweitern.** `prisma migrate deploy` spielt `20261223090000_tenancy_expand` und `20261224080000_subscription_credits_sender` ein. Rein ergänzend: Der heutige Produktionscode läuft damit weiter.
+2. **Erweitern.** `prisma migrate deploy` spielt `20261223090000_tenancy_expand`, `20261224080000_subscription_credits_sender` und `20261225120000_pilot_readiness` ein. Rein ergänzend: Der heutige Produktionscode läuft damit weiter.
 3. **Code ausliefern**, Schalter noch aus. Verhalten wie bisher.
 4. **Backup-Konto.** Die Datenbankverwaltung legt `studioone_backup` an. Der Backup-Workflow wechselt auf dieses Konto und auf `pg_dump --enable-row-security`. Ohne diesen Schritt schlägt die wöchentliche Sicherung nach Schritt 5 fehl.
 5. **Trennung einschalten.** `prisma/tenancy/activate.sql`, danach `prisma/tenancy/backup-role.sql`. Beide sind wiederholbar. Danach die Anwendung mit `STUDIOONE_MULTI_TENANT=true` und `ACCOUNT_ENCRYPTION_KEY` starten. Der alte Code sieht ab jetzt keine Daten mehr; Schritt 5 braucht deshalb ein kurzes Wartungsfenster.
@@ -56,8 +56,8 @@ Erfundene Firmen: Alpenholz Schreinerei (Abo Business, zwei Personen), Velowerk 
 | Neuer Code, Schalter aus | lokal und CI | 118 von 118 |
 | Dieselben Abläufe, Trennung aktiv, Datenbankkonto ohne Sonderrechte | lokal und CI | 115 bestanden, 3 ausgelassen |
 | Angriffe über HTTP und Roh-SQL (`tests/tenancy/http.test.ts`) | lokal und CI | 18 von 18 |
-| Bedienung im Browser, iPhone, iPad, Barrierefreiheit (`tests/tenancy/ui.spec.ts`) | lokal und CI | 9 von 9 |
-| Abos, Guthaben, Versand, Warteschlange, Abmeldung (`tests/tenancy/plans.test.ts`) | lokal und CI | 12 von 12 |
+| Bedienung im Browser, iPhone, iPad, Barrierefreiheit (`tests/tenancy/ui.spec.ts`) | lokal und CI | 10 von 10 |
+| Abos, Guthaben, Versand, Warteschlange, Abmeldung (`tests/tenancy/plans.test.ts`) | lokal und CI | 14 von 14 |
 | Bestehende Browser-Tests, Schalter aus | CI | bestanden |
 | Sicherung und Rückspielung bei aktiver Trennung (`scripts/check-tenant-backup.sh`) | CI | siehe Prüflauf des PR |
 

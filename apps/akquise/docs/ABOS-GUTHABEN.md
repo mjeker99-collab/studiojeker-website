@@ -1,8 +1,8 @@
 # Abos, KI-Guthaben und Kosten (Phase C)
 
-Stand: 24. Dezember 2026. Entwurf auf `feat/studioone-abos`. Nicht in Produktion. **Alle Kontingente sind Vorschläge und noch nicht festgelegt.**
+Stand: 25. Dezember 2026. Entwurf auf `feat/studioone-abos`. Nicht in Produktion. **Alle Werte sind vorläufige Testwerte, kein Verkaufsversprechen.**
 
-## Vorschlag
+## Testwerte
 
 | | Start | Business | Pro | Testzeitraum |
 | --- | --- | --- | --- | --- |
@@ -11,9 +11,18 @@ Stand: 24. Dezember 2026. Entwurf auf `feat/studioone-abos`. Nicht in Produktion
 | Höchste KI-Kosten pro Monat | USD 10 | USD 25 | USD 60 | USD 5 |
 | Aufträge pro Tag, höchstens | 20 | 40 | 80 | wie Abo |
 
-Ein Text kostet 1 Guthaben, ein Bild 4, eine Recherche 8.
+| Aktion | Guthaben |
+| --- | --- |
+| Text: eine Antwort im Gespräch, ein einzelner Beitrag, eine überarbeitete Mail | 1 |
+| Serie: mehrere Beiträge (bis 6) oder Mails (bis 10) in einem Auftrag | 3 |
+| Neues Bild nach Beschreibung | 4 |
+| Bild mit Vorlage oder Bearbeitung | 6 |
+| Recherche: eine Website mit Quellen auswerten | 8 |
+| Mailentwurf aus der Vorlage, Bearbeiten, Speichern, Planen, Versenden, Herunterladen | 0 |
 
-Preise und Benutzerlimiten stehen in `lib/product/config.ts`, Startwerte der Kontingente in `lib/product/limits.ts`. Die Plattform-Administration ändert die Kontingente ohne neue Version unter «Firma und Konto», Kundenfirmen.
+Video und 3D sind nicht enthalten. Sie brauchen eine eigene Kalkulation.
+
+Der Verbrauch steht vor jedem Start neben dem Knopf. Preise und Benutzerlimiten stehen in `lib/product/config.ts`, Startwerte der Kontingente in `lib/product/limits.ts`. Die Plattform-Administration ändert die Kontingente ohne neue Version.
 
 ## Regeln
 
@@ -22,22 +31,20 @@ Preise und Benutzerlimiten stehen in `lib/product/config.ts`, Startwerte der Kon
 - Fehlgeschlagen, abgebrochen oder Ausgang unklar: keine Belastung.
 - Die Kostengrenze zählt anders: Sie rechnet auch Fehlversuche ein, die beim Anbieter Kosten verursacht haben. So bleibt der Verlust pro Firma begrenzt.
 - Jede KI-Anfrage braucht einen gebuchten, laufenden Auftrag. Ohne ihn wird sie verweigert.
+- Zusätzlich gilt ein Gesamtlimit für alle Firmen auf dem Server (`AI_MONTHLY_CAP_USD`).
+- Vor der bestätigten E-Mail-Adresse gibt es weder KI noch Versand noch Einladungen.
 - Studiojeker als Betreiberin ist nicht begrenzt.
 - Bei Ablauf oder Kündigung bleibt alles lesbar. Neue KI-Aufträge und Versände sind gesperrt.
 
-## Herleitung
+## Funktionsstand für Kundenfirmen
 
-Geschätzte Kosten, nicht gemessen. Vor dem Pilotbetrieb durch echte Messwerte ersetzen.
+Quelle für Website und Abo-Seite ist `customer` in `lib/product/config.ts`.
 
-| Auftrag | Annahme | Kosten |
-| --- | --- | --- |
-| Text | 5000 Tokens hinein, 1000 heraus (USD 2 / 10 pro Million) | rund USD 0.02 |
-| Recherche | 40 000 hinein, 5000 heraus, 5 Websuchen (USD 10 pro 1000) | rund USD 0.18 |
-| Bild | vorsichtiger Rechenwert; Nachfolgemodell mittlere Qualität, quadratisch, laut Vergleichsseiten rund USD 0.043 | USD 0.08 |
-
-Damit kostet ein Guthaben den Betreiber rund USD 0.02 bis 0.023. Voll ausgeschöpft: Start rund USD 3.40, Business rund USD 9, Pro rund USD 23 pro Monat. Die Kostengrenze liegt bewusst darüber und fängt Ausreisser ab. Nicht enthalten: Server, Datenbank, Speicher, Zahlungsgebühren, Support, Mailversand.
-
-Das Bildmodell `gpt-image-1.5` ist laut Anbieter seit 1. Dezember 2026 abgeschaltet. Der Anbieter nennt `gpt-image-2.6-sunburst` und `-flare` als Nachfolger. Modell und Preis sind vor dem Pilotbetrieb festzulegen und mit echten Bildern zu prüfen.
+| Funktion | Stand |
+| --- | --- |
+| Content Studio, Medienbibliothek, Kampagnen, Kalender, Social-Media-Planung (ohne Veröffentlichen), Webseiten von Hand | Verfügbar in der Testversion |
+| Kundenakquise und Versand, KI-Texte, KI-Bilder, Website-Auswertung für das Firmenprofil | Simuliert |
+| Newsletter, Kontaktrecherche, KI-Assistent für Webseiten, Video, mehrere Marken, Freigabe-Workflows, prioritärer Support, Zahlung | Noch nicht verfügbar. Der Server lehnt ab, ohne Guthaben zu belasten |
 
 ## Mailversand für Kundenfirmen
 
@@ -50,14 +57,8 @@ Das Bildmodell `gpt-image-1.5` ist laut Anbieter seit 1. Dezember 2026 abgeschal
 
 ## Vor dem Pilotbetrieb nachzuweisen
 
-In einer isolierten Umgebung mit echtem Testpostfach und eigenem KI-Zugang:
-
-1. Registrierung mit bestätigter E-Mail-Adresse, Anmeldung, Einladung und Passwort-Link, jeweils per Mail zugestellt
-2. Zwei-Faktor mit einer echten Authenticator-App
-3. Text, Recherche und Bild mit dem echten Anbieter, Kosten gemessen
-4. Versand über den Mailserver einer Testfirma, inklusive Abmeldung
-5. Datenexport und Löschung pro Firma
+Ablauf, Einrichtung und Generalprobe: `docs/PILOTNACHWEIS.md`. Danach offen: Datenexport und Löschung pro Firma.
 
 ## Prüfungen
 
-`tests/plans.test.ts`, `tests/tenancy/plans.test.ts` (12 Abläufe über die Schnittstelle), `tests/tenancy/ui.spec.ts` (ganzer Versand und Abo im Browser). Alle laufen im CI-Job `tenancy`.
+`tests/plans.test.ts`, `tests/tenancy/plans.test.ts` (14 Abläufe über die Schnittstelle), `tests/tenancy/ui.spec.ts` (ganzer Versand und Abo im Browser). Alle laufen im CI-Job `tenancy`.
