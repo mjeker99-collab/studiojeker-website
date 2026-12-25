@@ -167,7 +167,7 @@ export default function SocialMediaField({
         <figure className="social-media-preview">
           <img src={previewSrc} alt={`${channelLabel}-Medium`} />
           <figcaption className="muted">
-            {value.mediaReference || value.mediaUrl}
+            {mediaLabel(value)}
           </figcaption>
         </figure>
       )}
