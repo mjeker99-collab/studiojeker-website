@@ -119,6 +119,8 @@ before(async () => {
       CUSTOMER_MAIL_SENDING: "true", PILOT_RECIPIENTS: box,
       ACCOUNT_SMTP_HOST: "mail.pilot-probe.ch", ACCOUNT_SMTP_PORT: "465", ACCOUNT_SMTP_USER: "postfach",
       ACCOUNT_SMTP_PASSWORD: "nur-fuer-die-probe", ACCOUNT_MAIL_FROM: box,
+      // Das ältere Tagesbudget soll nicht vor dem Gesamtlimit greifen.
+      CONTENT_DAILY_BUDGET_USD: "50",
       CONTENT_AI_ENABLED: "true", AI_TEXT_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "nur-fuer-die-probe", AI_MONTHLY_CAP_USD: String(cap),
       STUDIO_LOCAL_ASSETS: "true",
       PILOT_FAKE_PROVIDERS: "true", PILOT_FAKE_SMTP_PORT: port(smtp), PILOT_FAKE_REPORT_PORT: port(report),
