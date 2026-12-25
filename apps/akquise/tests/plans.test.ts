@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultLimits, limitsSchema } from "../lib/product/limits";
+import { studioConfig } from "../lib/studio/config";
+import { runAsTenant, type Tenant } from "../lib/tenancy/context";
 import { publicMailHost } from "../lib/tenancy/sender";
 import { platformCap, spendPeriod, worstTextCost } from "../lib/tenancy/spend";
 import { estimateCost, monthStart, nextMonth } from "../lib/tenancy/subscription";
@@ -49,4 +51,21 @@ test("Mailserver: interne Adressen sind gesperrt", async () => {
     await assert.rejects(publicMailHost("mail.example.com", at(address)), /nicht erlaubt/, address);
   await assert.rejects(publicMailHost("8.8.8.8", at("8.8.8.8")), /nicht erlaubt/);
   await publicMailHost("mail.example.com", at("93.184.216.34"));
+});
+
+test("Tageslimit der Aufträge kommt aus dem Abo, nicht aus der Servervorgabe", async () => {
+  const before = process.env.STUDIOONE_MULTI_TENANT;
+  process.env.STUDIOONE_MULTI_TENANT = "true";
+  try {
+    for (const [plan, perDay] of [["start", 20], ["business", 40], ["pro", 80]] as const) {
+      const tenant = { organizationId: `test_${plan}`, name: "Test", plan, limits: defaultLimits } as unknown as Tenant;
+      assert.equal(await runAsTenant(tenant, async () => studioConfig().dailyRequests), perDay);
+      // Das Tagesbudget darf das versprochene Tageslimit nicht unterlaufen.
+      const config = await runAsTenant(tenant, async () => studioConfig());
+      assert.ok(config.dailyBudget >= perDay * config.textReserve, plan);
+    }
+  } finally {
+    if (before === undefined) delete process.env.STUDIOONE_MULTI_TENANT;
+    else process.env.STUDIOONE_MULTI_TENANT = before;
+  }
 });

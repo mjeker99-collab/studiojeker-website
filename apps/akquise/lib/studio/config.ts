@@ -50,8 +50,13 @@ export function studioConfig() {
         ? process.env.ANTHROPIC_TEXT_MODEL || ANTHROPIC_DEFAULT_TEXT_MODEL
         : process.env.CONTENT_TEXT_MODEL || "gpt-4.1-mini",
     imageModel: process.env.CONTENT_IMAGE_MODEL || DEFAULT_IMAGE_MODEL,
-    dailyRequests: number("CONTENT_DAILY_REQUEST_LIMIT", 20, 1000),
-    dailyBudget: number("CONTENT_DAILY_BUDGET_USD", 5, 1000),
+    dailyRequests: tenant
+      ? tenant.limits.plans[getPlan(tenant.plan).id].perDay
+      : number("CONTENT_DAILY_REQUEST_LIMIT", 20, 1000),
+    // Kundenfirmen: Monatsgrenze des Abos; die Servervorgabe bleibt für Studiojeker.
+    dailyBudget: tenant
+      ? tenant.limits.plans[getPlan(tenant.plan).id].costUsd
+      : number("CONTENT_DAILY_BUDGET_USD", 5, 1000),
     textReserve: number("CONTENT_TEXT_RESERVE_USD", 0.1, 100),
     imageReserve: number("CONTENT_IMAGE_RESERVE_USD", 0.25, 100),
     storage: s3
