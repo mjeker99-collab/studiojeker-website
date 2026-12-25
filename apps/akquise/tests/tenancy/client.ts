@@ -45,3 +45,10 @@ export async function as(name: string) {
   await person.ok("account/demo", { id });
   return person;
 }
+/** Bestätigungslink einlösen; die Testumgebung zeigt ihn an, statt ihn zu verschicken. */
+export async function confirm(person: Person) {
+  const { testLink } = await person.ok("account/confirm/resend");
+  const token = new URL(testLink).searchParams.get("token");
+  await new Person().ok("account/confirm", { token });
+  assert.equal((await new Person().post("account/confirm", { token })).status, 410);
+}

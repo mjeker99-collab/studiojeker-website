@@ -49,7 +49,7 @@ export default function Account() {
         <h2>KI-Guthaben</h2>
         <p>
           {plan.monthlyCredits === null
-            ? "Hier siehst du später dein verfügbares Guthaben und den Verbrauch für Texte, Bilder und Videos. Die Höhe pro Abo ist noch nicht festgelegt."
+            ? "Hier siehst du später dein verfügbares Guthaben und den Verbrauch für Texte, Recherchen und Bilder. Die Höhe pro Abo ist noch nicht festgelegt."
             : `${plan.monthlyCredits} Guthaben pro Monat`}
         </p>
       </section>
@@ -58,7 +58,7 @@ export default function Account() {
         <ul className="ps-access">
           {planFeatures(plan).map((key) => (
             <li key={key}>
-              {features[key].label} <Status status={features[key].status} />
+              {features[key].label} <Status status={features[key].customer} />
             </li>
           ))}
         </ul>

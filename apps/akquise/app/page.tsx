@@ -1,4 +1,5 @@
 "use client";
+import { CreditLink } from "./CreditNote";
 import TestBanner from "./konto/TestBanner";
 import {
   companyLabel,
@@ -664,12 +665,7 @@ export default function App() {
             {isCustomerCompany() ? companyLabel() : "STUDIOJEKER GMBH"}{" "}
             <span className="muted">/ StudioONE</span>
           </span>
-          {data.company?.credits && (
-            <a className="credit-link" href="/konto?bereich=abo">
-              KI-Guthaben {data.company.credits.left} von{" "}
-              {data.company.credits.total}
-            </a>
-          )}
+          {data.company?.credits && <CreditLink credits={data.company.credits} />}
           <span className="test-tag">● {mailLabel}</span>
         </header>
         <main className="content">

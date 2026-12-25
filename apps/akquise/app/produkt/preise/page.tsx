@@ -33,7 +33,8 @@ export default function Preise() {
           <div>
             <p>
               Jedes Abo enthält ein monatliches Guthaben für KI-Arbeiten. Texte
-              brauchen wenig davon, Bilder mehr und Videos am meisten. Du siehst
+              brauchen wenig davon, Bilder und Recherchen mehr. Videos sind nicht
+              enthalten. Du siehst
               jederzeit, wie viel übrig ist, und entscheidest selbst über
               Zusatzguthaben.
             </p>
@@ -88,13 +89,13 @@ export default function Preise() {
                   <tr key={key}>
                     <th scope="row">
                       {features[key].label}
-                      {features[key].status === "planned" && (
-                        <span className="ps-soon"> (in Vorbereitung)</span>
+                      {features[key].customer === "unavailable" && (
+                        <span className="ps-soon"> (vorgesehen)</span>
                       )}
                     </th>
                     {plans.map((plan) => (
                       <td key={plan.id}>
-                        {planFeatures(plan).includes(key) ? "Ja" : "–"}
+                        {!planFeatures(plan).includes(key) ? "–" : features[key].customer === "unavailable" ? "Vorgesehen" : "Ja"}
                       </td>
                     ))}
                   </tr>
@@ -103,7 +104,8 @@ export default function Preise() {
             </table>
           </div>
           <p className="ps-note">
-            «In Vorbereitung» heisst: noch nicht nutzbar. Den Stand jeder
+            Preise und Umfang sind vorläufig und noch kein Angebot. «Vorgesehen»
+            heisst: noch nicht nutzbar. Den Stand jeder
             Funktion findest du unter{" "}
             <Link href="/produkt/funktionen">Funktionen</Link>.
           </p>

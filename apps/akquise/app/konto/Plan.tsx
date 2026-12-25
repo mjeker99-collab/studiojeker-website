@@ -1,4 +1,5 @@
 "use client";
+import { type CreditUnit, freeActions, unitLabels, unitTexts } from "@/lib/product/limits";
 import { useCallback, useEffect, useState } from "react";
 import { knowledgeFields, type CustomerKnowledge } from "@/lib/customer-knowledge";
 import { date, type Plan, type Props, type State } from "./Account";
@@ -154,11 +155,23 @@ export function Subscription({ state, plans, reload }: Props & { plans: Plan[] }
             </li>
           ))}
         </ul>
+        <h3>So viel kostet eine Aktion</h3>
+        <ul className="konto-rows">
+          {(Object.keys(unitLabels) as CreditUnit[]).map((unit) => (
+            <li key={unit}>
+              <div>
+                <strong>{unitLabels[unit]}</strong>
+                <small>{unitTexts[unit]}</small>
+              </div>
+              <span>{credits.cost[unit]} Guthaben</span>
+            </li>
+          ))}
+        </ul>
         <p>
-          Ein Text kostet {credits.cost.TEXT}, ein Bild {credits.cost.IMAGE}, eine Recherche {credits.cost.RESEARCH}{" "}
-          Guthaben. Fehlgeschlagene Aufträge kosten nichts
-          {credits.failed > 0 && `, in diesem Monat ${credits.failed}`}.
+          Kein Guthaben brauchen: {freeActions}. Fehlgeschlagene Aufträge kosten nichts
+          {credits.failed > 0 && `, in diesem Monat ${credits.failed}`}. Video und 3D sind nicht im Guthaben enthalten.
         </p>
+        <p className="muted">Vorläufige Testwerte. Sie können sich vor dem Verkaufsstart ändern.</p>
         {credits.simulated && <p className="muted">In der Testumgebung antwortet keine echte KI. Das Guthaben wird trotzdem gezählt.</p>}
       </section>
       <section className="panel">
@@ -172,7 +185,7 @@ export function Subscription({ state, plans, reload }: Props & { plans: Plan[] }
           {sub.features.map((f) => (
             <li key={f.key} className={f.included ? "" : "off"}>
               {f.label}
-              <small>{!f.included ? "nicht enthalten" : f.planned ? "enthalten, in Vorbereitung" : "enthalten"}</small>
+              <small>{!f.included ? "nicht enthalten" : f.state === "available" ? "enthalten" : f.state === "simulated" ? "enthalten, in der Testversion simuliert" : "vorgesehen, noch nicht verfügbar"}</small>
             </li>
           ))}
         </ul>

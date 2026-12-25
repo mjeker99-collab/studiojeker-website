@@ -44,6 +44,8 @@ export function simulatedResponse(body: string) {
     Promise.reject(
       new SimulationUnavailable("Dieser KI-Auftrag wird in der Testumgebung nicht simuliert. Es wurde kein Guthaben belastet."),
     );
+  // Lets testers see for themselves that a failed job costs nothing.
+  if (body.includes("Simuliere einen Fehler")) return unavailable();
   if (request.text?.format?.name === "studio_posts") {
     const { briefing } = JSON.parse(String(request.input)) as {
       briefing: { count: number; channels: string[]; topic: string };

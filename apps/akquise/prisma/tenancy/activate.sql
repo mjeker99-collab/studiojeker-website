@@ -101,6 +101,16 @@ BEGIN
     EXECUTE format('DROP POLICY IF EXISTS platform ON %I', args);
     EXECUTE format('CREATE POLICY platform ON %I USING (app_is_system()) WITH CHECK (app_is_system())', args);
   END LOOP;
+  -- Kostenzähler der ganzen Plattform: eine Summe pro Monat, keine Kundendaten.
+  -- Jede Firma zählt darauf. Ohne gesetzte Firma unlesbar, und nie löschbar.
+  ALTER TABLE "AiSpend" ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE "AiSpend" FORCE ROW LEVEL SECURITY;
+  DROP POLICY IF EXISTS counter_read ON "AiSpend";
+  DROP POLICY IF EXISTS counter_add ON "AiSpend";
+  DROP POLICY IF EXISTS counter_update ON "AiSpend";
+  CREATE POLICY counter_read ON "AiSpend" FOR SELECT USING (app_is_system() OR coalesce(current_setting('app.org', true), '') <> '');
+  CREATE POLICY counter_add ON "AiSpend" FOR INSERT WITH CHECK (app_is_system() OR coalesce(current_setting('app.org', true), '') <> '');
+  CREATE POLICY counter_update ON "AiSpend" FOR UPDATE USING (app_is_system() OR coalesce(current_setting('app.org', true), '') <> '') WITH CHECK (app_is_system() OR coalesce(current_setting('app.org', true), '') <> '');
 END $$;
 
 -- Globale Eindeutigkeit aufheben: Zwei Firmen dürfen denselben Kontakt führen.

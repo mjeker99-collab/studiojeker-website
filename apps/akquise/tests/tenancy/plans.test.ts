@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { contactInput } from "../../lib/import";
 import { defaultLimits } from "../../lib/product/limits";
-import { as, BASE, type Json, Person } from "./client";
+import { as, BASE, confirm, type Json, Person } from "./client";
 
 const db = new PrismaClient();
 const run = randomUUID().slice(0, 8);
@@ -106,15 +106,12 @@ test("Guthaben: Erfolg belastet einmal; doppelt, gleichzeitig oder fehlgeschlage
   assert.equal((await eva.post("studio/jobs", same)).status < 500, true);
   assert.equal(await used(), 1, "Wiederholung nach Erfolg belastet erneut");
 
-  // Fehlgeschlagener Auftrag: Der Website-Assistent wird bewusst nicht simuliert.
-  const document = {
-    name: "Test", briefing: "Test", language: "de-CH", accent: "#00c5e8", style: "LIGHT", template: "EDITORIAL", footer: "",
-    pages: [{ slug: "index", title: "Start", seoTitle: "", seoDescription: "", headline: "Test", intro: "Test", sections: [{ heading: "", body: "", layout: "TEXT", imageUrl: "", imageAssetId: null, imageAlt: "", ctaLabel: "", ctaUrl: "" }] }],
-  };
-  const site = await eva.ok("websites", { customerId: null, document });
-  const failed = await eva.post(`websites/${site.id}/assist`, { version: 1, message: "Schreibe die Seite neu.", requestKey: randomUUID(), confirmedCosts: true, confirmedTransfer: true });
-  assert.equal(failed.status, 502, failed.text);
-  assert.match(failed.text, /kein Guthaben belastet/);
+  // Fehlgeschlagener Auftrag. Der Satz löst in der Testumgebung einen Fehler aus.
+  const failing = await eva.ok("studio/jobs", chat(series, { message: "Simuliere einen Fehler." }));
+  await start(eva, failing.id);
+  const failedJob = (await eva.get(`studio/state?seriesId=${series}`)).json.jobs.find((j: Json) => j.id === failing.id);
+  assert.equal(failedJob.status, "FAILED");
+  assert.match(failedJob.error, /kein Guthaben belastet/);
   assert.equal(await used(), 1);
   assert.equal((await me(eva)).credits.failed, before.failed + 1);
 
@@ -162,16 +159,52 @@ test("Bild ab Business: höherer Preis, Datei gehört der Firma", async () => {
   await anna.ok(`studio/run/${job.id}`, { confirmedCosts: true });
   const done = (await anna.get(`studio/state?seriesId=${series}`)).json.jobs.find((j: Json) => j.id === job.id);
   assert.equal(done.status, "SUCCEEDED", JSON.stringify(done).slice(0, 400));
-  assert.equal((await me(anna)).credits.used - before.used, defaultLimits.cost.IMAGE);
+  assert.equal((await me(anna)).credits.used - before.used, defaultLimits.cost.IMAGE_EDIT, "Mit Vorlage gilt der höhere Preis");
   assert.equal((await anna.get(`studio/assets/${done.result.assetId}`)).status, 200);
   assert.equal((await eva.get(`studio/assets/${done.result.assetId}`)).status, 404);
   await company({ id: velowerk, plan: "start" });
+});
+
+test("Noch nicht verfügbare Funktionen lehnt der Server ab, ohne Belastung", async () => {
+  const used = (await me(anna)).credits.used;
+  const document = {
+    name: "Test", briefing: "Test", language: "de-CH", accent: "#00c5e8", style: "LIGHT", template: "EDITORIAL", footer: "",
+    pages: [{ slug: "index", title: "Start", seoTitle: "", seoDescription: "", headline: "Test", intro: "Test", sections: [{ heading: "", body: "", layout: "TEXT", imageUrl: "", imageAssetId: null, imageAlt: "", ctaLabel: "", ctaUrl: "" }] }],
+  };
+  const site = await anna.ok("websites", { customerId: null, document });
+  const assist = await anna.post(`websites/${site.id}/assist`, { version: 1, message: "Schreibe die Seite neu.", requestKey: randomUUID(), confirmedCosts: true, confirmedTransfer: true });
+  assert.equal(assist.status, 403, assist.text);
+  assert.match(assist.text, /noch nicht verfügbar/);
+  const research = await anna.post("mail-assistant/generate", { requestKey: randomUUID(), mode: "RESEARCH", briefing: "Architekturbüros in der Region finden" });
+  assert.equal(research.status, 403, research.text);
+  assert.equal((await me(anna)).credits.used, used);
+});
+
+test("Preis je Aktion: angezeigt und belastet wird derselbe Wert", async () => {
+  const { credits } = (await anna.get("account/credits")).json;
+  assert.deepEqual(credits.cost, defaultLimits.cost);
+  assert.deepEqual((await anna.get("state")).json.company.credits.cost, defaultLimits.cost);
+  const several = await Promise.all([draftFor(anna, "serie1"), draftFor(anna, "serie2")]);
+  const write = (items: Json[]) =>
+    anna.ok("mail-assistant/generate", { requestKey: randomUUID(), mode: "WRITE", briefing: "Freundlich und kurz schreiben.", items: items.map(({ id, version }) => ({ id, version })) });
+  await write(several.map((d) => d.item));
+  const used = async () => (await anna.get("account/credits")).json.credits.used - credits.used;
+  assert.equal(await used(), defaultLimits.cost.SERIES);
+  await write([(await draftFor(anna, "einzeln")).item]);
+  assert.equal(await used(), defaultLimits.cost.SERIES + defaultLimits.cost.TEXT);
 });
 
 test("Testzeitraum, Wechselwunsch, Kündigung und Ablauf", async () => {
   const owner = new Person();
   await owner.ok("account/register", { company: `Abo ${run} (Test)`, name: "Rosa Erfunden", email: `rosa-${run}@abo.example`, password: `Test-${randomUUID()}`, plan: "business" });
   let view = await me(owner);
+  assert.equal(view.confirmed, false);
+  assert.match(view.subscription.problem, /bestätige zuerst/);
+  assert.equal((await owner.post("customers", {})).status, 402);
+  assert.equal((await owner.post("account/team/invite", { email: `x-${run}@abo.example`, role: "MEMBER" })).status, 402);
+  await confirm(owner);
+  view = await me(owner);
+  assert.equal(view.subscription.problem, null);
   assert.equal(view.subscription.state, "TRIAL");
   assert.equal(view.credits.total, defaultLimits.trial.credits);
   await owner.ok("account/plan", { type: "PLAN", plan: "start" });

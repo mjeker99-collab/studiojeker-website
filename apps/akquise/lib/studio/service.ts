@@ -711,7 +711,13 @@ export async function queueJob(actor: string, raw: unknown) {
           }
         : {}),
     };
-    const charge = await reserveCredits(tx, data.kind === "IMAGE" ? "IMAGE" : "TEXT", reserveUsd);
+    const charge = await reserveCredits(
+      tx,
+      data.kind === "IMAGE"
+        ? data.photoEdit || data.referenceIds.length || driveSelection ? "IMAGE_EDIT" : "IMAGE"
+        : data.kind === "TEXT" && series.contents.length > 1 ? "SERIES" : "TEXT",
+      reserveUsd,
+    );
     const j = await tx.studioJob.create({
       data: {
         ...charge,

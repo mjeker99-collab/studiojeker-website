@@ -20,6 +20,8 @@ export type Tenant = {
   /** Entschlüsselte firmeneigene Zugangsdaten je Anbieter. */
   integrations: Record<string, Record<string, string>>;
   role?: UserRole;
+  /** E-Mail-Adresse der Registrierung bestätigt. Vorher keine KI und kein Versand. */
+  confirmed: boolean;
   subscription: { state: string; trialEndsAt: Date | null; endsAt: Date | null };
   limits: Limits;
   /** Geprüfter eigener Absender. null = noch keiner eingerichtet. */

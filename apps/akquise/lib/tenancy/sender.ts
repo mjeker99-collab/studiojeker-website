@@ -4,7 +4,7 @@ import { randomInt } from "node:crypto";
 import nodemailer from "nodemailer";
 import { z } from "zod";
 import type { Prisma, UserRole } from "@prisma/client";
-import { appOrigin, isolatedTestEnvironment } from "../config.mjs";
+import { appOrigin, isolatedTestEnvironment, pilotProof, pilotRecipient } from "../config.mjs";
 import { db } from "../db";
 import type { OutboundMessage } from "../mail";
 import { mailImageAttachments } from "../mail-images";
@@ -34,6 +34,11 @@ const log = (userId: string, action: string, detail: Prisma.InputJsonObject = {}
 const internal = new BlockList();
 for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const)
   internal.addSubnet(net, bits, "ipv4");
+/** Letzte Sperre vor dem Mailserver: Im Pilotnachweis gehen Mails nur an eigene Testpostfächer. */
+export function assertPilotRecipient(address: string) {
+  if (pilotProof() && !pilotRecipient(address))
+    throw new PolicyError("Im Pilotnachweis gehen Mails nur an die freigegebenen Testpostfächer.", 403);
+}
 /** Nur öffentliche Mailserver. Verhindert Zugriffe auf interne Adressen des Betreibers. */
 export async function publicMailHost(host: string, resolve = lookup) {
   const refuse = () => new PolicyError("Dieser Mailserver ist nicht erreichbar oder nicht erlaubt.");
@@ -65,6 +70,7 @@ async function transport(row: Row) {
   });
 }
 async function deliver(row: Row, mail: { to: string; subject: string; text: string; html?: string; attachments?: { filename?: string | false; content: Buffer }[]; messageId?: string; headers?: Record<string, string> }) {
+  assertPilotRecipient(mail.to);
   const connection = await transport(row);
   try {
     const result = await connection.sendMail({

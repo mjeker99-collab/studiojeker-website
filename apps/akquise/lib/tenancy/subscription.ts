@@ -15,6 +15,8 @@ export const metered = () => multiTenant() && !isOperator();
 // ---- Abo-Stand und Rechte ----
 
 export function subscriptionProblem(tenant: Tenant, now = new Date()): string | null {
+  if (!tenant.confirmed)
+    return "Bitte bestätige zuerst deine E-Mail-Adresse. Den Link dazu hast du per Mail erhalten.";
   const { state, trialEndsAt, endsAt } = tenant.subscription;
   if (state === "TRIAL" && (!trialEndsAt || trialEndsAt <= now))
     return "Dein Testzeitraum ist abgelaufen. Deine Daten bleiben erhalten. Wähle unter «Firma und Konto» ein Abo.";
@@ -32,6 +34,11 @@ export function assertFeature(feature: FeatureKey) {
     `${features[feature].label} ist im Abo ${getPlan(tenant.plan).name} nicht enthalten${from ? `, sondern ab ${from.name}` : ""}.`,
     403,
   );
+}
+
+/** Gebaut für Studiojeker, aber noch nicht für Kundenfirmen. */
+export function assertBuiltForCustomers(label: string) {
+  if (metered()) throw new PolicyError(`${label}: für Kundenfirmen noch nicht verfügbar. Es wurde kein Guthaben belastet.`, 403);
 }
 
 // ---- Guthaben ----
@@ -124,14 +131,14 @@ export async function reserveCredits(tx: Tx, unit: CreditUnit, reserveUsd: numbe
   const tenant = currentTenant()!;
   const problem = subscriptionProblem(tenant);
   if (problem) throw new PolicyError(problem, 402);
-  if (unit === "IMAGE") assertFeature("images");
+  if (unit === "IMAGE" || unit === "IMAGE_EDIT") assertFeature("images");
   const credits = tenant.limits.cost[unit];
   const limit = allowance(tenant);
   const usage = await creditUsage(tx);
   const left = limit.credits + usage.extra - usage.used;
   if (credits > left)
     throw new PolicyError(
-      `Dein KI-Guthaben reicht nicht: ${unitLabels[unit]} kostet ${credits}, verfügbar sind ${Math.max(0, left)}. Neues Guthaben gibt es am ${nextMonth().toLocaleDateString("de-CH", { timeZone: "Europe/Zurich" })}.`,
+      `Dein KI-Guthaben reicht nicht: «${unitLabels[unit]}» kostet ${credits}, verfügbar sind ${Math.max(0, left)}. Neues Guthaben gibt es am ${nextMonth().toLocaleDateString("de-CH", { timeZone: "Europe/Zurich" })}.`,
       402,
     );
   if (usage.costUsd + reserveUsd > limit.costUsd + 1e-9)
@@ -152,7 +159,7 @@ export async function recordCost(model: string, usage: unknown) {
   if (!multiTenant()) return;
   await db.studioJob.updateMany({ where: { status: "RUNNING" }, data: { costUsd: estimateCost(model, usage) } });
 }
-/** USD pro Million Tokens, Stand 24.12.2026. Unbekannte Modelle rechnen mit dem höchsten Satz. */
+/** USD pro Million Tokens, Stand 25.12.2026. Unbekannte Modelle rechnen mit dem höchsten Satz. */
 const prices: [RegExp, number, number][] = [
   [/sonnet-5|simuliert/, 2, 10],
   [/sonnet/, 3, 15],
@@ -160,8 +167,14 @@ const prices: [RegExp, number, number][] = [
   [/gpt-4\.1-mini/, 0.4, 1.6],
 ];
 export function estimateCost(model: string, raw: unknown) {
-  if (/image/.test(model)) return 0.08;
   const usage = (raw ?? {}) as Record<string, unknown>;
+  if (/image/.test(model)) {
+    // GPT Image 2.6: Text hinein 5, Bild hinein 8, Bild heraus 30. Ohne Zählung vorsichtig geschätzt.
+    if (typeof usage.output_tokens !== "number") return usage.simulated ? 0.05 : 0.15;
+    const details = (usage.input_tokens_details ?? {}) as { text_tokens?: number; image_tokens?: number };
+    const image = details.image_tokens ?? Number(usage.input_tokens ?? 0);
+    return (image * 8 + (details.text_tokens ?? 0) * 5 + usage.output_tokens * 30) / 1e6;
+  }
   const n = (key: string) => (typeof usage[key] === "number" ? (usage[key] as number) : 0);
   const [, input, output] = prices.find(([pattern]) => pattern.test(model)) ?? [/./, 5, 25];
   const tokens = n("input_tokens") + n("cache_creation_input_tokens") * 1.25 + n("cache_read_input_tokens") * 0.1;

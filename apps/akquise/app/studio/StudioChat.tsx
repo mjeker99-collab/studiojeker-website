@@ -1,4 +1,6 @@
 "use client";
+import { companyCredits } from "@/lib/workspace-company";
+import { CreditNote } from "@/app/CreditNote";
 import { companyLabel } from "../../lib/workspace-company";
 /* eslint-disable @next/next/no-img-element -- Private authenticated image routes. */
 import {
@@ -504,9 +506,8 @@ export default function StudioChat({
               Ich bestätige die Nutzungsrechte, die Übermittlung des
               ausgewählten Bildes, meiner Anweisung
               {replyToJobId ? " und des ausgewählten Claude-Vorschlags" : ""} an
-              OpenAI sowie die kostenpflichtige Bearbeitung. Budgetreservierung:
-              USD {state.config.imageReserve.toFixed(2)}, kein garantierter
-              Preis.
+              OpenAI sowie die kostenpflichtige Bearbeitung.
+              {!companyCredits() && ` Budgetreservierung: USD ${state.config.imageReserve.toFixed(2)}, kein garantierter Preis.`}
             </>
           ) : (
             <>
@@ -514,13 +515,13 @@ export default function StudioChat({
               Gespräch, Firmenprofil, meinen Arbeitsvorgaben
               {useProjectMemory ? ", passenden früheren Projekten" : ""},
               Serienbriefing, Referenztexten und {referenceCount} ausgewählten
-              Bildern an OpenAI. Bildanalyse verursacht zusätzliche
-              Eingabetokens. Budgetreservierung: USD{" "}
-              {state.config.textReserve.toFixed(2)} pro Nachricht, kein
-              garantierter Preis.
+              Bildern an{" "}
+              {state.config.textProvider === "openai" ? "OpenAI" : "Claude (Anthropic)"}.
+              {!companyCredits() && ` Bildanalyse verursacht zusätzliche Eingabetokens. Budgetreservierung: USD ${state.config.textReserve.toFixed(2)} pro Nachricht, kein garantierter Preis.`}
             </>
           )}
         </label>
+        <CreditNote unit={editingImage ? "IMAGE_EDIT" : "TEXT"} busy={busy} />
       </div>
       <button
         disabled={

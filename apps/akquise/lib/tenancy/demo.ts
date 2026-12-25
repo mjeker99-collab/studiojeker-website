@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createSession } from "../auth";
-import { isolatedTestEnvironment } from "../config.mjs";
+import { isolatedTestEnvironment, pilotProof } from "../config.mjs";
 import { db } from "../db";
 import { PolicyError } from "../policy-error";
 import { multiTenant, OPERATOR_ORG, runAsSystem } from "./context";
@@ -17,7 +17,9 @@ function assertSandbox() {
 }
 /** Hinweis für jede Seite der Testumgebung. null ausserhalb. */
 export const testNotice = () =>
-  multiTenant() && isolatedTestEnvironment() ? { since: process.env.TEST_DATA_SINCE || null } : null;
+  multiTenant() && (isolatedTestEnvironment() || pilotProof())
+    ? { since: process.env.TEST_DATA_SINCE || null, pilot: pilotProof() }
+    : null;
 const where = {
   // Never the operator: password-free sign-in exists for invented companies only.
   organizationId: { in: demoOrganizationIds.filter((id) => id.startsWith("test_") && id !== OPERATOR_ORG) },

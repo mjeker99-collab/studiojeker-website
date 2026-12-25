@@ -1,4 +1,5 @@
 "use client";
+import { CreditNote } from "./CreditNote";
 import { isCustomerCompany } from "../lib/workspace-company";
 import { useEffect, useRef, useState } from "react";
 import type { AssistantResult } from "../lib/mail-assistant/input";
@@ -308,6 +309,7 @@ export default function MailAssistant({
           </label>
         </div>
       )}
+      <CreditNote unit={research ? "RESEARCH" : items.length > 1 ? "SERIES" : "TEXT"} busy={working} />
       <button
         type="button"
         className={research && job ? "secondary" : undefined}

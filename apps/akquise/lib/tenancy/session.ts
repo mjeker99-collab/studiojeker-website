@@ -30,6 +30,7 @@ export async function loadTenant(id: string, anyStatus = false): Promise<Tenant 
       loadLimits(),
     ]);
     return {
+      confirmed: Boolean(org.confirmedAt),
       subscription: { state: org.subscription, trialEndsAt: org.trialEndsAt, endsAt: org.endsAt },
       limits,
       mail,

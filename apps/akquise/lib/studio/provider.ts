@@ -6,7 +6,8 @@ import { generatedPostSchema, type Briefing } from "./input";
 import { studioConfig } from "./config";
 import { companyName } from "../tenancy/context";
 import { simulatedImage, simulatedResponse, withCompanyProfile } from "../tenancy/ai";
-import { assertChargedJob, recordCost } from "../tenancy/subscription";
+import { assertChargedJob, recordCost, estimateCost } from "../tenancy/subscription";
+import { holdSpend, worstTextCost } from "../tenancy/spend";
 import { AnthropicFailure, anthropicResponses, type ResponsesBody } from "../ai/anthropic";
 export class ProviderFailure extends Error {
   constructor(
@@ -51,13 +52,25 @@ export async function openAIRequest(path: string, body: BodyInit, json: boolean)
   } catch (e) {
     throw new ProviderFailure(false, e instanceof Error ? e.message : "KI-Anfrage verweigert.");
   }
-  const response = await providerRequest(config, path, body, json);
-  // Recorded before the answer is checked: an unusable answer costs us, not the customer.
-  await recordCost(
-    path === "responses" ? config.textModel : config.imageModel,
-    (response.data as { usage?: unknown }).usage,
-  );
-  return response;
+  const model = path === "responses" ? config.textModel : config.imageModel;
+  let hold;
+  try {
+    hold = await holdSpend(path === "responses" ? worstTextCost(model, body as string) : config.imageReserve);
+  } catch (e) {
+    throw new ProviderFailure(false, e instanceof Error ? e.message : "KI-Anfrage verweigert.");
+  }
+  try {
+    const response = await providerRequest(config, path, body, json);
+    const { usage } = response.data as { usage?: unknown };
+    // Recorded before the answer is checked: an unusable answer costs us, not the customer.
+    await recordCost(model, usage);
+    await hold.settle(estimateCost(model, usage));
+    return response;
+  } catch (e) {
+    // Refused by the provider: nothing was spent. Unclear outcome: the reservation stays.
+    if (e instanceof ProviderFailure && !e.uncertain) await hold.settle(0);
+    throw e;
+  }
 }
 async function providerRequest(
   config: ReturnType<typeof studioConfig>,

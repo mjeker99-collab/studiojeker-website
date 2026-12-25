@@ -132,7 +132,7 @@ export default function Companies({ plans, own }: { plans: Plan[]; own: string }
               const input = fields(e);
               const n = (key: string) => Number(input[key]);
               const value = {
-                cost: { TEXT: n("TEXT"), RESEARCH: n("RESEARCH"), IMAGE: n("IMAGE") },
+                cost: Object.fromEntries((Object.keys(unitLabels) as CreditUnit[]).map((u) => [u, n(u)])) as Limits["cost"],
                 trial: { days: n("trial.days"), credits: n("trial.credits"), costUsd: n("trial.costUsd") },
                 plans: Object.fromEntries(
                   plans.map((p) => [p.id, { credits: n(`${p.id}.credits`), perDay: n(`${p.id}.perDay`), costUsd: n(`${p.id}.costUsd`) }]),

@@ -536,6 +536,8 @@ model StudioOrganization {
   trialEndsAt   DateTime?
   endsAt        DateTime?
   planRequest   Json?
+  /// Leer, bis die Adresse der registrierenden Person bestätigt ist.
+  confirmedAt DateTime? @default(now())
   createdAt     DateTime           @default(now())
   library       LibraryItem[]
   libraryFolders LibraryFolder[]
@@ -891,4 +893,11 @@ model NewsletterVideoShare {
   revokedAt      DateTime?
 
   @@index([assetId])
+}
+
+/// KI-Kosten der ganzen Plattform pro Monat (Zürich), ohne Kundendaten.
+model AiSpend {
+  period    String   @id
+  usd       Float    @default(0)
+  updatedAt DateTime @default(now())
 }

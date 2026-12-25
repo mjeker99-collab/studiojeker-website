@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { isolatedTestEnvironment } from "../config.mjs";
+import { isolatedTestEnvironment, pilotProof } from "../config.mjs";
 import { getPlan } from "../product/config";
 import { currentTenant, isOperator, multiTenant } from "../tenancy/context";
 import { ANTHROPIC_DEFAULT_TEXT_MODEL, textProvider } from "../ai/anthropic";
@@ -59,7 +59,7 @@ export function studioConfig() {
           process.env.STUDIO_LOCAL_ASSETS === "true"
         ? "LOCAL"
         : // Test files on the test server, lost on restart. Never in production.
-          isolatedTestEnvironment() && multiTenant()
+          (isolatedTestEnvironment() || pilotProof()) && multiTenant()
           ? "LOCAL"
         : "DISCONNECTED",
     connected: enabled && !!textKey,

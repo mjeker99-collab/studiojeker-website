@@ -1916,3 +1916,6 @@ button.dashboard-status:hover { background: #f2f8fd; border-color: var(--cyan); 
 .credit-link { color: inherit; font-size: 14px; letter-spacing: 0; padding: 10px 0; white-space: nowrap; }
 .button-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: inherit; font-weight: 700; text-decoration: none; }
 @media (max-width: 700px) { header:has(.credit-link) { flex-wrap: wrap; gap: 0 14px; } header:has(.credit-link) .credit-link { font-size: 13px; } }
+
+.credit-note { margin: 12px 0; padding: 10px 14px; border-left: 4px solid #00c4e8; background: #e8f8fc; color: #0f1416; border-radius: 0 8px 8px 0; }
+.credit-note.short { border-left-color: #b3261e; background: #fdecea; }

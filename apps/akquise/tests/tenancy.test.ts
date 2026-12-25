@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { validateProduction } from "../lib/config.mjs";
+import { pilotProblems, pilotRecipient, validateProduction } from "../lib/config.mjs";
 import { getPlan, plans } from "../lib/product/config";
 import { defaultLimits } from "../lib/product/limits";
 import { emptyKnowledge } from "../lib/customer-knowledge";
@@ -35,6 +35,7 @@ const tenant = (organizationId: string, role: Tenant["role"]): Tenant => ({
   knowledge: emptyKnowledge,
   profile: emptyProfile,
   integrations: {},
+  confirmed: true,
   subscription: { state: "ACTIVE", trialEndsAt: null, endsAt: null },
   limits: defaultLimits,
   mail: null,
@@ -111,4 +112,42 @@ test("Migration ist rein ergänzend, die Trennung wird getrennt eingeschaltet", 
   const sql = readFileSync("prisma/migrations/20261223090000_tenancy_expand/migration.sql", "utf8");
   assert.doesNotMatch(sql, /DROP (TABLE|COLUMN|INDEX|CONSTRAINT)|ROW LEVEL SECURITY|DELETE FROM|TRUNCATE/i);
   assert.ok(existsSync("prisma/tenancy/activate.sql") && existsSync("prisma/tenancy/deactivate.sql"));
+});
+
+test("Pilotnachweis: nur vollständig, mit eigenem Limit, ohne Zugangsdaten der Produktion", () => {
+  const pilot = {
+    ...sandbox,
+    STUDIOONE_TEST_SANDBOX: undefined,
+    TEST_ACCESS_CODE: undefined,
+    STUDIOONE_PILOT: "true",
+    DATABASE_URL: `postgresql://app:${key()}@127.0.0.1:5499/studioone_pilot`,
+    AI_TEXT_PROVIDER: "anthropic",
+    ANTHROPIC_API_KEY: "platzhalter",
+    AI_MONTHLY_CAP_USD: "10",
+    PILOT_RECIPIENTS: "test@pilot-probe.ch",
+    CUSTOMER_MAIL_SENDING: "true",
+    ACCOUNT_SMTP_HOST: "mail.pilot-probe.ch",
+    ACCOUNT_SMTP_PORT: "465",
+    ACCOUNT_SMTP_USER: "test",
+    ACCOUNT_SMTP_PASSWORD: "platzhalter",
+    ACCOUNT_MAIL_FROM: "test@pilot-probe.ch",
+  };
+  assert.doesNotThrow(() => validateProduction(pilot));
+  for (const [name, value] of Object.entries({
+    ANTHROPIC_API_KEY: "", AI_MONTHLY_CAP_USD: "", PILOT_RECIPIENTS: "", ACCOUNT_SMTP_PASSWORD: "",
+    ACCOUNT_MAIL_FROM: "njeker@studiojeker.ch", SMTP_PASSWORD: "x", MAILCHIMP_API_KEY: "x", STUDIO_S3_ACCESS_KEY_ID: "x",
+  }))
+    assert.throws(() => validateProduction({ ...pilot, [name]: value }), new RegExp(`unvollständig: ${name}`), name);
+  for (const value of ["0", "51", "viel"]) assert.throws(() => validateProduction({ ...pilot, AI_MONTHLY_CAP_USD: value }), /AI_MONTHLY_CAP_USD/);
+  for (const value of ["*@pilot-probe.ch", "kein", "a@b.example"]) assert.throws(() => validateProduction({ ...pilot, PILOT_RECIPIENTS: value }), /PILOT_RECIPIENTS/);
+  assert.throws(() => validateProduction({ ...pilot, DATABASE_URL: pilot.DATABASE_URL.replace("studioone_pilot", "akquise") }), /eigene Datenbank/);
+  assert.throws(() => validateProduction({ ...pilot, STUDIOONE_MULTI_TENANT: "false" }), /nur im Mandantenbetrieb/);
+  // Der Bericht über offene Punkte nennt Namen, nie Werte.
+  assert.ok(!JSON.stringify(pilotProblems({ ...pilot, ACCOUNT_SMTP_PORT: "25" })).includes("platzhalter"));
+});
+test("Pilotnachweis: Mails nur an freigegebene Postfächer, auch mit Zusatz vor dem @", () => {
+  const env = { NODE_ENV: "test" as const, PILOT_RECIPIENTS: "test@pilot-probe.ch" };
+  for (const ok of ["test@pilot-probe.ch", "Test+Anna@pilot-probe.ch"]) assert.equal(pilotRecipient(ok, env), true, ok);
+  for (const no of ["kunde@firma.ch", "test@pilot-probe.ch.fremd.ch", "test@andere.ch", "x+test@pilot-probe.ch", ""]) assert.equal(pilotRecipient(no, env), false, no);
+  assert.equal(pilotRecipient("test@pilot-probe.ch", { NODE_ENV: "test" }), false);
 });

@@ -1,3 +1,4 @@
+import type { Limits } from "./product/limits";
 import { setSenderResolver, type MailSender } from "./mail-signature";
 
 /** Firma des geladenen Arbeitsstands im Browser. null = bestehende Einzelinstallation. */
@@ -8,10 +9,10 @@ export type WorkspaceCompany = {
   sender: MailSender | null;
   /** Funktionen des Abos. null = Betreiberin, ohne Einschränkung. */
   features?: string[] | null;
-  credits?: { left: number; total: number; simulated: boolean } | null;
+  credits?: { left: number; total: number; simulated: boolean; cost: Limits["cost"] } | null;
   problem?: string | null;
   needsSetup?: boolean;
-  test?: { since: string | null } | null;
+  test?: { since: string | null; pilot?: boolean } | null;
 };
 let current: WorkspaceCompany | null = null;
 export function setWorkspaceCompany(company: WorkspaceCompany | null) {
@@ -43,5 +44,6 @@ export const sectionAvailable = (section: string) => {
   const feature = planSections[section];
   return !feature || !current!.features || current!.features.includes(feature);
 };
-export const mailSimulated = () => Boolean(isCustomerCompany() && current!.test);
+export const mailSimulated = () => Boolean(isCustomerCompany() && current!.test && !current!.test.pilot);
+export const companyCredits = () => (isCustomerCompany() ? (current!.credits ?? null) : null);
 export const sentLabel = () => (mailSimulated() ? "Versand simuliert" : "Versandt");

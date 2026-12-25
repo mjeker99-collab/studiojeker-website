@@ -10,7 +10,7 @@ import { PrismaClient } from "@prisma/client";
 import { contactInput } from "../../lib/import";
 import { emptyConcept } from "../../lib/concepts/input";
 import { totpCode, totpStep } from "../../lib/tenancy/crypto";
-import { as, BASE, type Json, Person } from "./client";
+import { confirm, as, BASE, type Json, Person } from "./client";
 
 const db = new PrismaClient();
 after(async () => {
@@ -314,6 +314,7 @@ async function company(plan: string, suffix = randomUUID().slice(0, 8)) {
   const admin = new Person();
   const email = `chef.${suffix}@registrierung.example`;
   await admin.ok("account/register", { company: `Registrierung ${suffix}`, name: "Chef Test", email, password, plan });
+  await confirm(admin);
   return { admin, email, suffix };
 }
 test("Registrierung legt eine leere, eigene Firma an; Anmeldung und Abmeldung funktionieren", async () => {

@@ -1,4 +1,5 @@
 "use client";
+import { CreditNote } from "@/app/CreditNote";
 import { useRef, useState } from "react";
 import {
   knowledgeFields,
@@ -83,11 +84,13 @@ export default function CustomerAssistant({
         die Texte.
       </p>
       <p className="muted">
-        Beim Start werden Firmenname, Website und die Wissensfelder an OpenAI
-        übermittelt. Kontaktangaben und interne Notizen bleiben hier. Es gelten
+        Beim Start werden Firmenname, Website und die Wissensfelder an den
+        KI-Anbieter übermittelt. Kontaktangaben und interne Notizen bleiben hier. Es gelten
         die eingerichteten KI-Tageslimits; Recherche verursacht zusätzliche
         Suchkosten.
       </p>
+      <CreditNote unit="RESEARCH" busy={busy} />
+      <CreditNote unit="TEXT" busy={busy} />
       <div className="actions">
         <button
           type="button"

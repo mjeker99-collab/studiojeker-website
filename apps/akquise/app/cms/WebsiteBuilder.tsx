@@ -1,4 +1,5 @@
 "use client";
+import { isCustomerCompany } from "@/lib/workspace-company";
 import { companyLabel } from "../../lib/workspace-company";
 import { useEffect, useState } from "react";
 import ProjectSave from "../projects/ProjectSave";
@@ -391,6 +392,11 @@ export default function WebsiteBuilder({
           )}
         </div>
       </fieldset>
+      {isCustomerCompany() ? (
+        <p className="workspace-notice">
+          Du baust die Seite hier von Hand. Der KI-Assistent für Webseiten ist für Kundenfirmen noch nicht verfügbar.
+        </p>
+      ) : (
       <section className="website-assistant" aria-label="Claude Website-Assistent">
         <h3>Mit Claude zusammenarbeiten</h3>
         <p className="muted">
@@ -545,6 +551,7 @@ export default function WebsiteBuilder({
           </p>
         )}
       </section>
+      )}
       <div className="website-workspace">
         <div>
           <fieldset disabled={busy} className="website-fields">

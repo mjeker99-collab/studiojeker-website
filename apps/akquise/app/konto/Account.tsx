@@ -1,4 +1,5 @@
 "use client";
+import type { CustomerState } from "@/lib/product/config";
 import { useCallback, useEffect, useState } from "react";
 import { knowledgeFields, type CustomerKnowledge } from "@/lib/customer-knowledge";
 import type { CompanyProfile } from "@/lib/tenancy/profile";
@@ -29,8 +30,9 @@ export type State = {
     endsAt: string | null;
     problem: string | null;
     request: Request | null;
-    features: { key: string; label: string; included: boolean; planned: boolean }[];
+    features: { key: string; label: string; included: boolean; state: CustomerState }[];
   } | null;
+  confirmed: boolean;
   credits: {
     included: number;
     extra: number;
@@ -135,6 +137,7 @@ export default function Account({ plans }: { plans: Plan[] }) {
           </button>
         ))}
       </nav>
+      {!state.confirmed && <ConfirmEmail email={state.me.email} admin={state.admin} />}
       {area === "Firmenprofil" && <Profile key={state.company.revision} state={state} reload={reload} />}
       {area === "Team" && <Team state={state} reload={reload} />}
       {area === "Verbindungen" && <Connections state={state} reload={reload} />}
@@ -145,6 +148,36 @@ export default function Account({ plans }: { plans: Plan[] }) {
       {area === "Kundenfirmen" && <Companies plans={plans} own={state.company.id} />}
     </main>
     </>
+  );
+}
+function ConfirmEmail({ email, admin }: { email: string; admin: boolean }) {
+  const { busy, run, result } = useAction();
+  const [link, setLink] = useState("");
+  return (
+    <section className="panel" aria-label="E-Mail-Adresse bestätigen">
+      <h2>Bestätige deine E-Mail-Adresse</h2>
+      <p>
+        Wir haben einen Link an {email} geschickt. Bis er bestätigt ist, sind KI, Versand und Einladungen gesperrt.
+        Dein Firmenprofil kannst du schon ausfüllen.
+      </p>
+      {admin && (
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              const { testLink } = await account<{ testLink?: string }>("confirm/resend", {});
+              setLink(testLink ?? "");
+              return testLink ? "Die Testumgebung verschickt keine Mails. Der Link steht darum hier." : "Die Mail ist unterwegs.";
+            })
+          }
+        >
+          Mail erneut senden
+        </button>
+      )}
+      {result}
+      {link && <a href={link}>Adresse bestätigen (Testlink)</a>}
+    </section>
   );
 }
 export type Props = { state: State; reload: () => Promise<void> };
