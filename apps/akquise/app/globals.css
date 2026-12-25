@@ -1314,6 +1314,11 @@ pre {
   object-fit: contain;
   background: #f8fafb;
 }
+.social-material a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .social-media-preview figcaption {
   padding: 8px 12px;
   font-size: 12px;

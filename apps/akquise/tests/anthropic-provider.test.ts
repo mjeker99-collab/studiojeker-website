@@ -118,6 +118,20 @@ await assert.rejects(
   () => anthropicResponses({ model: "m", input: "x" }, { apiKey: "k", fetchImpl: async () => new Response("{}", { status: 529 }) }),
   (e: Error & { uncertain?: boolean }) => /Claude/.test(e.message) && e.uncertain === true,
 );
+// Verständliche Meldungen mit HTTP-Status, nie mit Text des Anbieters oder Schlüssel.
+for (const [status, body, expected] of [
+  [401, '{"error":{"message":"invalid x-api-key sk-geheim"}}', /Zugang abgelehnt.*ANTHROPIC_API_KEY.*HTTP 401/],
+  [400, '{"error":{"message":"Your credit balance is too low sk-geheim"}}', /Guthaben.*aufgebraucht.*HTTP 400/],
+  [400, "{}", /nicht verarbeiten.*HTTP 400/],
+  [403, "{}", /Berechtigung.*HTTP 403/],
+  [404, "{}", /Modell ist nicht verfügbar.*HTTP 404/],
+  [413, "", /zu gross.*HTTP 413/],
+  [429, "{}", /in einigen Minuten.*HTTP 429/],
+] as const)
+  await assert.rejects(
+    () => anthropicResponses({ model: "m", input: "x" }, { apiKey: "k", fetchImpl: async () => new Response(body, { status }) }),
+    (e: Error & { uncertain?: boolean }) => expected.test(e.message) && !/sk-geheim|invalid x-api-key/.test(e.message) && e.uncertain === false,
+  );
 // Abgeschnittene Antwort gilt nicht als vollständig.
 const truncated = await anthropicResponses(
   { model: "m", input: "x" },

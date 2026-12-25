@@ -3,7 +3,7 @@ import MailchimpTemplates from "../newsletter/MailchimpTemplates";
 import StudioLayoutPreview from "../studio/StudioLayoutPreview";
 import MailchimpContactCheck from "./MailchimpContactCheck";
 import SocialConnections from "./SocialConnections";
-import SocialMediaField from "./SocialMediaField";
+import SocialMediaField, { mediaLabel, SocialMaterial } from "./SocialMediaField";
 import ChatGptIntegration from "./ChatGptIntegration";
 import DialogManager from "../dialogs/DialogManager";
 import { useEffect, useRef, useState } from "react";
@@ -1117,7 +1117,7 @@ export default function Hub({
                   {v.mediaType !== "NONE" && (
                     <p className="hub-media">
                       {v.mediaType === "VIDEO" ? "▶ Video" : "▧ Bild"} ·{" "}
-                      {v.mediaReference || v.mediaUrl}
+                      {mediaLabel(v)}
                       <br />
                       {v.mediaUrl && (
                         <a href={v.mediaUrl} target="_blank" rel="noreferrer">
@@ -1136,6 +1136,7 @@ export default function Hub({
                       {v.link}
                     </a>
                   )}
+                  <SocialMaterial variant={v} channelLabel={channelLabels[v.channel]} />
                   <p className="muted">
                     Geplant: {displayTime(v.scheduledAt)} · keine automatische
                     Veröffentlichung
