@@ -72,7 +72,9 @@ export async function openAIRequest(
         r.status >= 500,
         path.startsWith("images/") && (r.status === 401 || r.status === 403)
           ? `Bildanbieter (OpenAI) meldet HTTP ${r.status}. Claude erstellt keine Bilder; für Bilder bleibt ein gültiger OPENAI_API_KEY nötig.`
-          : `KI-Anbieter meldet HTTP ${r.status}. Keine automatische Wiederholung.`,
+          : path.startsWith("images/") && r.status === 404
+            ? "Das eingestellte Bildmodell ist beim Anbieter nicht verfügbar. Es wurde kein Bild erstellt. Bitte die Administration informieren."
+            : `KI-Anbieter meldet HTTP ${r.status}. Keine automatische Wiederholung.`,
       );
     return { data: await r.json(), requestId: r.headers.get("x-request-id") };
   } catch (e) {

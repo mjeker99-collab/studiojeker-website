@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { studioConfig } from "../lib/studio/config";
 import { openAIProvider, ProviderFailure } from "../lib/studio/provider";
 
 test("Direct photo edit sends original bytes and instruction, retains aspect choice and never falls back to text", async (t) => {
@@ -8,9 +9,12 @@ test("Direct photo edit sends original bytes and instruction, retains aspect cho
     calls++;
     assert.equal(url, "https://api.openai.com/v1/images/edits");
     const form = init.body as FormData;
-    assert.equal(form.get("model"), "gpt-image-1.5");
+    assert.equal(form.get("model"), "gpt-image-2.6-sunburst");
     assert.equal(form.get("size"), "auto");
-    assert.equal(form.get("input_fidelity"), "high");
+    // 2.6 dokumentiert diesen Parameter nicht, er darf nicht mitgehen.
+    assert.equal(form.get("input_fidelity"), null);
+    assert.equal(form.get("quality"), "medium");
+    assert.equal(form.get("output_format"), "png");
     assert.match(String(form.get("prompt")), /Schatten aufhellen/);
     assert.doesNotMatch(String(form.get("prompt")), /KEINE Schrift/);
     const file = form.getAll("image[]")[0] as File;
@@ -25,14 +29,50 @@ test("Direct photo edit sends original bytes and instruction, retains aspect cho
   });
   const result = await openAIProvider.image(
     "Schatten aufhellen",
-    "gpt-image-1.5",
+    "gpt-image-2.6-sunburst",
     [{ bytes: Buffer.from("original bytes"), mime: "image/jpeg" }],
     { edit: true },
   );
   assert.equal(result.bytes.toString(), "edited");
   await assert.rejects(
-    openAIProvider.image("Edit", "gpt-image-1.5", [], { edit: true }),
+    openAIProvider.image("Edit", "gpt-image-2.6-sunburst", [], { edit: true }),
     /genau ein/,
+  );
+  assert.equal(calls, 1);
+});
+
+test("Neues Bild: verfügbares Standardmodell, ein Aufruf, dokumentierte Parameter", async (t) => {
+  const before = process.env.CONTENT_IMAGE_MODEL;
+  delete process.env.CONTENT_IMAGE_MODEL;
+  t.after(() => {
+    if (before !== undefined) process.env.CONTENT_IMAGE_MODEL = before;
+  });
+  const model = studioConfig().imageModel;
+  assert.equal(model, "gpt-image-2.6-sunburst");
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "https://api.openai.com/v1/images/generations");
+    bodies.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify({ data: [{ b64_json: "YWJj" }], usage: { output_tokens: 1449 } }));
+  });
+  const result = await openAIProvider.image("Werkbank im Morgenlicht", model, []);
+  assert.equal(result.bytes.toString(), "abc");
+  assert.deepEqual(result.usage, { output_tokens: 1449 });
+  assert.equal(bodies.length, 1);
+  const { prompt, ...rest } = bodies[0] as Record<string, unknown>;
+  assert.match(String(prompt), /Werkbank/);
+  assert.deepEqual(rest, { model, size: "1024x1024", quality: "medium", n: 1 });
+});
+
+test("Abgeschaltetes Bildmodell: verständliche Meldung, keine Wiederholung", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return new Response("{}", { status: 404 });
+  });
+  await assert.rejects(
+    openAIProvider.image("Motiv", "gpt-image-1.5", []),
+    (e: ProviderFailure) => !e.uncertain && /Bildmodell ist beim Anbieter nicht verfügbar/.test(e.message),
   );
   assert.equal(calls, 1);
 });
