@@ -226,8 +226,12 @@ export default function WebsiteBuilder({
       <div className="assistant-entry-intro">
         <div>
           <p className="eyebrow">WEBSITE-STUDIO</p>
-          <h2>Webseiten mit Claude bauen</h2>
-          <p>Idee beschreiben. Entwurf prüfen. Gemeinsam weiterentwickeln.</p>
+          <h2>{isCustomerCompany() ? "Webseiten bauen" : "Webseiten mit Claude bauen"}</h2>
+          <p>
+            {isCustomerCompany()
+              ? "Vorlage wählen und von Hand anpassen. Der KI-Assistent für Webseiten ist für Kundenfirmen noch nicht verfügbar."
+              : "Idee beschreiben. Entwurf prüfen. Gemeinsam weiterentwickeln."}
+          </p>
         </div>
         <button
           type="button"
@@ -294,7 +298,9 @@ export default function WebsiteBuilder({
             );
             setConsent(false);
             setStatus(
-              "Vorlage geladen. Kunde und Briefing ergänzen, Projekt speichern und anschliessend Claude beauftragen.",
+              isCustomerCompany()
+                ? "Vorlage geladen. Texte und Bilder von Hand anpassen und das Projekt speichern."
+                : "Vorlage geladen. Kunde und Briefing ergänzen, Projekt speichern und anschliessend Claude beauftragen.",
             );
           }}
         />
@@ -392,11 +398,7 @@ export default function WebsiteBuilder({
           )}
         </div>
       </fieldset>
-      {isCustomerCompany() ? (
-        <p className="workspace-notice">
-          Du baust die Seite hier von Hand. Der KI-Assistent für Webseiten ist für Kundenfirmen noch nicht verfügbar.
-        </p>
-      ) : (
+      {!isCustomerCompany() && (
       <section className="website-assistant" aria-label="Claude Website-Assistent">
         <h3>Mit Claude zusammenarbeiten</h3>
         <p className="muted">

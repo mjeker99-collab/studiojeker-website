@@ -108,7 +108,7 @@ test("Registrieren, einladen, Rolle ändern, abmelden", async ({ page, browser }
   await sound(page);
   await page.getByRole("link", { name: "Weiter zur Einrichtung" }).click();
   await expect(page.getByRole("heading", { name: "Bestätige deine E-Mail-Adresse" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Team" }).click();
+  await page.getByRole("button", { name: "Team", exact: true }).click();
   await page.getByLabel("E-Mail").fill(`urs-${id}@neu.example`);
   await page.getByRole("button", { name: "Einladung erstellen" }).click();
   const link = await page.locator(".konto-code").textContent();
@@ -122,7 +122,7 @@ test("Registrieren, einladen, Rolle ändern, abmelden", async ({ page, browser }
   await guest.getByRole("button", { name: "Konto erstellen" }).click();
   await expect(guest.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Team" }).click();
+  await page.getByRole("button", { name: "Team", exact: true }).click();
   await shot(page, "team");
   await page.getByRole("button", { name: "Deaktivieren" }).click();
   await expect(page.getByText("Urs Erfunden ist deaktiviert und abgemeldet.")).toBeVisible();
@@ -242,18 +242,22 @@ test("Versand im Browser: wählen, erstellen, prüfen, freigeben, Testpostfach, 
 test("Verbrauch steht vor dem Start da und stimmt nachher", async ({ page }) => {
   await enter(page, "Anna Beispiel");
   await page.getByRole("button", { name: "Inhalte", exact: true }).click();
+  await page.getByLabel("Deine Nachricht").fill("Schreibe einen kurzen Beitrag zum Tag der offenen Werkstatt.");
   const note = page.locator(".credit-note").first();
   await note.waitFor({ timeout: 20000 });
   await expect(note).toContainText(/\d+ Guthaben\. Danach bleiben \d+/);
   await expect(page.locator("main")).not.toContainText("Budgetreservierung");
+  const promised = Number(/Danach bleiben (\d+)/.exec((await note.textContent())!)![1]);
+  await shot(page, "guthaben-vor-start-nachricht");
+  await page.getByRole("checkbox", { name: /Ich bestätige die Nutzungsrechte/ }).check();
+  await page.getByRole("button", { name: "An Claude senden" }).click();
+  await expect(page.getByRole("link", { name: `KI-Guthaben ${promised} von` })).toBeVisible({ timeout: 30000 });
   await shot(page, "guthaben-vor-start");
   await sound(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Inhalte", exact: true }).click();
-  const sub = page.locator("nav.simple-subnav").getByRole("button", { name: /Website/ });
-  if (await sub.count()) {
-    await sub.first().click();
-    await expect(page.getByText("Der KI-Assistent für Webseiten ist für Kundenfirmen noch nicht verfügbar.")).toBeVisible();
-    await shot(page, "website-ohne-ki");
-  }
+  await page.locator("nav.simple-subnav").getByRole("button", { name: "Website", exact: true }).click();
+  await expect(page.getByText("Der KI-Assistent für Webseiten ist für Kundenfirmen noch nicht verfügbar.")).toBeVisible();
+  await expect(page.getByLabel("Dein Auftrag an Claude")).toHaveCount(0);
+  await shot(page, "website-ohne-ki");
 });

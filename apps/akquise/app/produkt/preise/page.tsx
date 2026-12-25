@@ -19,7 +19,7 @@ export default function Preise() {
     <>
       <PageHead
         title="Abonnemente und Preise"
-        text="Ein fester Betrag pro Monat, dazu eine einmalige Einrichtung. Alle Preise exkl. MWST."
+        text="Ein fester Betrag pro Monat, dazu eine einmalige Einrichtung. Alle Preise exkl. MWST. Vorläufige Werte aus der Testphase, noch kein Angebot."
       />
       <section className="ps-section ps-tight">
         <div className="ps-wrap">

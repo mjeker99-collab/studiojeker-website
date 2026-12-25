@@ -56,3 +56,5 @@
 .konto .credit-bar { display: block; margin: 0 0 12px; }
 .konto .konto-rows .konto-done { margin: 10px 0 0; }
 .konto .panel > p + .konto-rows { margin-top: 16px; }
+.konto .konto-rows li > div { flex: 1 1 0; min-width: 0; }
+.konto .konto-rows li > span { white-space: nowrap; }
