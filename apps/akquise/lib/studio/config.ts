@@ -53,9 +53,10 @@ export function studioConfig() {
     dailyRequests: tenant
       ? tenant.limits.plans[getPlan(tenant.plan).id].perDay
       : number("CONTENT_DAILY_REQUEST_LIMIT", 20, 1000),
-    // Kundenfirmen: Monatsgrenze des Abos; die Servervorgabe bleibt für Studiojeker.
+    // Kundenfirmen begrenzen Anzahl pro Tag, Guthaben und Monatskosten; das Tagesbudget
+    // der Servervorgabe gilt nur für Studiojeker und darf hier nie zuerst greifen.
     dailyBudget: tenant
-      ? tenant.limits.plans[getPlan(tenant.plan).id].costUsd
+      ? tenant.limits.plans[getPlan(tenant.plan).id].perDay
       : number("CONTENT_DAILY_BUDGET_USD", 5, 1000),
     textReserve: number("CONTENT_TEXT_RESERVE_USD", 0.1, 100),
     imageReserve: number("CONTENT_IMAGE_RESERVE_USD", 0.25, 100),
