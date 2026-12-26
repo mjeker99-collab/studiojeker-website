@@ -71,8 +71,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
       const next = { ...payload, title: christmas.title, newsletter: { ...payload.newsletter, fields, hidden: christmas.hideSections } };
       const saved = await page.request.post(`/api/hub/contents/${editedId}`, { headers: { Origin: origin }, data: { version: content.version, data: next } });
       expect(saved.ok(), await saved.text()).toBe(true);
-      Object.assign(jobs[0], { status: "APPLIED" });
-      return fulfill(route, { changed: true, skipped: [{ label: "Titelbereich · Bild", reason: "IMAGE" }], conflicts: ["Betreff"] });
+      const skipped = [{ label: "Titelbereich · Bild", reason: "IMAGE" }];
+      Object.assign(jobs[0], { status: "APPLIED", result: { reply: JSON.stringify(christmas), applied: { skipped, conflicts: ["Betreff"] } } });
+      return fulfill(route, { changed: true, skipped, conflicts: ["Betreff"] });
     });
 
 
@@ -107,6 +108,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
     // Test 4 + 7: stored, visible in the preview, image problem named, text applied.
     await expect(assistant.getByText(/✓ Gespeichert/)).toBeVisible({ timeout: 20000 });
     await expect(assistant).toContainText("Titelbereich · Bild");
+    // The AI answer alone could claim a new image: say plainly that it stayed, and offer the way to change it.
+    await expect(assistant.getByRole("log")).toContainText("Das Bild wurde nicht geändert");
+    await expect(assistant.getByRole("button", { name: "Aus der Bibliothek wählen" })).toBeVisible();
     await expect(assistant).toContainText("Deine eigenen Änderungen bleiben: Betreff");
     const preview = editor.locator('iframe[title="Newsletter HTML-Vorschau"]');
     await expect.poll(async () => (await preview.getAttribute("srcdoc")) || "").toContain("Frohe Weihnachten und danke");

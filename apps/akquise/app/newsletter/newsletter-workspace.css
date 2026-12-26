@@ -34,3 +34,8 @@
   border-bottom: 1px solid var(--line);
 }
 .newsletter-preview-heading h2 { margin: 0; }
+
+.newsletter-skipped {
+  border-left: 4px solid #b45309;
+  padding-left: 10px;
+}
