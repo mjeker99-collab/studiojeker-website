@@ -25,6 +25,8 @@ function supportedImageUrl(value: string) {
     /^\/mjeker99-collab\/studiojeker-website\/[^/]+\/.+/i.test(url.pathname)
   )
     return url;
+  // Images from the Studiojeker website, already used in the newsletter templates.
+  if (hostname === "cdn.sanity.io" && url.pathname.startsWith("/images/tgx6e6jg/")) return url;
   if (
     hostname === "mcusercontent.com" ||
     hostname.endsWith(".mcusercontent.com") ||

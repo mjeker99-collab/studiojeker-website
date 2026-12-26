@@ -37,12 +37,25 @@ const reasons: Record<string, string> = {
   UNKNOWN: "Feld nicht vorhanden",
 };
 
+type Skipped = ApplyResult["skipped"];
+const imageSkipped = (skipped: Skipped) => skipped.some((s) => s.reason === "IMAGE");
+/** What a stored answer did not change – the AI text itself may claim otherwise. */
+function skippedText(skipped: Skipped) {
+  const list = skipped.map((s) => `${s.label} (${reasons[s.reason] || s.reason})`).join("; ");
+  return (imageSkipped(skipped)
+    ? "Das Bild wurde nicht geändert: Der KI-Assistent kann keine Bilder erstellen oder suchen. Wähle unter «Bild beifügen» ein eigenes Bild. "
+    : "") + `Nicht übernommen: ${list}.`;
+}
+function appliedSkipped(job: { result?: unknown }): Skipped {
+  return (job.result as { applied?: { skipped?: Skipped } } | null)?.applied?.skipped || [];
+}
+
 /** Message after an AI answer was stored as a new draft version. */
 function summary(result: ApplyResult) {
   if (!result.changed && !result.conflicts.length) return "Antwort gespeichert. Am Newsletter musste nichts geändert werden.";
   const parts = ["✓ Gespeichert. Die Vorschau zeigt die neue Fassung."];
   if (result.skipped.length)
-    parts.push("Nicht übernommen: " + result.skipped.map((s) => `${s.label} (${reasons[s.reason] || s.reason})`).join("; ") + ".");
+    parts.push(skippedText(result.skipped));
   if (result.conflicts.length)
     parts.push(`Deine eigenen Änderungen bleiben: ${result.conflicts.join(", ")}.`);
   return parts.join(" ");
@@ -71,6 +84,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
   const [confirmed, setConfirmedState] = useState(false);
   const [picker, setPicker] = useState(false);
   const [rights, setRights] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
   const [before, setBefore] = useState<ContentInput | null>(null);
   const seriesId = saved?.studioSeriesId || "";
 
@@ -117,6 +131,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
     await reload(id);
     await refresh(session);
     setNotice(summary(result));
+    if (imageSkipped(result.skipped)) setAttachOpen(true);
     if (result.conflicts.length && !preferAi) setConflictJob(jobId);
     // On narrow screens (iPad portrait) the preview sits below: show it.
     if (window.innerWidth <= 1180)
@@ -197,7 +212,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
         })}>↶ Rückgängig</button>}
         {pending && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => { await refresh(); })}>Neu laden</button>}
       </div>
-      <details className="newsletter-attach">
+      <details className="newsletter-attach" open={attachOpen} onToggle={(event) => setAttachOpen(event.currentTarget.open)}>
         <summary>Bild beifügen</summary>
         <label className="check"><input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} />
           Ich bestätige die Nutzungsrechte für den Newsletter und den Upload zu Mailchimp.</label>
@@ -247,7 +262,8 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
                 </button>}
               </li>)}
             </ul>}
-            {job.status === "APPLIED" && <small>✓ Im Newsletter gespeichert</small>}
+            {appliedSkipped(job).length > 0 && <p className="newsletter-skipped">{skippedText(appliedSkipped(job))}</p>}
+            {job.status === "APPLIED" && <small>✓ {appliedSkipped(job).length ? "Übrige Änderungen im" : "Im"} Newsletter gespeichert</small>}
             {job.status === "SUCCEEDED" && saved && <button type="button" className="secondary" disabled={busy} onClick={() => perform(async () => {
               setBefore(value);
               await apply(job.id, saved.id, seriesId);
