@@ -4,7 +4,7 @@ import StudioChat, {
   type StudioChatRequest,
 } from "./StudioChat";
 import StudioResult, { StudioImage } from "./StudioResult";
-import { studioError } from "@/lib/studio/presentation";
+import { studioError, textRecipient } from "@/lib/studio/presentation";
 import ProjectSave from "../projects/ProjectSave";
 import GraphicsEditor from "./GraphicsEditor";
 /* eslint-disable @next/next/no-img-element -- Authenticated private image routes do not use a public image loader. */
@@ -615,7 +615,7 @@ export default function ContentStudio({
           <p>
             JPEG, PNG oder WebP bis 8 MB / 20 Megapixel. TTF/OTF nur mit
             entsprechender Lizenz. Uploads bleiben privat. Sie werden ohne
-            gesonderten Generierungsauftrag nicht an OpenAI übermittelt.
+            gesonderten Generierungsauftrag an keinen KI-Anbieter übermittelt.
           </p>
           <label className="check">
             <input
@@ -956,7 +956,11 @@ export default function ContentStudio({
                 <h3>KI-Auftrag ausdrücklich starten</h3>
                 <p>{state.config.costNote}</p>
                 <details>
-                  <summary>Welche Inhalte werden an OpenAI übertragen?</summary>
+                  <summary>Welche Inhalte werden übertragen?</summary>
+                  <p>
+                    Textaufträge gehen an {textRecipient(state.config)},
+                    Bildaufträge an OpenAI.
+                  </p>
                   <p>
                     Textauftrag: gespeichertes Briefing, ausdrücklich
                     ausgewählte Markenregeln und ausgewählte Texte/TXT-Auszüge.

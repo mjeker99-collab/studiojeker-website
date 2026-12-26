@@ -42,11 +42,13 @@ export default function DriveImagePicker({
   onChange,
   remaining,
   disabled,
+  recipient,
 }: {
   selected: SelectedDriveImage[];
   onChange: (files: SelectedDriveImage[]) => void;
   remaining: number;
   disabled: boolean;
+  recipient: string;
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -260,7 +262,7 @@ export default function DriveImagePicker({
       )}
       <p className="muted">
         Die ausgewählten Bilder werden beim Senden aus deinem Drive geladen und
-        an OpenAI übermittelt. Die Originale bleiben unverändert. Es wird keine
+        an {recipient} übermittelt. Die Originale bleiben unverändert. Es wird keine
         Kopie in der Bibliothek gespeichert.
       </p>
     </fieldset>

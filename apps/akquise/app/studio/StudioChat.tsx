@@ -8,7 +8,7 @@ import {
   type Ref,
 } from "react";
 import { StudioImage } from "./StudioResult";
-import { readableReply, studioError } from "@/lib/studio/presentation";
+import { readableReply, studioError, textRecipient } from "@/lib/studio/presentation";
 import ProjectSave from "../projects/ProjectSave";
 import DriveImagePicker, { type SelectedDriveImage } from "./DriveImagePicker";
 import StudioKnowledge from "./StudioKnowledge";
@@ -513,8 +513,8 @@ export default function StudioChat({
               Gespräch, Firmenprofil, meinen Arbeitsvorgaben
               {useProjectMemory ? ", passenden früheren Projekten" : ""},
               Serienbriefing, Referenztexten und {referenceCount} ausgewählten
-              Bildern an OpenAI. Bildanalyse verursacht zusätzliche
-              Eingabetokens. Budgetreservierung: USD{" "}
+              Bildern an {textRecipient(state.config)}. Bildanalyse verursacht
+              zusätzliche Eingabetokens. Budgetreservierung: USD{" "}
               {state.config.textReserve.toFixed(2)} pro Nachricht, kein
               garantierter Preis.
             </>
@@ -1186,6 +1186,7 @@ export default function StudioChat({
             selected={driveImages}
             remaining={Math.max(0, referenceLimit - referenceCount)}
             disabled={busy}
+            recipient={editingImage ? "OpenAI" : textRecipient(state.config)}
             onChange={(files) => {
               setDriveImages(files);
               setConfirmed(false);

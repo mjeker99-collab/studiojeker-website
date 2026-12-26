@@ -9,6 +9,70 @@ type Media = {
   mediaReference: string;
 };
 
+/** Bild aus der Bibliothek, sofern der Beitrag eines verwendet. */
+function assetPath(value: Media) {
+  const id = value.mediaReference.match(/Asset ([a-z0-9-]+)/i)?.[1];
+  return id ? `/api/studio/assets/${id}` : "";
+}
+
+/** Bibliotheksverweise ohne technische Kennung und Prüfsumme. */
+export const mediaLabel = (value: Media) =>
+  value.mediaReference.replace(/ · Asset [a-z0-9-]+( · [a-f0-9]{64})?$/i, "") ||
+  value.mediaUrl;
+
+/** Beitragsbild, Text kopieren und Bild herunterladen für das manuelle Veröffentlichen. */
+export function SocialMaterial({
+  variant,
+  channelLabel,
+}: {
+  variant: Media & { text: string; cta: string; link: string };
+  channelLabel: string;
+}) {
+  const [notice, setNotice] = useState("");
+  const asset = variant.mediaType === "IMAGE" ? assetPath(variant) : "";
+  const text = [variant.text, variant.cta, variant.link]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join("\n\n");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice("Text kopiert.");
+    } catch {
+      setNotice("Kopieren ist hier nicht möglich. Bitte den Text markieren und kopieren.");
+    }
+  }
+  return (
+    <>
+      {asset && (
+        <figure className="social-media-preview">
+          <img src={asset} alt={`Bild für ${channelLabel}`} />
+        </figure>
+      )}
+      <div className="actions social-material">
+        <button
+          type="button"
+          className="secondary"
+          disabled={!text}
+          aria-label={`Text für ${channelLabel} kopieren`}
+          onClick={() => void copy()}
+        >
+          Text kopieren
+        </button>
+        {asset && (
+          <a
+            href={`${asset}?download`}
+            aria-label={`Bild für ${channelLabel} herunterladen`}
+          >
+            Bild herunterladen
+          </a>
+        )}
+      </div>
+      {notice && <p role="status">{notice}</p>}
+    </>
+  );
+}
+
 export default function SocialMediaField({
   channelLabel,
   value,
@@ -28,12 +92,11 @@ export default function SocialMediaField({
       mediaReference: `Bibliothek · ${item.title} · Asset ${item.asset.id} · ${item.asset.sha256}`,
     });
   }
+  const asset = assetPath(value);
   const previewSrc =
     value.mediaType === "IMAGE" && value.mediaUrl.startsWith("https://")
       ? value.mediaUrl
-      : value.mediaReference.match(/Asset ([a-z0-9]+)/i)?.[1]
-        ? `/api/studio/assets/${value.mediaReference.match(/Asset ([a-z0-9]+)/i)![1]}`
-        : "";
+      : asset;
   return (
     <div className="social-media-field">
       <div className="form-grid">
@@ -104,7 +167,7 @@ export default function SocialMediaField({
         <figure className="social-media-preview">
           <img src={previewSrc} alt={`${channelLabel}-Medium`} />
           <figcaption className="muted">
-            {value.mediaReference || value.mediaUrl}
+            {mediaLabel(value)}
           </figcaption>
         </figure>
       )}

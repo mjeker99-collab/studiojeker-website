@@ -1,3 +1,7 @@
+/** Wer die Textaufträge erhält. Bildaufträge gehen immer an OpenAI. */
+export const textRecipient = (config: { textProvider: "openai" | "anthropic" }) =>
+  config.textProvider === "anthropic" ? "Anthropic (Claude)" : "OpenAI";
+
 /** Keep provider payloads and diagnostics out of the creative workspace. */
 export function studioError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error || "");
