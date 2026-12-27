@@ -1,6 +1,6 @@
 // Nur Designvorschau: erfundene Person, Kontakte und Inhalte.
 import { randomBytes, randomUUID } from "node:crypto";
-import sharp from "sharp";
+import { readFileSync } from "node:fs";
 import { designPreview } from "../lib/ai/simulation";
 import { hashPassword } from "../lib/auth";
 import { db } from "../lib/db";
@@ -46,10 +46,10 @@ for (const [organisation, firstName, lastName, industry, region] of [
   });
   if (["Anna", "Luca"].includes(firstName)) await newDraft(user.id, contact.id);
 }
-const picture = (from: string, to: string) =>
-  sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/><path d="M0 640 320 360l220 200 260-300 400 380v160H0z" fill="#101519" opacity=".55"/></svg>`)).png().toBuffer();
-const image = await storeAsset(user.id, await picture("#00c5e8", "#f3d9a4"), "Beispielbild Werkstatt.png", "ORIGINAL");
-await storeAsset(user.id, await picture("#e07a5f", "#3d405b"), "Beispielbild Baustelle.png", "ORIGINAL");
+const asset = (file: string, name: string) =>
+  storeAsset(user.id, readFileSync(`scripts/preview-assets/${file}`), name, "ORIGINAL");
+const image = await asset("wohnraum.jpg", "Beispielbild Wohnraum.jpg");
+await asset("gebaeude.jpg", "Beispielbild Gebäude.jpg");
 await db.campaign.create({
   data: {
     title: "Beispiel: Sichtbarkeit im Frühling", goal: "Bekannter werden", audience: "KMU der Region",
@@ -66,6 +66,20 @@ const job = await queueJob(user.id, {
   contentId: null, requestKey: randomUUID(), referenceIds: [image.id], referenceRights: true, referenceTransfer: true, confirmedCosts: true,
 });
 await runJob(user.id, job.id);
+// Bildbeispiel mit vier Ergebnissen
+const pictures = await createSeries(user.id, {
+  title: "Beispiel: Bild für Social Media", topic: "Neuer Wohnraum", offer: "", goal: "Aufmerksamkeit",
+  audience: "Kundschaft aus der Region", tone: "Freundlich und klar",
+  channels: ["INSTAGRAM"], count: 1, formats: ["1:1"], campaignId: null, customerId: null, referenceAssetIds: [],
+});
+const post = await db.marketingContent.findFirstOrThrow({ where: { studioSeriesId: pictures.id } });
+for (const message of ["Bitte dunkler, wie am Abend.", "Bitte wärmer.", "Bitte einen anderen Ausschnitt.", "Bitte heller, für unseren nächsten Social-Beitrag."]) {
+  const edit = await queueJob(user.id, {
+    seriesId: pictures.id, kind: "IMAGE", photoEdit: true, message, contentId: post.id, requestKey: randomUUID(),
+    referenceIds: [image.id], referenceRights: true, referenceTransfer: true, confirmedCosts: true,
+  });
+  await runJob(user.id, edit.id);
+}
 await importNewsletters(user.id);
 // Zuletzt bearbeitet: ein eigener Newsletter-Entwurf.
 const source = await db.marketingContent.findFirstOrThrow({
@@ -76,7 +90,7 @@ const source = await db.marketingContent.findFirstOrThrow({
 }));
 await db.$transaction((tx) =>
   saveContentInTx(tx, user.id, contentInput.parse({
-    ...(source.versions[0].payload as object), title: "Beispiel: Newsletter Januar", ownerId: user.id,
+    ...(source.versions[0].payload as object), title: "Beispiel: Sichtbar ins neue Jahr", ownerId: user.id,
   })),
 );
 console.log("Beispieldaten der Designvorschau bereit.");
