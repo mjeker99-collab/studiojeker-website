@@ -506,6 +506,7 @@ export default function Library() {
         </div>
         <div>
           <button
+            className="secondary"
             disabled={busy}
             onClick={() => {
               setView("library");
@@ -515,6 +516,7 @@ export default function Library() {
             Bibliothek
           </button>{" "}
           <button
+            className="secondary"
             disabled={busy}
             onClick={() => {
               setView("brand");
