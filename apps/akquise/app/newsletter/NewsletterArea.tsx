@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Icon from "../Icon";
 import type { hubState } from "@/lib/hub/api";
 import type { ContentInput } from "@/lib/hub/input";
 import {
@@ -36,9 +37,9 @@ const templateChoices = [
 ];
 const DEFAULT_AUDIENCE = "Newsletter-Empfängerinnen und -Empfänger in Mailchimp";
 const steps: { id: Step; label: string }[] = [
-  { id: 1, label: "1 Schreiben" },
-  { id: 2, label: "2 Prüfen" },
-  { id: 3, label: "3 Versenden" },
+  { id: 1, label: "Schreiben" },
+  { id: 2, label: "Prüfen" },
+  { id: 3, label: "Mailchimp" },
 ];
 
 async function post(path: string, body: unknown) {
@@ -110,7 +111,6 @@ export default function NewsletterArea({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
-  const [manual, setManual] = useState(false);
   const [trash, setTrash] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [templateId, setTemplateId] = useState(templateChoices[0].id);
@@ -513,15 +513,14 @@ export default function NewsletterArea({
   const statusText = saveState === "saving" ? "Wird gespeichert …"
     : saveState === "failed" ? "Noch nicht gespeichert"
       : dirty && !form.title.trim() ? "Name fehlt (unter «Weitere Angaben») – noch nicht gespeichert"
-        : dirty ? "Änderungen werden gleich gespeichert" : "Alle Änderungen gespeichert";
+        : dirty ? "Änderungen werden gleich gespeichert" : "Gespeichert";
 
   return (
     <div className="newsletter-area" aria-busy={busy}>
-      <section ref={editorRef} tabIndex={-1} className="panel padded newsletter-editor" aria-label="Newsletter bearbeiten">
-        <div className="newsletter-editor-head">
-          <button type="button" className="quiet" disabled={busy} onClick={() => void backToList()}>← Alle Newsletter</button>
-          <p className="newsletter-save" role="status" data-state={saveState === "failed" ? "failed" : dirty || saveState === "saving" ? "pending" : "saved"}>{statusText}</p>
-        </div>
+      <section ref={editorRef} tabIndex={-1} className="newsletter-editor" aria-label="Newsletter bearbeiten">
+        <button type="button" className="newsletter-back" disabled={busy} onClick={() => void backToList()}>
+          <Icon name="back" size={18} /> Newsletter
+        </button>
         <div className="newsletter-title-row">
           <h2>{form.title || "Newsletter"}</h2>
           <StageBadge stage={stage} />
@@ -529,42 +528,14 @@ export default function NewsletterArea({
         <ol className="newsletter-steps" aria-label="Drei Schritte">
           {steps.map((item) => (
             <li key={item.id}>
-              <button type="button" className="secondary" aria-current={step === item.id ? "step" : undefined}
+              <button type="button" aria-current={step === item.id ? "step" : undefined}
                 disabled={busy || aiBusy} onClick={() => void goTo(item.id)}>
-                {item.label}
+                <span className="step-number">{item.id}</span>{" "}{item.label}
               </button>
             </li>
           ))}
         </ol>
         {messages}
-        {step === 1 && (
-          <div className="newsletter-toolbar" role="toolbar" aria-label="Bearbeitung">
-            <button type="button" className="secondary" disabled={!history.back || aiBusy || busy} onClick={undo}>↶ Rückgängig</button>
-            <button type="button" className="secondary" disabled={!history.forward || aiBusy || busy} onClick={redo}>↷ Wiederholen</button>
-            <button type="button" className="secondary" disabled={aiBusy || busy} onClick={() => void checkpoint()}>Zwischenstand speichern</button>
-            <details className="newsletter-versions">
-              <summary>Fassungen</summary>
-              <ul>
-                {editing.versions
-                  .filter((v, i) => i < 8 || (v as { label?: string | null }).label)
-                  .map((v) => {
-                    const label = (v as { label?: string | null }).label;
-                    return (
-                      <li key={v.version}>
-                        <span>
-                          <strong>{label || `Fassung ${v.version}`}</strong>{" "}
-                          <small className="muted">{new Date(v.createdAt).toLocaleString("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}{v.version === editing.version ? " · aktuell" : ""}</small>
-                        </span>
-                        {v.version !== editing.version && (
-                          <button type="button" className="secondary" disabled={aiBusy || busy} onClick={() => void restore(v)}>Wiederherstellen</button>
-                        )}
-                      </li>
-                    );
-                  })}
-              </ul>
-            </details>
-          </div>
-        )}
         {sent && (
           <div className="newsletter-warning" role="status">
             Dieser Newsletter ist bereits versendet. Änderungen erreichen niemanden mehr.{" "}
@@ -573,7 +544,7 @@ export default function NewsletterArea({
         )}
         {scheduled && !sent && (
           <div className="newsletter-warning" role="status">
-            Der Versand ist geplant. Änderungen hier werden nicht mitgesendet. Für Korrekturen zuerst im Schritt «Versenden» den Versand stoppen.
+            Der Versand ist geplant. Änderungen hier werden nicht mitgesendet. Für Korrekturen zuerst im Schritt «Mailchimp» den Versand stoppen.
           </div>
         )}
         {saveState === "failed" && saveError && (
@@ -591,6 +562,29 @@ export default function NewsletterArea({
         {step === 1 && (
           <div className="newsletter-write" data-view={view}>
             <div className="newsletter-write-main">
+              {/* Locked while the AI works, so no typing is lost or overwritten. */}
+              <fieldset className="newsletter-manual" disabled={aiBusy}>
+                <label>
+                  Betreff
+                  <input value={form.subject} maxLength={150} onChange={(e) => update({ subject: e.target.value })} />
+                </label>
+                <div className="newsletter-field">
+                  <label htmlFor="newsletter-preheader">Vorschautext</label>
+                  <input id="newsletter-preheader" value={form.preheader} maxLength={250} aria-describedby="preheader-hint"
+                    onChange={(e) => update({ preheader: e.target.value })} />
+                  <small id="preheader-hint" className="muted">Erscheint im Posteingang direkt nach dem Betreff.</small>
+                </div>
+                {form.newsletter && (
+                  <NewsletterFields value={form.newsletter}
+                    change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
+                )}
+                {!form.newsletter && (
+                  <label>
+                    Newsletter-Inhalt
+                    <textarea rows={14} maxLength={30000} value={form.body} onChange={(e) => update({ body: e.target.value })} />
+                  </label>
+                )}
+              </fieldset>
               {form.newsletter ? (
                 <NewsletterWorkspace key={sessionKey} value={form}
                   saved={{ id: editing.id, version: editing.version, studioSeriesId: editing.studioSeriesId }}
@@ -608,42 +602,15 @@ export default function NewsletterArea({
                   <p>{task}</p>
                 </section>
               ) : null}
-              {/* Locked while the AI works, so no typing is lost or overwritten. */}
               <fieldset className="newsletter-manual" disabled={aiBusy}>
-                <label>
-                  Betreff
-                  <input value={form.subject} maxLength={150} onChange={(e) => update({ subject: e.target.value })} />
-                </label>
-                <div className="newsletter-field">
-                  <label htmlFor="newsletter-preheader">Vorschautext</label>
-                  <input id="newsletter-preheader" value={form.preheader} maxLength={250} aria-describedby="preheader-hint"
-                    onChange={(e) => update({ preheader: e.target.value })} />
-                  <small id="preheader-hint" className="muted">Erscheint im Posteingang direkt nach dem Betreff.</small>
-                </div>
-                {form.newsletter ? (
-                  <>
-                    <button type="button" className="secondary" aria-expanded={manual} onClick={() => setManual(!manual)}>
-                      {manual ? "Manuelle Bearbeitung schliessen" : "Manuell bearbeiten"}
-                    </button>
-                    {manual && (
-                      <div className="newsletter-manual-fields">
-                        <NewsletterSectionToggles value={form.newsletter}
-                          change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
-                        <NewsletterFields value={form.newsletter}
-                          change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
-                      </div>
-                    )}
-                  </>
-                ) : null}
                 {form.newsletter && (
-                  <NewsletterVideo value={form.newsletter} disabled={aiBusy}
-                    change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
-                )}
-                {!form.newsletter && (
-                  <label>
-                    Newsletter-Inhalt
-                    <textarea rows={14} maxLength={30000} value={form.body} onChange={(e) => update({ body: e.target.value })} />
-                  </label>
+                  <details className="newsletter-more">
+                    <summary>Video und Abschnitte</summary>
+                    <NewsletterSectionToggles value={form.newsletter}
+                      change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
+                    <NewsletterVideo value={form.newsletter} disabled={aiBusy}
+                      change={(newsletter) => update({ newsletter, body: newsletterText(newsletter) })} />
+                  </details>
                 )}
                 <details className="newsletter-more">
                   <summary>Weitere Angaben</summary>
@@ -752,11 +719,45 @@ export default function NewsletterArea({
         )}
 
         <div className="newsletter-next">
+          <p className="newsletter-save" role="status" data-state={saveState === "failed" ? "failed" : dirty || saveState === "saving" ? "pending" : "saved"}>
+            {saveState !== "failed" && !dirty && saveState !== "saving" && <Icon name="check" size={20} />}
+            {statusText}
+          </p>
+          {step === 1 && (
+          <div className="newsletter-toolbar" role="toolbar" aria-label="Bearbeitung">
+            <details className="newsletter-versions">
+              <summary>Fassungen</summary>
+              <div className="newsletter-versions-panel">
+              <button type="button" className="secondary" disabled={aiBusy || busy} onClick={() => void checkpoint()}>Zwischenstand speichern</button>
+              <ul>
+                {editing.versions
+                  .filter((v, i) => i < 8 || (v as { label?: string | null }).label)
+                  .map((v) => {
+                    const label = (v as { label?: string | null }).label;
+                    return (
+                      <li key={v.version}>
+                        <span>
+                          <strong>{label || `Fassung ${v.version}`}</strong>{" "}
+                          <small className="muted">{new Date(v.createdAt).toLocaleString("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}{v.version === editing.version ? " · aktuell" : ""}</small>
+                        </span>
+                        {v.version !== editing.version && (
+                          <button type="button" className="secondary" disabled={aiBusy || busy} onClick={() => void restore(v)}>Wiederherstellen</button>
+                        )}
+                      </li>
+                    );
+                  })}
+              </ul>
+              </div>
+            </details>
+            <button type="button" className="secondary" aria-label="Wiederholen" title="Wiederholen" disabled={!history.forward || aiBusy || busy} onClick={redo}><Icon name="redo" size={18} /></button>
+            <button type="button" className="secondary" disabled={!history.back || aiBusy || busy} onClick={undo}>Rückgängig</button>
+          </div>
+          )}
           {step !== 1 && (
             <button type="button" className="secondary" disabled={busy || aiBusy} onClick={() => void goTo((step - 1) as Step)}>Zurück</button>
           )}
           {step === 1 && (
-            <button type="button" className="secondary" disabled={busy || aiBusy} onClick={() => void goTo(2)}>Weiter zur Prüfung →</button>
+            <button type="button" className="newsletter-forward" disabled={busy || aiBusy} onClick={() => void goTo(2)}>Weiter zur Prüfung</button>
           )}
           {step === 2 && (ready ? (
             <button type="button" disabled={busy} onClick={() => void goTo(3)}>Weiter zu Mailchimp</button>

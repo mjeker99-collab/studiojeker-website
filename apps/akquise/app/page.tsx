@@ -1,4 +1,5 @@
 "use client";
+import Icon, { type IconName } from "./Icon";
 import ContactFilters from "./ContactFilters";
 import { suggestSalutation } from "../lib/salutation";
 import {
@@ -130,6 +131,14 @@ const date = (v: unknown) =>
 function Badge({ value }: { value: string }) {
   return <span className={`badge b-${value}`}>{labels[value] ?? value}</span>;
 }
+const groupIcons: Record<string, IconName> = {
+  Übersicht: "home",
+  Akquise: "people",
+  Inhalte: "layers",
+  Projekte: "folder",
+  Bibliothek: "picture",
+  Kalender: "calendar",
+};
 function AppLogo({ onOpen }: { onOpen?: () => void }) {
   const image = (
     <Image
@@ -168,6 +177,7 @@ export default function App() {
     [loaded, setLoaded] = useState(false),
     [conceptDirty, setConceptDirty] = useState(false),
     [tab, setTab] = useState("Übersicht"),
+    [menuOpen, setMenuOpen] = useState(false),
     [acquisitionWizard, setAcquisitionWizard] = useState(true),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -251,6 +261,7 @@ export default function App() {
     );
     setNotice("");
     setError("");
+    setMenuOpen(false);
     window.scrollTo({ top: 0 });
   }
   const mailLabel = data?.externalSending
@@ -578,12 +589,31 @@ export default function App() {
     );
   return (
     <div className="shell">
-      <aside className="sidebar" inert={showContact || !!draft}>
+      <aside
+        className="sidebar"
+        data-menu={menuOpen ? "open" : "closed"}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setMenuOpen(false);
+        }}
+        inert={showContact || !!draft}>
         <AppLogo
           onOpen={() => {
             if (!busy && tab !== "Übersicht") navigate({ section: "Übersicht" });
           }}
         />
+        <span className="sidebar-current" aria-hidden="true">
+          <Icon name={groupIcons[workspaceGroup(tab)?.label || ""] || "settings"} size={18} />
+          {workspaceGroup(tab)?.label || workspaceLabel(tab)}
+        </span>
+        <button
+          type="button"
+          className="menu-toggle"
+          aria-expanded={menuOpen}
+          aria-label={menuOpen ? "Menü schliessen" : "Menü"}
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          <Icon name={menuOpen ? "close" : "menu"} size={26} />
+        </button>
         <nav aria-label="Hauptnavigation">
           {workspaceGroups.map((group) => (
             <button
@@ -596,14 +626,21 @@ export default function App() {
               }
               disabled={busy}
               onClick={() => {
+                setMenuOpen(false);
                 if (workspaceGroup(tab)?.label !== group.label)
                   navigate(
                     lastWorkspace[group.label] || {
                       section: group.sections[0].section,
                     },
                   );
+                // Already here: leave an open newsletter the regular way (it saves first).
+                else
+                  document
+                    .querySelector<HTMLButtonElement>(".newsletter-back")
+                    ?.click();
               }}
             >
+              <Icon name={groupIcons[group.label]} />
               {group.label}
             </button>
           ))}
@@ -618,57 +655,49 @@ export default function App() {
             aria-current={tab === "Einstellungen" ? "page" : undefined}
             onClick={() => navigate({ section: "Einstellungen" })}
           >
+            <Icon name="settings" />
             Einstellungen
           </button>
-          <div className="profile">
-            <span className="avatar">
-              {data.user.name
-                .split(" ")
-                .map((n) => n[0])
-                .join("")}
-            </span>
-            <div>
-              <strong>{data.user.name}</strong>
-              <small>Verwaltung & Freigabe</small>
-            </div>
-          </div>
           <button
             className="quiet"
+            title={`Angemeldet als ${data.user.name}`}
             onClick={() => action(() => post("logout", {}), "Abgemeldet.")}
           >
+            <Icon name="logout" />
             Abmelden
           </button>
+          <p className="sidebar-user">{data.user.name}</p>
         </div>
       </aside>
       <div className="workspace" inert={showContact || !!draft}>
-        <header>
-          <span>
-            STUDIOJEKER GMBH <span className="muted">/ StudioONE</span>
-          </span>
-          <span className="test-tag">● {mailLabel}</span>
-        </header>
         <main className="content">
-          <div className="page-heading">
-            <div>
-              {tab !== "Übersicht" && (
-                <>
-                  <p className="eyebrow">
-                    {workspaceGroup(tab)?.label || "StudioONE"}
-                  </p>
-                  <h1>{workspaceLabel(tab)}</h1>
-                </>
-              )}
+          {(workspaceGroup(tab)?.sections.length || 0) > 1 && (
+            <nav
+              className="hub-subnav simple-subnav"
+              aria-label={`${workspaceGroup(tab)!.label}-Navigation`}
+            >
+              {workspaceGroup(tab)!.sections.map((item) => (
+                <button
+                  key={item.section}
+                  className="area-tab"
+                  disabled={busy}
+                  aria-current={tab === item.section ? "page" : undefined}
+                  onClick={() => navigate({ section: item.section })}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+          )}
+          {tab !== "Übersicht" && (
+            <div className="page-heading">
+              <h1>
+                {tab === "Content-Studio"
+                  ? "Was möchtest du erstellen?"
+                  : workspaceLabel(tab)}
+              </h1>
             </div>
-            <div className="heading-actions">
-              <span className="muted">
-                {new Date().toLocaleDateString("de-CH", {
-                  day: "2-digit",
-                  month: "long",
-                  year: "numeric",
-                })}
-              </span>
-            </div>
-          </div>
+          )}
           {error && (
             <div role="alert" className="error">
               {error}
@@ -678,24 +707,6 @@ export default function App() {
             <div role="status" className="notice">
               {notice}
             </div>
-          )}
-          {(workspaceGroup(tab)?.sections.length || 0) > 1 && (
-            <nav
-              className="hub-subnav simple-subnav"
-              aria-label={`${workspaceGroup(tab)!.label}-Navigation`}
-            >
-              {workspaceGroup(tab)!.sections.map((item) => (
-                <button
-                  key={item.section}
-                  className="secondary"
-                  disabled={busy}
-                  aria-current={tab === item.section ? "page" : undefined}
-                  onClick={() => navigate({ section: item.section })}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
           )}
           {(tab === "Kampagnen" ||
             tab === "Social Media" ||

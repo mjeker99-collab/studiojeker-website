@@ -16,14 +16,7 @@ test("Content tasks are directly available and preserve drafts when Claude and e
   const picker = page.getByRole("region", {
     name: "Aufgaben im Content-Studio",
   });
-  for (const label of [
-    "Texte erstellen",
-    "Bild erstellen",
-    "Bild bearbeiten",
-    "Grafik gestalten",
-    "Video planen",
-    "Prüfen & exportieren",
-  ]) {
+  for (const label of ["Text", "Bild", "Video", "Grafik", "Export"]) {
     await expect(
       picker.getByRole("button", { name: label, exact: true }),
     ).toBeVisible();
@@ -33,20 +26,20 @@ test("Content tasks are directly available and preserve drafts when Claude and e
     if (/\/api\/studio\/(jobs|run\/)/.test(request.url())) providerRequests++;
   });
   await picker
-    .getByRole("button", { name: "Texte erstellen", exact: true })
+    .getByRole("button", { name: "Text", exact: true })
     .click();
   await expect(page.getByLabel("Deine Nachricht", { exact: true })).toHaveValue(
     /Social-Media-Beitrag/,
   );
   await picker
-    .getByRole("button", { name: "Video planen", exact: true })
+    .getByRole("button", { name: "Video", exact: true })
     .click();
   await expect(page.getByLabel("Deine Nachricht", { exact: true })).toHaveValue(
     /Drehbuch/,
   );
   await expect(page.locator("#studio-chat-intent")).toHaveValue("VIDEO");
   await picker
-    .getByRole("button", { name: "Bild bearbeiten", exact: true })
+    .getByRole("button", { name: "Bild", exact: true })
     .click();
   await expect(page.locator("#studio-chat-intent")).toHaveValue("EDIT");
   await expect(
@@ -56,7 +49,7 @@ test("Content tasks are directly available and preserve drafts when Claude and e
     .getByLabel("Deine Nachricht", { exact: true })
     .fill("Meine noch nicht gesendete Bildkorrektur");
   await picker
-    .getByRole("button", { name: "Grafik gestalten", exact: true })
+    .getByRole("button", { name: "Grafik", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Briefing", exact: true }),
@@ -76,14 +69,15 @@ test("Content tasks are directly available and preserve drafts when Claude and e
   await expect(page.getByRole("textbox", { name: "Serientitel", exact: true })).toHaveValue(
     "Mein ungespeichertes Grafikbriefing",
   );
+  await picker.getByRole("button", { name: "Bild", exact: true }).click();
   await picker
-    .getByRole("button", { name: "Bild erstellen", exact: true })
+    .getByRole("button", { name: "Neues Bild erstellen", exact: true })
     .click();
   await expect(page.getByRole("textbox", { name: "Serientitel", exact: true })).toHaveValue(
     "Mein ungespeichertes Grafikbriefing",
   );
   await picker
-    .getByRole("button", { name: "Prüfen & exportieren", exact: true })
+    .getByRole("button", { name: "Export", exact: true })
     .click();
   await expect(
     page.getByRole("complementary", { name: "Beitragsserien" }),

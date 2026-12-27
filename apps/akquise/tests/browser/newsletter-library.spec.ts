@@ -18,7 +18,7 @@ test("Newsletter in drei Schritten: duplizieren, schreiben, prüfen, bereit, her
   await page.getByLabel("E-Mail", { exact: true }).fill(credential[1]);
   await page.getByLabel("Passwort", { exact: true }).fill(credential[2]);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
-  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeVisible();
   const imported = await page.request.post("/api/hub/newsletter/import", {
     headers: { Origin: new URL(page.url()).origin }, data: {},
   });
@@ -35,27 +35,26 @@ test("Newsletter in drei Schritten: duplizieren, schreiben, prüfen, bereit, her
   await expect(editor.getByRole("region", { name: "KI-Assistent" })).toBeVisible();
   await expect(editor.getByLabel("Was soll der Newsletter enthalten?")).toBeVisible();
   // Manual template fields are collapsed by default.
-  await expect(editor.getByLabel(/Titelbereich · Text/)).toHaveCount(0);
+  await expect(editor.getByLabel(/Titelbereich · Text/).first()).toBeHidden();
   await expect(editor).not.toContainText(/Preheader|Audience|GitHub|GPT/);
   await editor.getByLabel("Betreff", { exact: true }).fill("Browserprüfung Betreff");
   await editor.getByText("Weitere Angaben", { exact: true }).click();
   await editor.getByLabel("Name (nur intern)").fill("Browserprüfung Newsletter");
-  await editor.getByRole("button", { name: "Manuell bearbeiten" }).click();
   await editor.getByText("Titelbereich", { exact: true }).click();
   await editor.getByLabel(/Titelbereich · Text/).first().fill("Unsere neue Headline");
   const iframe = editor.frameLocator('iframe[title="Newsletter HTML-Vorschau"]');
   await expect(iframe.getByRole("heading", { name: "Unsere neue Headline" })).toBeVisible();
   await expect(iframe.locator("a[href]")).toHaveCount(0);
-  await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
+  await expect(editor.locator(".newsletter-save")).toHaveText("Gespeichert", { timeout: 15000 });
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 1000 });
-    if (width <= 1180)
+    if (width <= 1024)
       await editor
         .getByRole("group", { name: "Ansicht wählen" })
         .getByRole("button", { name: /^Vorschau/ })
         .click();
     await editor
-      .getByRole("button", { name: width === 390 ? "Mobil · 390 px" : "Desktop · 700 px", exact: true })
+      .getByRole("button", { name: width === 390 ? "Mobil" : "Desktop", exact: true })
       .click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect
@@ -95,9 +94,9 @@ test("Newsletter in drei Schritten: duplizieren, schreiben, prüfen, bereit, her
   // A later edit resets the status to «Entwurf».
   await editor.getByRole("button", { name: "1 Schreiben" }).click();
   await editor.getByLabel("Betreff", { exact: true }).fill("Browserprüfung Betreff geändert");
-  await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
+  await expect(editor.locator(".newsletter-save")).toHaveText("Gespeichert", { timeout: 15000 });
   await expect(editor.getByText("Entwurf", { exact: true })).toBeVisible();
-  await editor.getByRole("button", { name: "← Alle Newsletter" }).click();
+  await editor.getByRole("button", { name: "Newsletter", exact: true }).click();
   const copy = page.locator("article[data-content-id]").filter({
     has: page.getByRole("heading", { name: "Browserprüfung Newsletter", exact: true }),
   });

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { ContentInput } from "@/lib/hub/input";
+import Icon, { type IconName } from "../Icon";
 import NewsletterImageField from "./NewsletterImageField";
 import {
   getNewsletterTemplate,
@@ -11,6 +12,13 @@ import {
   type NewsletterSnapshot,
 } from "@/lib/hub/newsletter-template";
 import { regionLabel, slotLabels } from "@/lib/hub/newsletter-labels";
+
+/** Icon by what the block mainly holds. */
+function regionIcon(slots: { key: string; kind: string }[]): IconName {
+  if (slots.some((s) => s.kind === "image")) return "picture";
+  if (slots.length && slots.every((s) => s.kind === "link")) return "link";
+  return "text";
+}
 
 /** Show or hide whole content sections (e.g. last issue's offers). */
 export function NewsletterSectionToggles({
@@ -53,16 +61,19 @@ export function NewsletterFields({
   const hidden = hiddenKeys(value);
   const fields = all.filter((s) => !hidden.has(s.key));
   const groups = [...new Set(fields.map((s) => s.region))];
+  // Long templates start with the first blocks, so the next field stays in sight.
+  const [showAll, setAll] = useState(false);
+  const shown = showAll ? groups : groups.slice(0, 4);
   return (
     <section className="newsletter-fields" aria-label="Newsletter-Bausteine">
-      <p className="muted">
-        Logo, Gestaltung und Fusszeile bleiben unverändert. Bilder kannst du
-        hochladen oder mit einer öffentlichen Adresse (https://…) einsetzen.
-      </p>
-      {template.note && <p className="legal">{template.note}</p>}
-      {groups.map((group, index) => (
-        <details key={group} open={index === 0}>
-          <summary>{regionLabel(group)}</summary>
+      <h3>Bausteine</h3>
+      {shown.map((group) => (
+        <details key={group}>
+          <summary>
+            <Icon name={regionIcon(fields.filter((s) => s.region === group))} size={20} />
+            <span>{regionLabel(group)}</span>
+            <Icon name="chevron" size={16} />
+          </summary>
           {fields
             .filter((s) => s.region === group)
             .map((slot) => (
@@ -117,6 +128,12 @@ export function NewsletterFields({
             ))}
         </details>
       ))}
+      {groups.length > 4 && (
+        <button type="button" className="quiet newsletter-all" aria-expanded={showAll} onClick={() => setAll(!showAll)}>
+          {showAll ? "Weniger Bausteine zeigen" : `Alle ${groups.length} Bausteine zeigen`}
+        </button>
+      )}
+      {template.note && <p className="muted newsletter-note">{template.note}</p>}
     </section>
   );
 }
@@ -155,19 +172,23 @@ export function NewsletterPreview({
       className="newsletter-preview"
       aria-label="Newsletter-Layoutvorschau"
     >
-      <div className="actions" role="group" aria-label="Vorschaubreite">
-        {[700, 390, 320].map((w) => (
-          <button
-            key={w}
-            type="button"
-            className="secondary"
-            aria-pressed={width === w}
-            onClick={() => setWidth(w)}
-          >
-            {w === 700 ? "Desktop" : w === 390 ? "Mobil" : "Mobil klein"} · {w}{" "}
-            px
-          </button>
-        ))}
+      <div className="newsletter-preview-bar">
+        <p>Vorschau: Newsletter</p>
+        <div role="group" aria-label="Vorschaubreite">
+          {[700, 390, 320].map((w) => (
+            <button
+              key={w}
+              type="button"
+              className="secondary"
+              aria-pressed={width === w}
+              title={`${w} px`}
+              onClick={() => setWidth(w)}
+            >
+              <Icon name={w === 700 ? "desktop" : "phone"} size={w === 320 ? 16 : 20} />
+              {w === 700 ? "Desktop" : w === 390 ? "Mobil" : "Klein"}
+            </button>
+          ))}
+        </div>
       </div>
       {error ? (
         <p role="alert">{error}</p>

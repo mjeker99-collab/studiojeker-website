@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { expect, test, type Page } from "@playwright/test";
 import { openAcquisitionTools } from "./open-acquisition-tools";
 
@@ -74,8 +75,9 @@ async function openAkquise(
   );
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Was möchtest du heute erledigen?" }),
+    page.getByText("Was möchtest du heute erledigen?", { exact: true }),
   ).toBeVisible();
+  await openMenu(page);
   await page
     .getByRole("navigation", { name: "Hauptnavigation" })
     .getByRole("button", { name: "Akquise", exact: true })
@@ -302,8 +304,9 @@ for (const width of [390, 1280]) {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "Was möchtest du heute erledigen?" }),
+      page.getByText("Was möchtest du heute erledigen?", { exact: true }),
     ).toBeVisible();
+    await openMenu(page);
     await page
       .getByRole("navigation", { name: "Hauptnavigation" })
       .getByRole("button", { name: "Akquise", exact: true })
@@ -382,8 +385,9 @@ for (const width of [390, 1280]) {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "Was möchtest du heute erledigen?" }),
+      page.getByText("Was möchtest du heute erledigen?", { exact: true }),
     ).toBeVisible();
+    await openMenu(page);
     await page
       .getByRole("navigation", { name: "Hauptnavigation" })
       .getByRole("button", { name: "Akquise", exact: true })
