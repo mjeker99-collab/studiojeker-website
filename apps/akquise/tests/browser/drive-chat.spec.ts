@@ -224,6 +224,8 @@ test("Drive picker browses, paginates, previews and confirms images on iPad and 
   ]);
   expect(submitted?.referenceIds).toEqual([]);
   expect(submitted?.referenceTransfer).toBe(true);
+  // The result comes to the front after sending; go back to the order.
+  await chat.getByRole("button", { name: "Auftrag", exact: true }).click();
   await chat.getByLabel("Gespräch / Content-Serie").selectOption("");
   await expect(
     chat.getByText("Bildreferenzen: 0/4", { exact: true }),

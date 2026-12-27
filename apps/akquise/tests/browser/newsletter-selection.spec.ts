@@ -96,11 +96,14 @@ test("Textnewsletter: Änderung erscheint in der Vorschau und wird automatisch g
   await card.getByRole("button", { name: "Öffnen", exact: true }).click();
   const editor = page.getByRole("region", { name: "Newsletter bearbeiten" });
   const body = editor.frameLocator("iframe").locator("body");
+  const view = editor.getByRole("group", { name: "Ansicht wählen" });
+  await view.getByRole("button", { name: /^Vorschau/ }).click();
   await expect(body.getByText("Ein Film für Ihren Betrieb.", { exact: false })).toBeVisible();
   await expect(editor.frameLocator("iframe").locator("a[href]")).toHaveCount(0);
   await editor.getByRole("button", { name: /Mobil · 390/ }).click();
   await expect(editor.locator("iframe")).toHaveCSS("width", "390px");
   expect(writes).toEqual([]);
+  await view.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   await editor.getByLabel("Newsletter-Inhalt").fill("Lokal geänderter Text");
   await expect(body).toContainText("Lokal geänderter Text");
   await expect.poll(() => writes, { timeout: 10000 }).toEqual(["/api/hub/contents/" + id]);

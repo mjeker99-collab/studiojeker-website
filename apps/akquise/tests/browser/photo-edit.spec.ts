@@ -276,6 +276,7 @@ test("Direct photo edit: device, library, Drive, comparison and explicit adoptio
       .click();
   }
   await chat.getByLabel("Gespräch / Content-Serie").selectOption("photos");
+  await chat.getByRole("button", { name: /^Vorschau/ }).click();
   await expect(
     chat.getByAltText("Ausgangsbild vor der Bearbeitung"),
   ).toBeVisible();
