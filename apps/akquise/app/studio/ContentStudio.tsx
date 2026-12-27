@@ -390,16 +390,36 @@ export default function ContentStudio({
     ) || [];
   if (!state)
     return <p role="status">{error || "Content-Studio wird geladen …"}</p>;
+  // A project whose latest result is a picture opens ready for the next picture change.
+  const lastJob = initialSeriesId
+    ? state.jobs.find((job) => job.seriesId === initialSeriesId)
+    : undefined;
+  const lastPicture =
+    lastJob?.kind === "IMAGE"
+      ? (
+          lastJob.input as {
+            request?: { photoEdit?: boolean; referenceIds?: string[] };
+          }
+        ).request
+      : undefined;
   const activeKind =
-    kinds.find((kind) => task && kind.tasks.includes(task.id)) || kinds[0];
+    kinds.find((kind) =>
+      task
+        ? kind.tasks.includes(task.id)
+        : lastPicture?.photoEdit && kind.tasks.includes("photo"),
+    ) || kinds[0];
   const toolbar = (
     <div
       key="toolbar"
-      className={editorOpen ? "studio-task-toolbar" : "studio-task-toolbar is-quiet"}
+      className={
+        editorOpen ? "studio-task-toolbar" : "studio-task-toolbar is-quiet"
+      }
       aria-label="Claude und Beiträge"
       role="group"
     >
-      <span>{editorOpen ? form?.title || "Beiträge" : "Gespeicherte Beiträge"}</span>
+      <span>
+        {editorOpen ? form?.title || "Beiträge" : "Gespeicherte Beiträge"}
+      </span>
       <div className="actions">
         <button
           type="button"
@@ -455,7 +475,11 @@ export default function ContentStudio({
           ))}
         </div>
         {activeKind.tasks.length > 1 && (
-          <div className="studio-task-variants" role="group" aria-label="Art der Aufgabe">
+          <div
+            className="studio-task-variants"
+            role="group"
+            aria-label="Art der Aufgabe"
+          >
             {activeKind.tasks.map((id) => {
               const item = tasks.find((entry) => entry.id === id)!;
               return (
@@ -463,7 +487,9 @@ export default function ContentStudio({
                   key={id}
                   type="button"
                   className="chip"
-                  aria-pressed={task?.id === id}
+                  aria-pressed={
+                    (task?.id || (lastPicture ? "photo" : "")) === id
+                  }
                   onClick={() => chooseTask(item)}
                 >
                   {item.label}
@@ -488,7 +514,16 @@ export default function ContentStudio({
               ? { seriesId: "", message: initialTask.prompt }
               : initialSeriesId &&
                   state.series.some((series) => series.id === initialSeriesId)
-                ? { seriesId: initialSeriesId, message: "" }
+                ? {
+                    seriesId: initialSeriesId,
+                    message: "",
+                    ...(lastPicture?.photoEdit
+                      ? {
+                          intent: "EDIT" as const,
+                          sourceAssetId: lastPicture.referenceIds?.[0],
+                        }
+                      : {}),
+                  }
                 : undefined
           }
           hasUnsavedContent={dirty}
