@@ -28,6 +28,7 @@ html body :is(.email-body, .mail-review-body) { font-family: Arial, Helvetica, s
 
 /* Headings */
 html body :is(h1, .page-heading h1, .login h1, .shell main h1) { font-size: var(--text-title); font-weight: 600; line-height: 1.2; }
+html body .shell .page-heading h1 { font-size: var(--text-title); }
 html body h2 { font-size: var(--text-section); font-weight: 600; line-height: 1.3; }
 html body h3 { font-size: 18px; font-weight: 600; line-height: 1.35; }
 html body h4 { font-size: 16px; font-weight: 600; line-height: 1.4; }
@@ -43,6 +44,9 @@ html body :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
 html body label { font-size: var(--text-label); font-weight: 500; line-height: 1.5; }
 html body button { font-size: var(--text-control); font-weight: 600; line-height: 1.35; min-height: 44px; min-width: 44px; }
 html body button.secondary { font-weight: 500; }
+html body .shell :is(.contact-link, .text-button, .hub-subnav button, .dialog-manager-filters button, .dialog-manager-trash) { min-height: 44px; }
+/* Chosen view or place: outlined, so that cyan stays with the main action. */
+html body .shell button.secondary:is([aria-pressed="true"], [aria-current="page"]) { border-color: #00839c; box-shadow: inset 0 -3px 0 var(--cyan); }
 html body summary { font-size: var(--text-control); font-weight: 600; }
 html body :is(button, a, input, select, textarea, summary, [tabindex="0"]):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 html body :is(.sidebar, .simple-resume, .login-art) :focus-visible { outline-color: var(--cyan); }
@@ -107,6 +111,7 @@ html body .newsletter-next { position: sticky; bottom: 0; z-index: 2; background
   html body .dashboard-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
+  html body .newsletter-next { position: static; }
   :root { --text-title: 26px; --text-section: 22px; }
   html body .dashboard-home { gap: 24px; }
   html body .dashboard-entries { gap: 8px; }

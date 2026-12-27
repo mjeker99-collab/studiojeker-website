@@ -694,6 +694,7 @@ export default function Hub({
         <>
           <div className="actions">
             <button
+              className="secondary"
               onClick={() => {
                 setCampaign(null);
                 setCampaignForm({

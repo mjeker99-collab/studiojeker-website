@@ -16,7 +16,7 @@ export default function Website({
       <nav className="hub-subnav" aria-label="Website-Bereiche">
         <button
           type="button"
-          className={area === "existing" ? "" : "secondary"}
+          className="secondary"
           aria-pressed={area === "existing"}
           onClick={() => setArea("existing")}
         >
@@ -24,7 +24,7 @@ export default function Website({
         </button>
         <button
           type="button"
-          className={area === "new" ? "" : "secondary"}
+          className="secondary"
           aria-pressed={area === "new"}
           onClick={() => setArea("new")}
         >
