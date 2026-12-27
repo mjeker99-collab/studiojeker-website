@@ -1,3 +1,4 @@
+import { designPreview, simulatedRequest } from "../ai/simulation";
 import { z } from "zod";
 import { newsletterEditInstructions, newsletterEditJsonSchema } from "../hub/newsletter-edit";
 import { strategyInstructions } from "../concepts/input";
@@ -47,6 +48,12 @@ export async function openAIRequest(
   json: boolean,
 ) {
   const config = studioConfig();
+  if (designPreview())
+    try {
+      return await simulatedRequest(path, body);
+    } catch (e) {
+      throw new ProviderFailure(false, e instanceof Error ? e.message : "Nicht simuliert.");
+    }
   if (path === "responses" && config.textProvider === "anthropic") {
     try {
       return await anthropicResponses(JSON.parse(body as string) as ResponsesBody, {

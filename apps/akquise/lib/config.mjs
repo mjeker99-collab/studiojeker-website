@@ -41,7 +41,8 @@ export function isolatedTestEnvironment(env = process.env) {
 export function allowedAccount(user, env = process.env) {
   if (env.NODE_ENV !== "production") return true;
   if (isolatedTestEnvironment(env))
-    return Boolean(user.active && emailPattern.test(user.email) && !synthetic(user.email));
+    return Boolean(user.active && emailPattern.test(user.email) &&
+      (!synthetic(user.email) || env.STUDIOONE_DESIGN_PREVIEW === "true"));
   const email =
     user.name === "Martin Jeker"
       ? env.MARTIN_EMAIL
@@ -105,7 +106,7 @@ export function validateProduction(env = process.env) {
     ]) {
       if (env[key]) throw new Error(`Testumgebung darf ${key} nicht verbinden.`);
     }
-    if (env.CONTENT_AI_ENABLED === "true" || env.SITE_CMS_ALLOW_PUBLISH === "true")
+    if ((env.CONTENT_AI_ENABLED === "true" && env.STUDIOONE_DESIGN_PREVIEW !== "true") || env.SITE_CMS_ALLOW_PUBLISH === "true")
       throw new Error("Testumgebung darf keine externen Aktionen erlauben.");
   } else {
     for (const key of ["MARTIN_EMAIL", "NORA_EMAIL"])

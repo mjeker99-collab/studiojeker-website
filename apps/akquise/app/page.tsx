@@ -527,44 +527,22 @@ export default function App() {
             <br />
             Bewusste Freigaben.
           </h1>
-          <p className="muted">Geschützter Zugang zu StudioONE.</p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              action(
-                () =>
-                  post("login", {
-                    email: f.get("email"),
-                    password: f.get("password"),
-                  }),
-                "Angemeldet.",
-              );
-            }}
+          <p className="muted">
+            Designvorschau mit erfundenen Beispieldaten. Es ist kein Passwort
+            nötig.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              action(async () => {
+                const r = await fetch("/api/vorschau", { method: "POST" });
+                if (!r.ok) throw new Error("Vorschau nicht verfügbar.");
+              }, "Angemeldet als Testperson.")
+            }
           >
-            <label>
-              E-Mail
-              <input
-                name="email"
-                type="email"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label>
-              Passwort
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                maxLength={256}
-                required
-              />
-            </label>
-            <button disabled={busy}>
-              Sicher anmelden <span>↗</span>
-            </button>
-          </form>
+            Vorschau öffnen
+          </button>
           {error && (
             <p role="alert" className="error">
               {error}

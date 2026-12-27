@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { designPreview } from "../ai/simulation";
 import { ANTHROPIC_DEFAULT_TEXT_MODEL, textProvider } from "../ai/anthropic";
 export const logoBytes = () =>
   readFileSync(resolve(process.cwd(), "brand/studiojeker-original.svg"));
@@ -26,13 +27,14 @@ export function studioConfig() {
     process.env.STUDIO_S3_ACCESS_KEY_ID &&
     process.env.STUDIO_S3_SECRET_ACCESS_KEY
   );
+  const simulated = designPreview();
   return {
     key,
     anthropicKey,
     textProvider: provider,
     enabled,
     textModel:
-      provider === "anthropic"
+      simulated ? "simuliert" : provider === "anthropic"
         ? process.env.ANTHROPIC_TEXT_MODEL || ANTHROPIC_DEFAULT_TEXT_MODEL
         : process.env.CONTENT_TEXT_MODEL || "gpt-4.1-mini",
     imageModel: process.env.CONTENT_IMAGE_MODEL || "gpt-image-1.5",
@@ -42,12 +44,12 @@ export function studioConfig() {
     imageReserve: number("CONTENT_IMAGE_RESERVE_USD", 0.25, 100),
     storage: s3
       ? "S3"
-      : process.env.NODE_ENV !== "production" &&
+      : (simulated || process.env.NODE_ENV !== "production") &&
           process.env.STUDIO_LOCAL_ASSETS === "true"
         ? "LOCAL"
         : "DISCONNECTED",
-    connected: enabled && !!textKey,
-    imageConnected: enabled && !!key,
+    connected: enabled && (simulated || !!textKey),
+    imageConnected: enabled && (simulated || !!key),
   };
 }
 export function publicConfig() {
