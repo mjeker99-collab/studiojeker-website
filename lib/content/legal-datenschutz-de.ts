@@ -2,6 +2,8 @@
  * German privacy policy — verbatim from https://www.studiojeker.ch/datenschutz/
  * Source captured from WordPress REST API (`slug=datenschutz`).
  * Do not rewrite, shorten, or invent copy.
+ * Exception: the Turnstile paragraph in section 1 was added with the contact
+ * form captcha and needs Martin's approval before release.
  */
 
 export type LegalContentBlock =
@@ -19,6 +21,10 @@ export const datenschutzDeBlocks: LegalContentBlock[] = [
   {
     type: "paragraph",
     text: "Bei einem Besuch dieser Website erheben wir keine personenbezogenen Daten von Ihnen. Personenbezogene Daten werden nur erhoben, wenn Sie uns diese selbst über unser Kontaktformular mitteilen. Diese Daten werden ausschliesslich zur Beantwortung Ihres Anliegens genutzt und danach wieder gelöscht.",
+  },
+  {
+    type: "paragraph",
+    text: "Zum Schutz vor Spam nutzen unsere Kontaktformulare den Dienst «Turnstile» der Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, USA. Sobald Sie sich einem Formular nähern, prüft Turnstile, ob die Eingabe durch einen Menschen erfolgt. Dabei werden technische Daten wie die IP-Adresse und Angaben zu Browser und Gerät an Cloudflare übermittelt und können in den USA verarbeitet werden. Die Inhalte Ihrer Nachricht erhält Cloudflare von uns nicht. Zusätzlich zählen wir versendete und abgewiesene Anfragen pro Tag anonym, ohne Personendaten zu speichern.",
   },
   {
     type: "heading",

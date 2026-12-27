@@ -434,7 +434,9 @@ PHP endpoint for form delivery:
 
 | File | Role |
 |------|------|
-| `out/api/contact.php` | POST-only handler (validation, honeypot, mail) |
+| `out/api/contact.php` | POST-only handler (validation, captcha check, mail) |
+| `out/api/contact-guard.php` | Captcha check, random-text signal, anonymous counters (blocked from HTTP) |
+| `out/api/turnstile.config.php` | Turnstile secret, written during deployment (blocked from HTTP) |
 | `out/api/homepage.php` | GET Homepage singleton from Sanity live API (`Cache-Control: no-store`) |
 | `out/api/contact-page.php` | GET Contact singleton from Sanity live API (`Cache-Control: no-store`) |
 | `out/api/abo-page.php` | GET Content Abo singleton (`abo`) from Sanity live API (`Cache-Control: no-store`) |
@@ -446,9 +448,38 @@ Behaviour:
 - POST JSON (or form-urlencoded) to `/api/contact.php`
 - Server-side validation + email checks + honeypot + header-injection stripping
 - Soft per-IP rate limit
+- Cloudflare Turnstile check; without a confirmed token no email is sent
 - Sends mail via PHP `mail()` to `mail@studiojeker.ch` (configurable)
 - No secrets in the frontend bundle
 - **Not** a `mailto:` solution
+
+### Captcha keys
+
+1. Cloudflare dashboard → Turnstile → add a widget (mode «Managed») with the
+   hostnames `www.studiojeker.ch`, `studiojeker.ch` and `staging2026.studiojeker.ch`.
+2. Store the two keys as GitHub Actions secrets `TURNSTILE_SITE_KEY` and
+   `TURNSTILE_SECRET_KEY`. Without them the deploy workflows stop before upload.
+
+### Reading the spam counters
+
+`statistik.json` lies in `kontaktformular-protokoll/` next to the document root
+(Plesk file manager), or in the PHP temp directory if the host does not allow
+that. It holds counts per day and language, never personal data:
+
+| Key | Meaning |
+|-----|---------|
+| `sent` / `sent_marked` | Email handed over / with `[Spamverdacht]` in the subject |
+| `captcha_missing` | No token, typical for direct POST requests by bots |
+| `captcha_invalid` | Token wrong, expired, reused or from another host |
+| `captcha_unavailable` | Cloudflare unreachable or keys wrong — check the setup |
+| `random_text`, `honeypot`, `invalid_fields`, `rate_limited` | Rejected by that rule |
+
+Tests: `node scripts/test-contact-endpoint.mjs` (needs PHP, sends no email).
+
+### Preview with running PHP
+
+`preview/Dockerfile` builds the site with Apache and PHP. It uses Cloudflare's
+public test keys and replaces mail delivery with a log line.
 
 Optional host config (after first upload):
 

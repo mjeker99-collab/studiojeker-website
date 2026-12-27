@@ -3,18 +3,29 @@
  * Studiojeker — static-site contact endpoint for Metanet / Plesk (PHP).
  *
  * The marketing site is a Next.js static export. This script is the only
- * server-side runtime piece: validation + mail delivery via PHP mail().
+ * server-side runtime piece: validation, captcha check and mail via PHP mail().
+ * No email is sent unless Cloudflare Turnstile confirmed the token.
  *
  * Deployed with the static files as /api/contact.php (from public/api/).
  */
 declare(strict_types=1);
 
 require_once __DIR__ . '/proxy-errors.php';
+require_once __DIR__ . '/contact-guard.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
+
+/** Keep both lists in sync with lib/security/contact.ts. Minimums apply to filled fields. */
+const FIELD_MINIMUMS = [
+    'name' => 2,
+    'company' => 2,
+    'email' => 6,
+    'phone' => 6,
+    'message' => 10,
+];
 
 const FIELD_LIMITS = [
     'name' => 120,
@@ -78,6 +89,12 @@ function field_length(string $value): int
     return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
 }
 
+function length_ok(string $field, string $value): bool
+{
+    $length = field_length($value);
+    return $length >= FIELD_MINIMUMS[$field] && $length <= FIELD_LIMITS[$field];
+}
+
 function is_valid_email(string $email): bool
 {
     if ($email === '' || strlen($email) > FIELD_LIMITS['email']) {
@@ -99,16 +116,8 @@ function client_ip(): string
 
 function load_config(): array
 {
-    $path = __DIR__ . '/contact.config.php';
-    if (is_readable($path)) {
-        $config = require $path;
-        if (is_array($config)) {
-            return $config;
-        }
-    }
-
     // Safe defaults using the public Studiojeker inbox (no secrets).
-    return [
+    $config = [
         'to' => 'mail@studiojeker.ch',
         'from' => 'mail@studiojeker.ch',
         'from_name' => 'Studiojeker Website',
@@ -116,6 +125,17 @@ function load_config(): array
         'rate_limit_max' => 8,
         'rate_limit_window_seconds' => 600,
     ];
+
+    // contact.config.php is host-only; turnstile.config.php is written by the deployment.
+    foreach (['contact.config.php', 'turnstile.config.php'] as $file) {
+        $path = __DIR__ . '/' . $file;
+        $overrides = is_readable($path) ? require $path : null;
+        if (is_array($overrides)) {
+            $config = array_merge($config, $overrides);
+        }
+    }
+
+    return $config;
 }
 
 function rate_limit_ok(string $ip, int $max, int $windowSeconds): bool
@@ -180,6 +200,7 @@ function read_payload(): array
         'website' => $_POST['website'] ?? '',
         'locale' => $_POST['locale'] ?? '',
         'source' => $_POST['source'] ?? '',
+        'turnstileToken' => $_POST['cf-turnstile-response'] ?? '',
     ];
 }
 
@@ -213,16 +234,29 @@ if ($to === '' || !is_valid_email($to) || $from === '' || !is_valid_email($from)
     respond(503, ['ok' => false, 'error' => CONTACT_CLIENT_ERROR]);
 }
 
-if (!rate_limit_ok(client_ip(), $rateMax, $rateWindow)) {
-    respond(429, ['ok' => false, 'error' => 'rate_limited']);
-}
-
 $payload = read_payload();
+$locale = ($payload['locale'] ?? '') === 'en' ? 'en' : 'de';
+$logDir = as_string($config['log_dir'] ?? '');
+
+/** Count the rejection anonymously, then answer without sending anything. */
+$reject = static function (int $status, string $reason, string $error) use ($logDir, $locale): void {
+    count_outcome($logDir, $reason, $locale);
+    respond($status, ['ok' => false, 'error' => $error]);
+};
+
+if (!rate_limit_ok(client_ip(), $rateMax, $rateWindow)) {
+    $reject(429, 'rate_limited', 'rate_limited');
+}
 
 // Give the same generic validation response as for any other invalid field.
 $honeypot = as_string($payload['website'] ?? '');
 if ($honeypot !== '') {
-    respond(400, ['ok' => false, 'error' => 'invalid']);
+    $reject(400, 'honeypot', 'invalid');
+}
+
+$captchaToken = trim(as_string($payload['turnstileToken'] ?? ''));
+if ($captchaToken === '') {
+    $reject(403, 'captcha_missing', 'captcha');
 }
 
 $name = sanitize_header_safe(collapse_whitespace(as_string($payload['name'] ?? '')));
@@ -232,23 +266,40 @@ $phone = sanitize_header_safe(collapse_whitespace(as_string($payload['phone'] ??
 // The message is body text. Preserve paragraphs and tabs when removing controls.
 $message = str_replace(["\r\n", "\r"], "\n", as_string($payload['message'] ?? ''));
 $message = trim(preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/u', '', $message) ?? '');
-$localeRaw = sanitize_header_safe(as_string($payload['locale'] ?? ''));
-$locale = ($localeRaw === 'en' || $localeRaw === 'de') ? $localeRaw : 'de';
+// The offer pages put the selected package in front; it is not the visitor's own text.
+$ownMessage = trim(preg_replace('/^Paket: [^\n]{1,200}\n\n/u', '', $message) ?? '');
 
 if (
-    $name === '' ||
-    field_length($name) > FIELD_LIMITS['name'] ||
+    !length_ok('name', $name) ||
+    !length_ok('email', $email) ||
     !is_valid_email($email) ||
-    $message === '' ||
+    !length_ok('message', $ownMessage) ||
     field_length($message) > FIELD_LIMITS['message'] ||
-    field_length($company) > FIELD_LIMITS['company'] ||
-    field_length($phone) > FIELD_LIMITS['phone']
+    ($company !== '' && !length_ok('company', $company)) ||
+    ($phone !== '' && !length_ok('phone', $phone))
 ) {
-    respond(400, ['ok' => false, 'error' => 'invalid']);
+    $reject(400, 'invalid_fields', 'invalid');
+}
+
+$spamScore = spam_score($name, $company, $ownMessage);
+if ($spamScore >= 2) {
+    $reject(400, 'random_text', 'invalid');
+}
+
+// Last gate before mail(): nothing below runs without a confirmed token.
+$captcha = verify_captcha(
+    $captchaToken,
+    as_string($config['turnstile_secret'] ?? ''),
+    array_values((array) ($config['turnstile_hostnames'] ?? [])),
+    as_string($config['turnstile_verify_url'] ?? TURNSTILE_VERIFY_URL),
+);
+if ($captcha !== 'ok') {
+    $reject($captcha === 'captcha_unavailable' ? 503 : 403, $captcha, 'captcha');
 }
 
 $subjectCore = $locale === 'en' ? 'Website enquiry' : 'Website-Anfrage';
-$subject = trim($subjectPrefix . ' ' . $subjectCore . ' — ' . $name);
+$spamMark = $spamScore > 0 ? '[Spamverdacht] ' : '';
+$subject = trim($spamMark . $subjectPrefix . ' ' . $subjectCore . ' — ' . $name);
 $subject = sanitize_header_safe($subject);
 
 $bodyLines = [
@@ -291,4 +342,5 @@ if (!$sent) {
     respond(502, ['ok' => false, 'error' => CONTACT_CLIENT_ERROR]);
 }
 
+count_outcome($logDir, $spamScore > 0 ? 'sent_marked' : 'sent', $locale);
 respond(200, ['ok' => true]);

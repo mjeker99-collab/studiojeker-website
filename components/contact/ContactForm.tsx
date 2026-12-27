@@ -6,13 +6,20 @@ import type { Locale } from "@/types/i18n";
 import { studiojekerContact } from "@/lib/content/contact";
 import {
   CONTACT_FIELD_LIMITS,
+  CONTACT_FIELD_MINIMUMS,
   validateContactPayload,
 } from "@/lib/security/contact";
 import { Button } from "@/components/ui/Button";
+import { TurnstileWidget } from "./TurnstileWidget";
 import styles from "./ContactPage.module.css";
 
 /** Same-origin PHP endpoint shipped in the static export for Metanet/Plesk. */
 const DEFAULT_CONTACT_ENDPOINT = "/api/contact.php";
+
+const captchaMessage: Record<Locale, string> = {
+  de: "Die Sicherheitsprüfung ist noch nicht abgeschlossen. Bitte warten Sie kurz und senden Sie die Nachricht erneut.",
+  en: "The security check is not complete yet. Please wait a moment and send your message again.",
+};
 
 type ContactFormLabels = {
   id: string;
@@ -50,9 +57,11 @@ function resolveContactEndpoint(): string {
 export function ContactForm({
   labels, privacyHref, locale, returnPath = locale === "en" ? "/en/contact/" : "/contact/", inquiryTopic,
 }: ContactFormProps) {
-  const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">(
-    "idle",
-  );
+  const [status, setStatus] = useState<
+    "idle" | "sending" | "success" | "error" | "captcha"
+  >("idle");
+  // Every token is valid for one submission only.
+  const [captchaRound, setCaptchaRound] = useState(0);
   const endpoint = resolveContactEndpoint();
   const topicPrefix = inquiryTopic?.trim() ? `Paket: ${inquiryTopic.trim().slice(0, 200)}\n\n` : "";
 
@@ -69,7 +78,7 @@ export function ContactForm({
       company: data.get("company"),
       email: data.get("email"),
       phone: data.get("phone"),
-      message: typeof message === "string" && message.trim() ? `${topicPrefix}${message}` : message,
+      message,
       website: data.get("website"),
       turnstileToken: data.get("cf-turnstile-response") || undefined,
       locale,
@@ -82,6 +91,11 @@ export function ContactForm({
         if (decoy instanceof HTMLInputElement) decoy.value = "";
       }
       setStatus("error");
+      return;
+    }
+
+    if (!validated.data.turnstileToken) {
+      setStatus("captcha");
       return;
     }
 
@@ -99,7 +113,7 @@ export function ContactForm({
           company: validated.data.company ?? "",
           email: validated.data.email,
           phone: validated.data.phone ?? "",
-          message: validated.data.message,
+          message: `${topicPrefix}${validated.data.message}`,
           locale,
           website: "",
           turnstileToken: validated.data.turnstileToken,
@@ -107,8 +121,9 @@ export function ContactForm({
         }),
       });
 
-      if (!response.ok || (await response.json())?.ok !== true) {
-        setStatus("error");
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) {
+        setStatus(result?.error === "captcha" ? "captcha" : "error");
         return;
       }
 
@@ -116,6 +131,8 @@ export function ContactForm({
       setStatus("success");
     } catch {
       setStatus("error");
+    } finally {
+      setCaptchaRound((round) => round + 1);
     }
   }
 
@@ -150,6 +167,7 @@ export function ContactForm({
           required
           autoComplete="name"
           placeholder={labels.name}
+          minLength={CONTACT_FIELD_MINIMUMS.name}
           maxLength={CONTACT_FIELD_LIMITS.name}
         />
       </label>
@@ -160,6 +178,7 @@ export function ContactForm({
           type="text"
           autoComplete="organization"
           placeholder={labels.company}
+          minLength={CONTACT_FIELD_MINIMUMS.company}
           maxLength={CONTACT_FIELD_LIMITS.company}
         />
       </label>
@@ -171,6 +190,7 @@ export function ContactForm({
           required
           autoComplete="email"
           placeholder={labels.email}
+          minLength={CONTACT_FIELD_MINIMUMS.email}
           maxLength={CONTACT_FIELD_LIMITS.email}
         />
       </label>
@@ -181,6 +201,7 @@ export function ContactForm({
           type="tel"
           autoComplete="tel"
           placeholder={labels.phone}
+          minLength={CONTACT_FIELD_MINIMUMS.phone}
           maxLength={CONTACT_FIELD_LIMITS.phone}
         />
       </label>
@@ -191,6 +212,7 @@ export function ContactForm({
           required
           rows={5}
           placeholder={labels.message}
+          minLength={CONTACT_FIELD_MINIMUMS.message}
           maxLength={CONTACT_FIELD_LIMITS.message - topicPrefix.length}
         />
       </label>
@@ -198,8 +220,7 @@ export function ContactForm({
         {labels.privacyNote}{" "}
         <Link href={privacyHref}>{labels.privacyLinkLabel}</Link>.
       </p>
-      {/* Slot for future Cloudflare Turnstile widget — empty until enabled. */}
-      <div data-turnstile-slot="" />
+      <TurnstileWidget locale={locale} round={captchaRound} />
       <Button type="submit" variant="primary" showArrow disabled={status === "sending"}>
         {status === "sending" ? labels.sending : labels.submit}
       </Button>
@@ -208,11 +229,11 @@ export function ContactForm({
           {labels.success}
         </p>
       )}
-      {status === "success" || status === "error" ? (
+      {status !== "idle" && status !== "sending" ? (
         <p className={styles.formStatus} role="status" aria-live="polite">
           {status === "success" ? labels.success : (
             <>
-              {labels.error}{" "}
+              {status === "error" ? labels.error : captchaMessage[locale]}{" "}
               {locale === "en" ? "You can also email us at" : "Sie erreichen uns auch unter"}{" "}
               <a href={`mailto:${studiojekerContact.email}`}>{studiojekerContact.email}</a>.
             </>
