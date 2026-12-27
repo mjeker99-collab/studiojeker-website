@@ -95,7 +95,7 @@ for (const [width, height] of [
     ]);
     await expect(
       page.getByRole("button", {
-        name: "Projekt weiterbearbeiten",
+        name: "Weiterarbeiten",
         exact: true,
       }),
     ).toBeVisible();
@@ -154,7 +154,7 @@ for (const [width, height] of [
         .getByRole("button"),
     ).toHaveText(["Kampagnen", "Konzepte", "Kunden"]);
     await nav.getByRole("button", { name: "Übersicht", exact: true }).click();
-    await page.getByRole("button", { name: /Neue Kunden gewinnen/ }).click();
+    await page.getByRole("button", { name: /Kunden gewinnen/ }).click();
     await expect(
       page.getByRole("heading", {
         name: "Mails vorbereiten",

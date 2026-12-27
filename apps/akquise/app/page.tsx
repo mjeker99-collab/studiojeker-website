@@ -34,6 +34,7 @@ import NewsletterArea from "./newsletter/NewsletterArea";
 import Concepts from "./concepts/Concepts";
 import Customers from "./customers/Customers";
 import Image from "next/image";
+import Link from "next/link";
 import Library from "./library/Library";
 import ContentStudio from "./studio/ContentStudio";
 import AssistantEntry from "./studio/AssistantEntry";
@@ -129,17 +130,35 @@ const date = (v: unknown) =>
 function Badge({ value }: { value: string }) {
   return <span className={`badge b-${value}`}>{labels[value] ?? value}</span>;
 }
-function AppLogo() {
+function AppLogo({ onOpen }: { onOpen?: () => void }) {
+  const image = (
+    <Image
+      src="/brand/logo?v=c5"
+      alt="STUDIOONE – Deine Sichtbarkeit. Eine Plattform."
+      width={603}
+      height={135}
+      unoptimized
+      priority
+    />
+  );
   return (
     <div className="wordmark app-brand">
-      <Image
-        src="/brand/logo?v=3"
-        alt="STUDIOONE – Dein Marketing. Ein Ort."
-        width={1280}
-        height={593}
-        unoptimized
-        priority
-      />
+      {onOpen ? (
+        <Link
+          href="/"
+          prefetch={false}
+          title="Zur Übersicht"
+          onClick={(event) => {
+            // Stay in the app so open work is handled like any other navigation.
+            event.preventDefault();
+            onOpen();
+          }}
+        >
+          {image}
+        </Link>
+      ) : (
+        image
+      )}
     </div>
   );
 }
@@ -560,7 +579,11 @@ export default function App() {
   return (
     <div className="shell">
       <aside className="sidebar" inert={showContact || !!draft}>
-        <AppLogo />
+        <AppLogo
+          onOpen={() => {
+            if (!busy && tab !== "Übersicht") navigate({ section: "Übersicht" });
+          }}
+        />
         <nav aria-label="Hauptnavigation">
           {workspaceGroups.map((group) => (
             <button
@@ -735,8 +758,13 @@ export default function App() {
                     }
                   : undefined
               }
+              initialContentId={
+                tab === "Social Media" && dashboardTarget?.section === tab
+                  ? dashboardTarget.projectId
+                  : undefined
+              }
               initialCampaignId={
-                dashboardTarget?.section === tab
+                tab !== "Social Media" && dashboardTarget?.section === tab
                   ? dashboardTarget.projectId
                   : undefined
               }

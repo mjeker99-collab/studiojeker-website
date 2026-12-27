@@ -6,6 +6,7 @@ import type { dashboardState } from "@/lib/dashboard";
 type Snapshot = Awaited<ReturnType<typeof dashboardState>>;
 export type DashboardTarget = { section: string; projectId?: string };
 export default function Dashboard({
+  name,
   drafts,
   approvals,
   onOpen,
@@ -25,30 +26,26 @@ export default function Dashboard({
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
   const [task, setTask] = useState("");
-  const quickTasks = [
+  const entries = [
     {
-      label: "Neue Kunden gewinnen",
-      prompt: "Ich möchte neue Kunden gewinnen.",
-    },
-    {
-      label: "Angebot bekannt machen",
-      prompt: "Ich möchte unser Angebot bekannt machen.",
-    },
-    {
-      label: "Social Media erstellen",
-      prompt: "Ich möchte einen Social Media Post erstellen.",
+      label: "Kunden gewinnen",
+      hint: "Kontakte wählen und persönliche Mails vorbereiten",
+      open: () => onStartTask("Ich möchte neue Kunden gewinnen.", "auto"),
     },
     {
       label: "Newsletter erstellen",
-      prompt: "Ich möchte einen Newsletter erstellen.",
+      hint: "Schreiben, prüfen und an Mailchimp übergeben",
+      open: () => onOpen({ section: "Newsletter" }),
     },
     {
-      label: "Website aktualisieren",
-      prompt: "Ich möchte unsere Website aktualisieren.",
+      label: "Inhalt erstellen",
+      hint: "Texte, Bilder und Videoplanung",
+      open: () => onOpen({ section: "Content-Studio" }),
     },
     {
-      label: "Bilder & Videos erstellen",
-      prompt: "Ich möchte ein neues Bild erstellen.",
+      label: "Social Media",
+      hint: "Beiträge schreiben, prüfen und planen",
+      open: () => onOpen({ section: "Social Media" }),
     },
   ];
   useEffect(() => {
@@ -79,22 +76,32 @@ export default function Dashboard({
   return (
     <div className="dashboard-home">
       <div className="simple-welcome">
-        <h1>Was möchtest du heute erledigen?</h1>
-        <p>
-          Eine Aufgabe beginnen oder an einem bestehenden Projekt
-          weiterarbeiten.
+        <p className="dashboard-greeting">
+          Guten Tag{name ? ` ${name.split(" ")[0]}` : ""}
         </p>
+        <h1>Was möchtest du heute erledigen?</h1>
       </div>
       {snapshot?.projects[0] && (
         <section className="simple-resume" aria-labelledby="resume-title">
           <div>
-            <p>Zuletzt bearbeitet oder erstellt</p>
-            <h2 id="resume-title">{snapshot.projects[0].title}</h2>
             <p>
-              {snapshot.projects[0].kind}
+              Weiterarbeiten · {snapshot.projects[0].kind}
               {snapshot.projects[0].customer
                 ? ` · ${snapshot.projects[0].customer}`
                 : ""}
+            </p>
+            <h2 id="resume-title">{snapshot.projects[0].title}</h2>
+            <p>
+              {snapshot.projects[0].dateLabel}{" "}
+              <time dateTime={snapshot.projects[0].date}>
+                {new Date(snapshot.projects[0].date).toLocaleString("de-CH", {
+                  timeZone: "Europe/Zurich",
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
             </p>
           </div>
           <button
@@ -105,19 +112,60 @@ export default function Dashboard({
               })
             }
           >
-            Projekt weiterbearbeiten
+            Weiterarbeiten
           </button>
         </section>
       )}
+      <section aria-labelledby="dashboard-entries-title">
+        <h2 id="dashboard-entries-title">Neu beginnen</h2>
+        <div className="dashboard-entries">
+          {entries.map((item) => (
+            <button
+              type="button"
+              className="secondary dashboard-entry"
+              key={item.label}
+              onClick={item.open}
+            >
+              <strong>{item.label}</strong>
+              <span>{item.hint}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <section aria-labelledby="dashboard-today-title">
+        <h2 id="dashboard-today-title">Offene Punkte</h2>
+        {drafts > 0 || approvals > 0 ? (
+          <div className="simple-open-tasks">
+            {approvals > 0 && (
+              <button
+                className="secondary"
+                onClick={() => onOpen({ section: "Freigaben" })}
+              >
+                {approvals === 1
+                  ? "1 Mail prüfen"
+                  : `${approvals} Mails prüfen`}
+              </button>
+            )}
+            {drafts > 0 && (
+              <button
+                className="secondary"
+                onClick={() => onOpen({ section: "E-Mail-Entwürfe" })}
+              >
+                {drafts === 1
+                  ? "1 Mail-Entwurf weiterbearbeiten"
+                  : `${drafts} Mail-Entwürfe weiterbearbeiten`}
+              </button>
+            )}
+          </div>
+        ) : (
+          <p className="muted">Keine Mails zu prüfen oder fertigzustellen.</p>
+        )}
+      </section>
       <section
         className="panel studio-task-start"
         aria-labelledby="studio-task-start-title"
       >
-        <h2 id="studio-task-start-title">
-          {snapshot?.projects.length
-            ? "Oder eine neue Aufgabe beginnen"
-            : "Eine Aufgabe beginnen"}
-        </h2>
+        <h2 id="studio-task-start-title">Etwas anderes?</h2>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -127,7 +175,7 @@ export default function Dashboard({
           <label htmlFor="studio-task-input">Deine Aufgabe</label>
           <textarea
             id="studio-task-input"
-            rows={3}
+            rows={2}
             maxLength={2000}
             placeholder="Zum Beispiel: Ich möchte unser neues Angebot bekannt machen."
             value={task}
@@ -135,28 +183,14 @@ export default function Dashboard({
           />
           <button
             type="submit"
-            className={snapshot?.projects.length ? "secondary" : undefined}
+            className={
+              snapshot && !snapshot.projects.length ? undefined : "secondary"
+            }
             disabled={!task.trim()}
           >
             Aufgabe beginnen
           </button>
         </form>
-        <p className="muted">Oder wähle eine häufige Aufgabe:</p>
-        <div className="studio-quick-tasks">
-          {quickTasks.map((item) => (
-            <button
-              type="button"
-              className="secondary"
-              key={item.label}
-              onClick={() => {
-                setTask(item.prompt);
-                onStartTask(item.prompt, "auto");
-              }}
-            >
-              {item.label} <span aria-hidden="true">→</span>
-            </button>
-          ))}
-        </div>
         <p className="muted">
           Du prüfst das Ergebnis, bevor etwas versandt oder veröffentlicht wird.
         </p>
@@ -192,7 +226,7 @@ export default function Dashboard({
             className="secondary"
             onClick={() => onOpen({ section: "Content-Studio" })}
           >
-            Neues Content-Projekt <span aria-hidden="true">＋</span>
+            Neues Content-Projekt
           </button>
         </div>
         <div className="dashboard-project-filters">
@@ -213,6 +247,8 @@ export default function Dashboard({
             >
               <option value="">Alle Bereiche</option>
               <option value="Content-Studio">Content-Projekte</option>
+              <option value="Newsletter">Newsletter</option>
+              <option value="Social Media">Social Media</option>
               <option value="Kampagnen">Kampagnen</option>
               <option value="Website">Websites</option>
             </select>
@@ -264,29 +300,6 @@ export default function Dashboard({
           Arbeitsbereich.
         </p>
       </details>
-      {(drafts > 0 || approvals > 0) && (
-        <section aria-labelledby="dashboard-today-title">
-          <h2 id="dashboard-today-title">Offene Aufgaben</h2>
-          <div className="simple-open-tasks">
-            {drafts > 0 && (
-              <button
-                className="secondary"
-                onClick={() => onOpen({ section: "E-Mail-Entwürfe" })}
-              >
-                {drafts} Mail-Entwürfe weiterbearbeiten →
-              </button>
-            )}
-            {approvals > 0 && (
-              <button
-                className="secondary"
-                onClick={() => onOpen({ section: "Freigaben" })}
-              >
-                {approvals} Mails prüfen →
-              </button>
-            )}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

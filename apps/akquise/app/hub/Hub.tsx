@@ -118,6 +118,7 @@ export default function Hub({
   section,
   userId,
   initialCampaignId,
+  initialContentId,
   onCampaignAssistant,
   projectRevision = 0,
   onOpenNewsletter,
@@ -125,6 +126,8 @@ export default function Hub({
   section: string;
   userId: string;
   initialCampaignId?: string;
+  /** Social post to open directly, for example from «Weiterarbeiten». */
+  initialContentId?: string;
   onCampaignAssistant?: (id: string) => void;
   projectRevision?: number;
   onOpenNewsletter?: (id: string) => void;
@@ -179,6 +182,13 @@ export default function Hub({
         const j = await r.json();
         if (!r.ok) throw new Error(j.error);
         setData(j);
+        if (initialContentId) {
+          const post = (j as HubState).contents.find(
+            (item) => item.id === initialContentId && !item.archivedAt,
+          );
+          if (post) edit(post);
+          else setError("Beitrag nicht mehr verfügbar.");
+        }
         if (initialCampaignId) {
           const selected = (j as HubState).campaigns.find(
             (item) => item.id === initialCampaignId,
@@ -201,7 +211,7 @@ export default function Hub({
         if (e.name !== "AbortError") setError(e.message);
       });
     return () => controller.abort();
-  }, [initialCampaignId]);
+  }, [initialCampaignId, initialContentId]);
   useEffect(() => {
     if (!projectRevision) return;
     const controller = new AbortController();

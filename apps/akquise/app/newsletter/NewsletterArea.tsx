@@ -117,6 +117,9 @@ export default function NewsletterArea({
   const [editing, setEditing] = useState<Content | null>(null);
   const [form, setForm] = useState<ContentInput | null>(null);
   const [step, setStep] = useState<Step>(1);
+  // Up to iPad width only one side is shown at a time.
+  const [view, setView] = useState<"edit" | "preview">("edit");
+  const [previewNew, setPreviewNew] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "pending" | "failed">("saved");
   const [saveError, setSaveError] = useState("");
   const [reviewed, setReviewed] = useState(false);
@@ -517,7 +520,7 @@ export default function NewsletterArea({
       <section ref={editorRef} tabIndex={-1} className="panel padded newsletter-editor" aria-label="Newsletter bearbeiten">
         <div className="newsletter-editor-head">
           <button type="button" className="quiet" disabled={busy} onClick={() => void backToList()}>← Alle Newsletter</button>
-          <p className="newsletter-save" role="status">{statusText}</p>
+          <p className="newsletter-save" role="status" data-state={saveState === "failed" ? "failed" : dirty || saveState === "saving" ? "pending" : "saved"}>{statusText}</p>
         </div>
         <div className="newsletter-title-row">
           <h2>{form.title || "Newsletter"}</h2>
@@ -578,7 +581,15 @@ export default function NewsletterArea({
         )}
 
         {step === 1 && (
-          <div className="newsletter-write">
+          <div className="view-switch" role="group" aria-label="Ansicht wählen">
+            <button type="button" className="secondary" aria-pressed={view === "edit"} onClick={() => setView("edit")}>Bearbeiten</button>
+            <button type="button" className="secondary" aria-pressed={view === "preview"} onClick={() => { setView("preview"); setPreviewNew(false); }}>
+              Vorschau{previewNew && view === "edit" ? " · neue Fassung" : ""}
+            </button>
+          </div>
+        )}
+        {step === 1 && (
+          <div className="newsletter-write" data-view={view}>
             <div className="newsletter-write-main">
               {form.newsletter ? (
                 <NewsletterWorkspace key={sessionKey} value={form}
@@ -588,7 +599,7 @@ export default function NewsletterArea({
                     const stored = (await save(value)) || editing;
                     return { id: stored.id, version: stored.version, studioSeriesId: stored.studioSeriesId };
                   }}
-                  reload={async (id) => { await reload(id); }}
+                  reload={async (id) => { await reload(id); setPreviewNew(true); }}
                   onSuggestion={(target, text) => update({ [target]: text })}
                   onBusy={setAiBusy} />
               ) : task ? (
