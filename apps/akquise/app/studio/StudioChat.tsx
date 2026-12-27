@@ -747,7 +747,10 @@ export default function StudioChat({
                       setReplyToJobId("");
                       setMessage("");
                       setConfirmed(false);
-                      document.getElementById("studio-chat-message")?.focus();
+                      setView("order");
+                        requestAnimationFrame(() =>
+                          document.getElementById("studio-chat-message")?.focus(),
+                        );
                     }}
                   >
                     Dieses Ergebnis weiter bearbeiten

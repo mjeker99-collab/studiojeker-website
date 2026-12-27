@@ -49,6 +49,11 @@ test("Newsletter in drei Schritten: duplizieren, schreiben, prüfen, bereit, her
   await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 1000 });
+    if (width <= 1180)
+      await editor
+        .getByRole("group", { name: "Ansicht wählen" })
+        .getByRole("button", { name: /^Vorschau/ })
+        .click();
     await editor
       .getByRole("button", { name: width === 390 ? "Mobil · 390 px" : "Desktop · 700 px", exact: true })
       .click();
