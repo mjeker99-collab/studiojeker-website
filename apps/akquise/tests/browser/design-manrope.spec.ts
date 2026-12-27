@@ -13,7 +13,7 @@ async function signIn(page: Page) {
   await page.getByLabel("E-Mail", { exact: true }).fill(credential[1]);
   await page.getByLabel("Passwort", { exact: true }).fill(credential[2]);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
-  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeVisible();
 }
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -77,7 +77,7 @@ for (const [name, width, height] of [
 
     const switcher = editor.getByRole("group", { name: "Ansicht wählen" });
     const preview = editor.locator(".newsletter-write-side");
-    if (width > 1180) {
+    if (width > 1024) {
       await expect(switcher).toBeHidden();
       await expect(preview).toBeVisible();
       await expect(subject).toBeVisible();
@@ -101,7 +101,7 @@ for (const [name, width, height] of [
     await openWorkspace(page, "Content-Studio");
     const studio = page.locator(".studio-chat-split");
     await expect(studio).toBeVisible();
-    if (width > 1180) {
+    if (width > 1024) {
       await expect(studio.locator(".studio-chat-order")).toBeVisible();
       await expect(studio.locator(".studio-chat-result")).toBeVisible();
     } else {

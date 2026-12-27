@@ -16,7 +16,7 @@ export const workspaceGroups = [
   {
     label: "Inhalte",
     sections: [
-      { section: "Content-Studio", label: "Bilder, Videos & Texte" },
+      { section: "Content-Studio", label: "Content-Studio" },
       { section: "Newsletter", label: "Newsletter" },
       { section: "Social Media", label: "Social Media" },
       { section: "Website", label: "Website" },

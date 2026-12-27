@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { expect, type Page } from "@playwright/test";
 
 export async function openAcquisitionTools(
@@ -10,6 +11,7 @@ export async function openAcquisitionTools(
     await page.route(integrations, (route) => route.fulfill({
       status: 503, json: { error: "Im isolierten Mailtest nicht verbunden." },
     }));
+    await openMenu(page);
     await page.getByRole("button", { name: "Einstellungen", exact: true }).click();
     await page.getByRole("button", { name: "Mail-Studio verwalten", exact: true }).click();
     await page.unroute(integrations);

@@ -19,7 +19,7 @@ async function get(path: string, signal: AbortSignal) {
   return data;
 }
 
-function Preview({ file }: { file: SelectedDriveImage }) {
+export function Preview({ file }: { file: SelectedDriveImage }) {
   const [failed, setFailed] = useState(false);
   return failed ? (
     <p role="status">

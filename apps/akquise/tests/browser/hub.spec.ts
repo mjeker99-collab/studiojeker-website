@@ -15,7 +15,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Passwort", { exact: true }).fill(credential[2]);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Was möchtest du heute erledigen?", exact: true }),
+    page.getByText("Was möchtest du heute erledigen?", { exact: true }),
   ).toBeVisible();
 }
 async function go(page: Page, name: string) {
@@ -191,7 +191,7 @@ test("Newsletter: Freigegebene Version exportieren, ohne Übertragung oder Versa
   await card.getByRole("button", { name: "Öffnen", exact: true }).click();
   const editor = page.getByRole("region", { name: "Newsletter bearbeiten" });
   // A ready newsletter opens directly in step 3.
-  await expect(editor.getByRole("button", { name: "3 Versenden" })).toHaveAttribute("aria-current", "step");
+  await expect(editor.getByRole("button", { name: "3 Mailchimp" })).toHaveAttribute("aria-current", "step");
   await editor.getByText("Herunterladen", { exact: true }).click();
   const download = page.waitForEvent("download");
   await editor.getByRole("button", { name: "HTML & Text herunterladen" }).click();

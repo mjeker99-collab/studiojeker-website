@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import { openAcquisitionTools } from "./open-acquisition-tools";
 
@@ -141,6 +142,7 @@ for (const contactCount of [25, 97, 100]) {
 
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.goto("/");
+    await openMenu(page);
     await page.getByRole("button", { name: "Akquise", exact: false }).click();
     await openAcquisitionTools(page, "Mails");
     await page

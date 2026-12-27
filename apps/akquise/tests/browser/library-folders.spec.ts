@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { browserCredentials } from "./credentials";
@@ -14,6 +15,7 @@ test("Bibliothek: Ordner, Verschieben, globale Suche und Papierkorb", async ({
   await page.getByLabel("E-Mail", { exact: true }).fill(credentials.email);
   await page.getByLabel("Passwort", { exact: true }).fill(credentials.password);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
+  await openMenu(page);
   await page
     .getByRole("navigation", { name: "Hauptnavigation" })
     .getByRole("button", { name: /Bibliothek/ })
@@ -86,6 +88,7 @@ test("Bibliothek: Ordner, Verschieben, globale Suche und Papierkorb", async ({
     page.getByRole("navigation", { name: "Ordnerpfad" }),
   ).toContainText("Projekt B");
   await page.reload();
+  await openMenu(page);
   await page
     .getByRole("navigation", { name: "Hauptnavigation" })
     .getByRole("button", { name: /Bibliothek/ })

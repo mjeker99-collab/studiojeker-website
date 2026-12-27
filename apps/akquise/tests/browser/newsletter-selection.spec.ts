@@ -13,7 +13,7 @@ async function signIn(page: Page) {
   await page.getByLabel("E-Mail", { exact: true }).fill(credential![1]);
   await page.getByLabel("Passwort", { exact: true }).fill(credential![2]);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
-  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeVisible();
 }
 
 for (const width of [768, 1440]) {
@@ -44,7 +44,7 @@ for (const width of [768, 1440]) {
       }), { message: "Geöffneter Newsletter muss ohne Scrollen sichtbar sein" }).toBe(true);
       const preview = editor.locator('iframe[title="Newsletter HTML-Vorschau"]');
       await expect.poll(async () => (await preview.getAttribute("srcdoc")) || "").toContain(expected);
-      await editor.getByRole("button", { name: "← Alle Newsletter" }).click();
+      await editor.getByRole("button", { name: "Newsletter", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Meine Newsletter" })).toBeVisible();
     }
     // Link check in step «Prüfen»; never touches the shared imported newsletter.
@@ -100,14 +100,14 @@ test("Textnewsletter: Änderung erscheint in der Vorschau und wird automatisch g
   await view.getByRole("button", { name: /^Vorschau/ }).click();
   await expect(body.getByText("Ein Film für Ihren Betrieb.", { exact: false })).toBeVisible();
   await expect(editor.frameLocator("iframe").locator("a[href]")).toHaveCount(0);
-  await editor.getByRole("button", { name: /Mobil · 390/ }).click();
+  await editor.getByRole("button", { name: "Mobil", exact: true }).click();
   await expect(editor.locator("iframe")).toHaveCSS("width", "390px");
   expect(writes).toEqual([]);
   await view.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   await editor.getByLabel("Newsletter-Inhalt").fill("Lokal geänderter Text");
   await expect(body).toContainText("Lokal geänderter Text");
   await expect.poll(() => writes, { timeout: 10000 }).toEqual(["/api/hub/contents/" + id]);
-  await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert");
+  await expect(editor.locator(".newsletter-save")).toHaveText("Gespeichert");
   const state = await (await page.request.get("/api/hub/state")).json();
   const saved = state.contents.find((c: { id: string }) => c.id === id);
   expect(saved.version).toBe(2);

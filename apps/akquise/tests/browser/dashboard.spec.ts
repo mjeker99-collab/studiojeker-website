@@ -1,4 +1,4 @@
-import { openWorkspace } from "./open-workspace";
+import { openMenu, openProjects, openWorkspace } from "./open-workspace";
 import { checkout } from "./mail-checkout-helper";
 import { openAcquisitionTools } from "./open-acquisition-tools";
 import { test, expect } from "@playwright/test";
@@ -23,7 +23,7 @@ async function signIn(page: import("@playwright/test").Page) {
   await page.getByLabel("Passwort", { exact: true }).fill(password);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Was möchtest du heute erledigen?", exact: true }),
+    page.getByText("Was möchtest du heute erledigen?", { exact: true }),
   ).toBeVisible();
 }
 for (const width of [390, 768, 1440]) {
@@ -58,6 +58,7 @@ for (const width of [390, 768, 1440]) {
       ids.push((await draft.json()).id);
     }
     await page.reload();
+    await openMenu(page);
     await page.getByRole("button", { name: /^Akquise$/ }).click();
     await openAcquisitionTools(page, "Mails");
 
@@ -180,8 +181,9 @@ for (const width of [390, 768, 1440]) {
     expect(incomplete.ok()).toBe(true);
     await page.reload();
     await page
-      .getByRole("heading", { name: "Was möchtest du heute erledigen?", exact: true })
+      .getByText("Was möchtest du heute erledigen?", { exact: true })
       .waitFor();
+    await openMenu(page);
     await page.getByRole("button", { name: /^Akquise$/ }).click();
     await openAcquisitionTools(page, "Mails");
     await page.getByRole("button", { name: "Kontakte", exact: true }).click();
@@ -282,8 +284,9 @@ for (const width of [390, 768, 1440]) {
     }
     await page.reload();
     await page
-      .getByRole("heading", { name: "Was möchtest du heute erledigen?", exact: true })
+      .getByText("Was möchtest du heute erledigen?", { exact: true })
       .waitFor();
+    await openMenu(page);
     await page.getByRole("button", { name: /^Akquise$/ }).click();
     await openAcquisitionTools(page, "Mails");
     await page
@@ -405,6 +408,7 @@ for (const width of [390, 768, 1440]) {
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     await signIn(page);
+    await openMenu(page);
     await page.getByRole("button", { name: /^Akquise$/ }).click();
     await openAcquisitionTools(page);
     const [scheduleResponse] = await Promise.all([
@@ -495,7 +499,7 @@ for (const [name, width, height] of [
     await page.setViewportSize({ width, height });
     await signIn(page);
     await expect(
-      page.getByRole("heading", { name: "Was möchtest du heute erledigen?" }),
+      page.getByText("Was möchtest du heute erledigen?", { exact: true }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -544,8 +548,9 @@ test("Kontakt, Rechtsprüfung, versionierter Entwurf und Freigabe sind bedienbar
   // Refresh the app snapshot after the synthetic fixture is created via the API.
   await page.reload();
   await page
-    .getByRole("heading", { name: "Was möchtest du heute erledigen?", exact: true })
+    .getByText("Was möchtest du heute erledigen?", { exact: true })
     .waitFor();
+  await openMenu(page);
   await page
     .getByRole("navigation", { name: "Hauptnavigation" })
     .getByRole("button", { name: /^Akquise$/ })
@@ -581,6 +586,7 @@ test("Kontakt, Rechtsprüfung, versionierter Entwurf und Freigabe sind bedienbar
   await expect(editor.getByRole("alert")).toContainText("rechtliche");
   await page.keyboard.press("Escape");
   await expect(editor).not.toBeVisible();
+  await openMenu(page);
   await page
     .getByRole("navigation", { name: "Hauptnavigation" })
     .getByRole("button", { name: /^Akquise$/ })
@@ -670,7 +676,7 @@ test("Dashboard opens each work area and keeps navigation available after projec
   );
   const main = page.getByRole("navigation", { name: "Hauptnavigation" });
   for (const [section, heading] of [
-    ["Content-Studio", "Bilder, Videos & Texte"], ["Kampagnen", "Kampagnen"],
+    ["Content-Studio", "Was möchtest du erstellen?"], ["Kampagnen", "Kampagnen"],
     ["Social Media", "Social Media"], ["Newsletter", "Newsletter"], ["Website", "Website"],
     ["Kontakte", "Kontakte"], ["Kunden", "Kunden"], ["Strategie & Konzepte", "Konzepte"],
     ["Bibliothek", "Bibliothek"], ["Kalender", "Kalender"], ["Einstellungen", "Einstellungen"],
@@ -679,6 +685,7 @@ test("Dashboard opens each work area and keeps navigation available after projec
     await expect(
       page.getByRole("heading", { name: heading, level: 1, exact: true }),
     ).toBeVisible();
+    await openMenu(page);
     await main.getByRole("button", { name: /Übersicht/ }).click();
   }
 });
@@ -751,6 +758,7 @@ test("Dashboard opens the selected campaign, content conversation and website wi
   await expect(page.getByLabel("Kampagnentitel", { exact: true })).toHaveValue(
     titles[0],
   );
+  await openMenu(page);
   await page
     .getByRole("navigation", { name: "Hauptnavigation" })
     .getByRole("button", { name: /Übersicht/ })
@@ -762,9 +770,11 @@ test("Dashboard opens the selected campaign, content conversation and website wi
       exact: true,
     })
     .click();
+  await openProjects(page);
   await expect(
     page.getByRole("combobox", { name: /Gespräch \/ Content-Serie/ }),
   ).toHaveValue(series.id);
+  await openMenu(page);
   await page
     .getByRole("navigation", { name: "Hauptnavigation" })
     .getByRole("button", { name: /Übersicht/ })
