@@ -1,12 +1,12 @@
-# Protect server-side contact config (never serve over HTTP).
+# Protect server-side contact config and helpers (never serve over HTTP).
 <IfModule mod_authz_core.c>
-  <FilesMatch "(?i)(contact\.config(\.example)?|proxy-errors)\.php$">
+  <FilesMatch "(?i)(contact\.config(\.example)?|contact-guard|turnstile\.config|proxy-errors)\.php$">
     Require all denied
   </FilesMatch>
 </IfModule>
 
 <IfModule !mod_authz_core.c>
-  <FilesMatch "(?i)(contact\.config(\.example)?|proxy-errors)\.php$">
+  <FilesMatch "(?i)(contact\.config(\.example)?|contact-guard|turnstile\.config|proxy-errors)\.php$">
     Order allow,deny
     Deny from all
   </FilesMatch>

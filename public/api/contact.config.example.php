@@ -27,4 +27,11 @@ return [
     // Soft rate limit: max submissions per IP within the window.
     'rate_limit_max' => 8,
     'rate_limit_window_seconds' => 600,
+
+    // Optional folder for the anonymous daily counters (statistik.json).
+    // Default: "kontaktformular-protokoll" next to the document root.
+    // 'log_dir' => '/path/outside/the/document/root',
+
+    // The Turnstile secret comes from turnstile.config.php, which the
+    // deployment writes from the GitHub secret TURNSTILE_SECRET_KEY.
 ];

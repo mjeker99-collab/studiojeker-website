@@ -141,6 +141,11 @@
   color: var(--color-cyan);
 }
 
+/* Reserves the widget height so the button does not jump. */
+.captcha {
+  min-height: 65px;
+}
+
 .nativeSuccess:not(:target) {
   display: none;
 }

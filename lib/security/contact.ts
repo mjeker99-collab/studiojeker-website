@@ -1,3 +1,12 @@
+/** Minimums apply to filled fields. Keep both lists in sync with public/api/contact.php. */
+export const CONTACT_FIELD_MINIMUMS = {
+  name: 2,
+  company: 2,
+  email: 6,
+  phone: 6,
+  message: 10,
+} as const;
+
 export const CONTACT_FIELD_LIMITS = {
   name: 120,
   company: 160,
@@ -15,7 +24,7 @@ export type ContactPayload = {
   email: string;
   phone?: string;
   message: string;
-  /** Cloudflare Turnstile token — optional until Turnstile is enabled. */
+  /** Cloudflare Turnstile token — /api/contact.php sends nothing without a valid one. */
   turnstileToken?: string;
   /** Honeypot; must be empty. */
   website?: string;
@@ -69,13 +78,15 @@ export function validateContactPayload(input: unknown): ContactValidationResult 
   const locale = localeRaw === "en" || localeRaw === "de" ? localeRaw : undefined;
 
   if (
-    !name ||
+    name.length < CONTACT_FIELD_MINIMUMS.name ||
     name.length > CONTACT_FIELD_LIMITS.name ||
-    !email ||
+    email.length < CONTACT_FIELD_MINIMUMS.email ||
     !isValidEmail(email) ||
-    !message ||
+    message.length < CONTACT_FIELD_MINIMUMS.message ||
     message.length > CONTACT_FIELD_LIMITS.message ||
+    (company && company.length < CONTACT_FIELD_MINIMUMS.company) ||
     company.length > CONTACT_FIELD_LIMITS.company ||
+    (phone && phone.length < CONTACT_FIELD_MINIMUMS.phone) ||
     phone.length > CONTACT_FIELD_LIMITS.phone ||
     turnstileToken.length > CONTACT_FIELD_LIMITS.turnstileToken
   ) {

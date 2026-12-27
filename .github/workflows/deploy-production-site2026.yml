@@ -144,6 +144,16 @@ jobs:
           NEXT_PUBLIC_SANITY_PROJECT_ID: tgx6e6jg
           NEXT_PUBLIC_SANITY_DATASET: production
           NEXT_PUBLIC_SANITY_API_VERSION: 2025-01-01
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+
+      # Stops the deployment if a key is missing: without them the contact
+      # form would refuse every enquiry.
+      - name: Write contact form captcha config
+        run: node scripts/write-turnstile-config.mjs
+        env:
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          TURNSTILE_HOSTNAMES: www.studiojeker.ch,studiojeker.ch
 
       - name: Verify out/ and production SEO guards
         run: |
