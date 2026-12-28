@@ -18,7 +18,7 @@ Stand 28.12.2026, Commit 3caa873, Pull Request #448. Nur erfundene Daten.
 | 4 | Offerte annehmen | Browser | bestanden |
 | 5 | In Auftrag umwandeln, auch bei drei gleichzeitigen Klicks nur einmal | Browser, Datenbanktest | bestanden |
 | 6 | Teil- und Schlussrechnung mit Akonto | 3097.00 = 929.10 + 1026.00 + 1141.90 | bestanden |
-| 7 | QR-Rechnungsdaten | Regeln nach SIX 2.4, 12 Fehlerfälle erkannt, Code aus drei PDF bei 300 dpi gelesen | bestanden; Portal von SIX und Bank offen |
+| 7 | QR-Rechnungsdaten | Regeln nach SIX 2.4, 13 Fehlerfälle erkannt, Code aus drei PDF bei 300 dpi gelesen | bestanden; Portal von SIX und Bank offen |
 | 8 | Teilzahlung und volle Zahlung | Browser; doppeltes Absenden erfasst nur einmal | bestanden |
 | 9 | Offene Forderungen und Übersicht | Kennzahlen gleich der Summe der Belege | bestanden |
 | 10 | Unberechtigter und firmenfremder Zugriff | Dienst, Schnittstelle und Datenbank | bestanden |
