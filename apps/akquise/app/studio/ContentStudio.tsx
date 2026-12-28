@@ -3,6 +3,7 @@ import StudioChat, {
   type StudioChatHandle,
   type StudioChatRequest,
 } from "./StudioChat";
+import Icon, { type IconName } from "../Icon";
 import StudioResult, { StudioImage } from "./StudioResult";
 import { studioError, textRecipient } from "@/lib/studio/presentation";
 import ProjectSave from "../projects/ProjectSave";
@@ -39,7 +40,7 @@ const tasks = [
   },
   {
     id: "image",
-    label: "Bild erstellen",
+    label: "Neues Bild erstellen",
     hint: "Briefing anlegen oder Beitrag öffnen, dann ein Bildmotiv generieren.",
     prompt:
       "Entwickle mit mir eine konkrete Bildidee für diesen Beitrag. Liefere eine Bildbeschreibung für die anschliessende Bildgenerierung.",
@@ -47,7 +48,7 @@ const tasks = [
   },
   {
     id: "photo",
-    label: "Bild bearbeiten",
+    label: "Bestehendes Bild bearbeiten",
     hint: "Ein Bild auswählen und Claude die gewünschte Änderung beschreiben.",
     prompt: "",
     intent: "EDIT",
@@ -78,6 +79,14 @@ const tasks = [
   },
 ] as const;
 type StudioTask = (typeof tasks)[number];
+/** One clear choice. Only what StudioONE really offers: no 3D or animation yet. */
+const kinds: { label: string; icon: IconName; tasks: StudioTask["id"][] }[] = [
+  { label: "Text", icon: "text", tasks: ["text"] },
+  { label: "Bild", icon: "picture", tasks: ["photo", "image"] },
+  { label: "Video", icon: "video", tasks: ["film"] },
+  { label: "Grafik", icon: "graphic", tasks: ["graphics"] },
+  { label: "Export", icon: "download", tasks: ["export"] },
+];
 const blank: Briefing = {
   title: "",
   topic: "",
@@ -381,70 +390,119 @@ export default function ContentStudio({
     ) || [];
   if (!state)
     return <p role="status">{error || "Content-Studio wird geladen …"}</p>;
+  // A project whose latest result is a picture opens ready for the next picture change.
+  const lastJob = initialSeriesId
+    ? state.jobs.find((job) => job.seriesId === initialSeriesId)
+    : undefined;
+  const lastPicture =
+    lastJob?.kind === "IMAGE"
+      ? (
+          lastJob.input as {
+            request?: { photoEdit?: boolean; referenceIds?: string[] };
+          }
+        ).request
+      : undefined;
+  const activeKind =
+    kinds.find((kind) =>
+      task
+        ? kind.tasks.includes(task.id)
+        : lastPicture?.photoEdit && kind.tasks.includes("photo"),
+    ) || kinds[0];
+  const toolbar = (
+    <div
+      key="toolbar"
+      className={
+        editorOpen ? "studio-task-toolbar" : "studio-task-toolbar is-quiet"
+      }
+      aria-label="Claude und Beiträge"
+      role="group"
+    >
+      <span>
+        {editorOpen ? form?.title || "Beiträge" : "Gespeicherte Beiträge"}
+      </span>
+      <div className="actions">
+        <button
+          type="button"
+          className="secondary"
+          aria-pressed={editorOpen}
+          onClick={() => {
+            setEditorOpen(true);
+            focusArea(
+              editing && task && "target" in task
+                ? task.target
+                : "studio-editor-start",
+            );
+          }}
+        >
+          Beiträge bearbeiten
+        </button>
+        {editorOpen && (
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={false}
+            onClick={() =>
+              openGPT(
+                chatRequest(task?.prompt || "Hilf mir beim aktuellen Beitrag."),
+              )
+            }
+          >
+            Mit Claude arbeiten
+          </button>
+        )}
+      </div>
+    </div>
+  );
   return (
     <div className="studio-workspace">
       <section
         className="studio-task-picker"
         aria-label="Aufgaben im Content-Studio"
       >
-        <h2>Was möchtest du erstellen?</h2>
         <div className="studio-task-buttons">
-          {tasks.map((item) => (
+          {kinds.map((kind) => (
             <button
-              key={item.id}
+              key={kind.label}
               type="button"
-              className="secondary"
-              aria-pressed={task?.id === item.id}
-              onClick={() => chooseTask(item)}
+              aria-pressed={kind === activeKind}
+              onClick={() =>
+                chooseTask(tasks.find((item) => item.id === kind.tasks[0])!)
+              }
             >
-              {item.label}
+              <Icon name={kind.icon} size={24} />
+              {kind.label}
             </button>
           ))}
         </div>
-        <p role="status">
-          {task?.hint ||
-            "Wähle eine Aufgabe. Claude begleitet dich bei jedem Schritt."}
+        {activeKind.tasks.length > 1 && (
+          <div
+            className="studio-task-variants"
+            role="group"
+            aria-label="Art der Aufgabe"
+          >
+            {activeKind.tasks.map((id) => {
+              const item = tasks.find((entry) => entry.id === id)!;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={
+                    (task?.id || (lastPicture ? "photo" : "")) === id
+                  }
+                  onClick={() => chooseTask(item)}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <p role="status" className="sr-only">
+          {task?.hint || ""}
         </p>
       </section>
-      <div className="studio-task-toolbar" aria-label="Claude und Beiträge">
-        <span>
-          {task?.label || "Content Studio"}
-          {form ? ` · ${form.title}` : ""}
-        </span>
-        <div className="actions">
-          <button
-            type="button"
-            className="secondary"
-            aria-pressed={editorOpen}
-            onClick={() => {
-              setEditorOpen(true);
-              focusArea(
-                editing && task && "target" in task
-                  ? task.target
-                  : "studio-editor-start",
-              );
-            }}
-          >
-            Beiträge bearbeiten
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            aria-pressed={!editorOpen}
-            onClick={() =>
-              openGPT(
-                editorOpen
-                  ? chatRequest(
-                      task?.prompt || "Hilf mir beim aktuellen Beitrag.",
-                    )
-                  : undefined,
-              )
-            }
-          >
-            Mit Claude arbeiten
-          </button>
-        </div>
-      </div>
+      {editorOpen && toolbar}
       <div hidden={editorOpen}>
         <StudioChat
           taskRef={chatRef}
@@ -456,12 +514,22 @@ export default function ContentStudio({
               ? { seriesId: "", message: initialTask.prompt }
               : initialSeriesId &&
                   state.series.some((series) => series.id === initialSeriesId)
-                ? { seriesId: initialSeriesId, message: "" }
+                ? {
+                    seriesId: initialSeriesId,
+                    message: "",
+                    ...(lastPicture?.photoEdit
+                      ? {
+                          intent: "EDIT" as const,
+                          sourceAssetId: lastPicture.referenceIds?.[0],
+                        }
+                      : {}),
+                  }
                 : undefined
           }
           hasUnsavedContent={dirty}
         />
       </div>
+      {!editorOpen && toolbar}
       <div id="studio-editor-start" tabIndex={-1} hidden={!editorOpen}>
         <details className="studio-project-options">
           <summary>

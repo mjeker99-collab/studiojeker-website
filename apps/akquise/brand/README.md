@@ -5,3 +5,4 @@
 - studiojeker-original.svg: unverändertes Studiojeker-Unternehmenslogo für gestaltete Social-Media-Sujets. Die Änderung der Plattformidentität verändert keine bestehenden Inhaltsversionen oder deren Freigaben.
 
 Beide Assets werden über das bestehende File Tracing und Docker mitgeliefert. Private Nutzerbilder bleiben ausschliesslich über die authentifizierten Studio-Assetrouten zugänglich.
+- StudioONE-Logo-C5-final.svg: Am 26.12.2026 freigegebenes Original aus Google Drive (SHA-256 6834890210a3e8e8c25f49b4656cb0d1e7eee93f06221a1ccc62b9bbe18be4c9), unverändert. Weisse STUDIO-Wortmarke und cyanfarbenes ONE für dunkle Flächen. Anwendungslogo für Login und Navigation.

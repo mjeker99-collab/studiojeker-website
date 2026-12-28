@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import { openAcquisitionTools } from "./open-acquisition-tools";
 for (const width of [390, 1024]) {
@@ -25,6 +26,7 @@ for (const width of [390, 1024]) {
       return route.fulfill({ status: 503, json: { error: "Not used" } });
     });
     await page.goto("/");
+    await openMenu(page);
     await page.getByRole("button", { name: /^Akquise$/ }).click();
     await openAcquisitionTools(page);
     await page.getByRole("button", { name: "Kontakte", exact: true }).click();

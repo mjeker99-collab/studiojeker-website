@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 
 test("Dashboard keeps the original Content Studio and Newsletter requests in Claude without submitting", async ({
@@ -66,7 +67,7 @@ test("Dashboard keeps the original Content Studio and Newsletter requests in Cla
 
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Was möchtest du heute erledigen?" }),
+    page.getByText("Was möchtest du heute erledigen?", { exact: true }),
   ).toBeVisible();
   const prompt = "Bitte drei Bildideen für unser Herbstangebot vorbereiten";
   await page.getByLabel("Deine Aufgabe", { exact: true }).fill(prompt);
@@ -78,12 +79,13 @@ test("Dashboard keeps the original Content Studio and Newsletter requests in Cla
     prompt,
   );
 
+  await openMenu(page);
   await page
     .getByRole("navigation", { name: "Hauptnavigation" })
     .getByRole("button", { name: "Übersicht", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Was möchtest du heute erledigen?" }),
+    page.getByText("Was möchtest du heute erledigen?", { exact: true }),
   ).toBeVisible();
   const newsletterPrompt =
     "Bitte einen Newsletter zu unserem neuen Herbstangebot vorbereiten";

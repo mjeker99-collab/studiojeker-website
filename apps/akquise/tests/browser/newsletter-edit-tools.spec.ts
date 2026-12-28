@@ -12,7 +12,7 @@ async function signIn(page: Page) {
   await page.getByLabel("E-Mail", { exact: true }).fill(credential[1]);
   await page.getByLabel("Passwort", { exact: true }).fill(credential[2]);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
-  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeVisible();
 }
 
 async function tap(page: Page, locator: ReturnType<Page["locator"]>) {
@@ -39,7 +39,8 @@ test("Newsletter: Rückgängig, Wiederholen, Zwischenstand und frühere Fassung"
   await expect(toolbar.getByRole("button", { name: /Rückgängig/ })).toBeDisabled();
 
   await subject.fill("Erste Fassung");
-  await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
+  await expect(editor.locator(".newsletter-save")).toHaveText("Gespeichert", { timeout: 15000 });
+  await toolbar.getByText("Fassungen", { exact: true }).click();
   await tap(page, toolbar.getByRole("button", { name: "Zwischenstand speichern" }));
   await expect(page.getByText("Zwischenstand gespeichert").first()).toBeVisible();
 
@@ -53,10 +54,9 @@ test("Newsletter: Rückgängig, Wiederholen, Zwischenstand und frühere Fassung"
   await expect(subject).toHaveValue("Erste Fassung");
   await tap(page, toolbar.getByRole("button", { name: /Wiederholen/ }));
   await expect(subject).toHaveValue("Zweite Fassung");
-  await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
+  await expect(editor.locator(".newsletter-save")).toHaveText("Gespeichert", { timeout: 15000 });
 
-  // Return to the named intermediate state.
-  await toolbar.getByText("Fassungen", { exact: true }).click();
+  // Return to the named intermediate state; the list is still open.
   const saved = toolbar.locator("li").filter({ hasText: "Zwischenstand" });
   await expect(saved).toHaveCount(1);
   page.once("dialog", (dialog) => dialog.accept());

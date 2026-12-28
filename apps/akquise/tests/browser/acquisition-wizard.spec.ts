@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
@@ -200,6 +201,7 @@ for (const count of [1, 97, 183]) {
     await page.setViewportSize({ width: 1024, height: 900 });
     await install(page, count);
     await page.goto("/");
+    await openMenu(page);
     await page.getByRole("button", { name: /^Akquise$/ }).click();
     await page.getByRole("button", { name: "Alle" }).click();
     await expect(page.getByText(`${count} Kontakte ausgewählt.`)).toBeVisible();
@@ -228,6 +230,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     const state = await install(page, 4);
     await page.goto("/");
+    await openMenu(page);
     await page.getByRole("button", { name: /^Akquise$/ }).click();
     await expect(
       page.getByRole("heading", { name: "Kontakte auswählen" }),
@@ -306,6 +309,7 @@ for (const [width, height] of [
       fullPage: true,
     });
     await page.reload();
+    await openMenu(page);
     await page.getByRole("button", { name: /^Akquise$/ }).click();
     await expect(
       page.getByRole("heading", { name: "Mails prüfen und bearbeiten" }),
@@ -376,6 +380,7 @@ test("quick selection, individual toggles, global addition and no empty checkout
 }) => {
   await install(page, 215);
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   for (const count of [10, 20, 50, 100]) {
     await page
@@ -440,6 +445,7 @@ test.describe("Akquise auf dem Touchscreen", () => {
     }) => {
       const state = await install(page, 147, true);
       await page.goto("/");
+      await openMenu(page);
       await page.getByRole("button", { name: "Akquise", exact: true }).tap();
       await expect(
         page.getByRole("button", { name: "Erweiterte Mail-Werkzeuge" }),
@@ -526,6 +532,7 @@ test("SO-003: ausgeschalteter Versand sperrt «Ab sofort senden» und erklärt d
     }),
   );
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   await page.getByRole("button", { name: "Alle", exact: true }).click();
   await page

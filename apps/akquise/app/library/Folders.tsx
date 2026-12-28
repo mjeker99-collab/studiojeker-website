@@ -89,7 +89,7 @@ export default function Folders({
   return (
     <section className="library-folders" aria-label="Ordner">
       <nav className="library-breadcrumb" aria-label="Ordnerpfad">
-        <button
+        <button className="secondary"
           disabled={busy}
           onClick={() => {
             onTrash?.(false);
@@ -110,7 +110,7 @@ export default function Folders({
             <span key={f.id}>
               {" "}
               /{" "}
-              <button
+              <button className="secondary"
                 disabled={busy}
                 aria-current={f.id === folderId ? "page" : undefined}
                 onClick={() => navigate(f.id)}
@@ -140,7 +140,7 @@ export default function Folders({
             </button>
           )}
           {!trash && current && (
-            <button
+            <button className="secondary"
               disabled={busy}
               onClick={() =>
                 setEdit({
@@ -157,11 +157,11 @@ export default function Folders({
             </button>
           )}
           {!trash && current && (
-            <button disabled={busy} onClick={() => remove(current, false)}>
+            <button className="secondary" disabled={busy} onClick={() => remove(current, false)}>
               Ordner löschen
             </button>
           )}
-          <button
+          <button className="secondary"
             disabled={busy}
             aria-pressed={trash}
             onClick={() => {

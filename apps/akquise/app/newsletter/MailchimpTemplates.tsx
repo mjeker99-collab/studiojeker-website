@@ -104,7 +104,7 @@ export default function MailchimpTemplates() {
                 <article key={template.id} style={{ border: "1px solid var(--border, #d9e0e5)", borderRadius: 12, padding: 16, minWidth: 0, background: "var(--surface, transparent)" }}>
                   <div style={{ width: 38, height: 38, display: "grid", placeItems: "center", borderRadius: 10, background: "rgba(0,200,255,.12)", color: "#008cae", marginBottom: 12 }} aria-hidden="true">✉</div>
                   <strong style={{ display: "block", overflowWrap: "anywhere", lineHeight: 1.4 }}>{template.name || "Ohne Titel"}</strong>
-                  <span className="muted" style={{ fontSize: 12, marginTop: 8, display: "block" }}>
+                  <span className="muted" style={{ fontSize: 14, marginTop: 8, display: "block" }}>
                     {template.type === "user" ? "Eigene Vorlage" : template.type === "base" ? "Basisvorlage" : template.type === "gallery" ? "Galerie" : "Mailchimp-Vorlage"}
                   </span>
                 </article>

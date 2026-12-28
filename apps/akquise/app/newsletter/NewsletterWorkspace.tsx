@@ -119,7 +119,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
     setNotice(summary(result));
     if (result.conflicts.length && !preferAi) setConflictJob(jobId);
     // On narrow screens (iPad portrait) the preview sits below: show it.
-    if (window.innerWidth <= 1180)
+    if (window.innerWidth <= 1024)
       requestAnimationFrame(() => document.querySelector(".newsletter-write-side")?.scrollIntoView({ block: "start" }));
   }
 
@@ -173,20 +173,24 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
   const first = !jobs.length;
   return (
     <section className="newsletter-assistant" aria-label="KI-Assistent">
-      <h3>KI-Assistent</h3>
-      <label>
-        {first ? "Was soll der Newsletter enthalten?" : "Was soll sich ändern?"}
-        <textarea rows={6} maxLength={4000} value={message} disabled={busy}
+            <label>
+        {first ? "Was soll der Newsletter enthalten?" : "Was möchtest du ändern?"}
+        <textarea rows={3} maxLength={4000} value={message} disabled={busy}
           placeholder={first
             ? "Zum Beispiel: Erstelle auf Basis dieser Ausgabe einen Weihnachtsnewsletter. Wir bedanken uns für das Vertrauen …"
             : "Zum Beispiel: Schreibe persönlicher. Entferne den Angebotsbereich. Erstelle drei Betreffzeilen."}
           onChange={(event) => setMessage(event.target.value)} />
       </label>
+      <div className="suggestion-chips" role="group" aria-label="Vorschläge">
+        {["Kürzer formulieren", "Persönlicher schreiben"].map((text) => (
+          <button key={text} type="button" className="chip" disabled={busy} onClick={() => setMessage(text + ".")}>{text}</button>
+        ))}
+      </div>
       {!confirmed && <label className="check"><input type="checkbox" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)} />
         KI-Assistent nutzen. Jede Anfrage verursacht kleine Kosten im vereinbarten Budget. (Wird auf diesem Gerät gemerkt.)
       </label>}
       <div className="actions">
-        <button type="button" disabled={busy || !state?.config.connected || !confirmed || !message.trim()} onClick={send}>
+        <button type="button" className="secondary" disabled={busy || !state?.config.connected || !confirmed || !message.trim()} onClick={send}>
           {busy ? "KI arbeitet …" : first ? "Mit KI erstellen" : "Änderungen ausführen"}
         </button>
         {before && !busy && <button type="button" className="secondary" onClick={() => perform(async () => {
@@ -223,7 +227,7 @@ export default function NewsletterWorkspace({ value, saved, save, reload, onBusy
           .catch((e) => setError((e as Error).message));
       }} />}
       {busy && <p role="status" className="newsletter-working">Der KI-Assistent schreibt. Die Felder sind so lange gesperrt, damit nichts verloren geht.</p>}
-      {state && !state.config.connected && <p role="alert">Der KI-Assistent ist zurzeit nicht verbunden. Du kannst den Newsletter unter «Manuell bearbeiten» selbst ändern.</p>}
+      {state && !state.config.connected && <p role="alert">Der KI-Assistent ist zurzeit nicht verbunden. Du kannst den Newsletter unter «Bausteine» selbst ändern.</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status" className="notice">{notice}</p>}
       {conflictJob && saved && (

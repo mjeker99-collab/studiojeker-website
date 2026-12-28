@@ -1,4 +1,4 @@
-import { openWorkspace } from "./open-workspace";
+import { openProjects, openWorkspace } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -137,13 +137,7 @@ test("Drive picker browses, paginates, previews and confirms images on iPad and 
   await page.goto("/");
   await openWorkspace(page, "Content-Studio");
   const chat = page.locator(".studio-chat");
-  if (!(await chat.getByLabel("Gespräch / Content-Serie").isVisible())) {
-    await chat
-      .getByText("Projekte öffnen oder neues Gespräch beginnen", {
-        exact: true,
-      })
-      .click();
-  }
+  await openProjects(page);
   await chat.getByLabel("Gespräch / Content-Serie").selectOption("chat");
   await chat
     .getByText("Bild hinzufügen oder auswählen", { exact: true })
@@ -168,7 +162,7 @@ test("Drive picker browses, paginates, previews and confirms images on iPad and 
   await consent.check();
   await chat.getByRole("checkbox", { name: "Nora 1.png", exact: true }).check();
   await expect(consent).not.toBeChecked();
-  await expect(chat.getByAltText("Vorschau: Nora 1.png")).toBeVisible();
+  await expect(chat.locator(".studio-references").getByAltText("Vorschau: Nora 1.png")).toBeVisible();
   for (const i of [2, 3, 4])
     await chat
       .getByRole("checkbox", { name: `Nora ${i}.png`, exact: true })
@@ -224,6 +218,8 @@ test("Drive picker browses, paginates, previews and confirms images on iPad and 
   ]);
   expect(submitted?.referenceIds).toEqual([]);
   expect(submitted?.referenceTransfer).toBe(true);
+  // The result comes to the front after sending; go back to the order.
+  await chat.getByRole("button", { name: "Auftrag", exact: true }).click();
   await chat.getByLabel("Gespräch / Content-Serie").selectOption("");
   await expect(
     chat.getByText("Bildreferenzen: 0/4", { exact: true }),

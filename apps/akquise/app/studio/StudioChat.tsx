@@ -7,10 +7,18 @@ import {
   useState,
   type Ref,
 } from "react";
+import Icon from "../Icon";
 import { StudioImage } from "./StudioResult";
-import { readableReply, studioError, textRecipient } from "@/lib/studio/presentation";
+import {
+  readableReply,
+  studioError,
+  textRecipient,
+} from "@/lib/studio/presentation";
 import ProjectSave from "../projects/ProjectSave";
-import DriveImagePicker, { type SelectedDriveImage } from "./DriveImagePicker";
+import DriveImagePicker, {
+  Preview as DrivePreview,
+  type SelectedDriveImage,
+} from "./DriveImagePicker";
 import StudioKnowledge from "./StudioKnowledge";
 import StudioProjects from "./StudioProjects";
 import DialogManager, {
@@ -68,6 +76,9 @@ export default function StudioChat({
   taskRef?: Ref<StudioChatHandle>;
   hideStartOptions?: boolean;
 }) {
+  const [view, setView] = useState<"order" | "result">("order");
+  // Earlier image shown large instead of the newest result.
+  const [focusId, setFocusId] = useState("");
   const [seriesId, setSeriesId] = useState(initialRequest?.seriesId || "");
   const [campaignId, setCampaignId] = useState(
     initialRequest?.campaignId || "",
@@ -352,7 +363,10 @@ export default function StudioChat({
     setMessage(execute ? "Bitte so ausführen." : "");
     setConfirmed(false);
     setError("");
-    document.getElementById("studio-chat-message")?.focus();
+    setView("order");
+    requestAnimationFrame(() =>
+      document.getElementById("studio-chat-message")?.focus(),
+    );
   }
   async function send() {
     if (busy || !message.trim() || !confirmed || !state.config.connected)
@@ -417,6 +431,7 @@ export default function StudioChat({
       setMessage("");
       setReplyToJobId("");
       setConfirmed(false);
+      setView("result");
       await post(`run/${job.id}`, { confirmedCosts: true });
     } catch (e) {
       setError(
@@ -487,6 +502,14 @@ export default function StudioChat({
       );
     }
   }
+  // Content studio: order on one side, large result on the other.
+  const split = projectArea === "Content-Studio";
+  const newest = jobs.at(-1);
+  const focused = jobs.find((job) => job.id === focusId) || newest;
+  const imageResults = jobs.filter(
+    (job) => (job.result as { assetId?: string } | null)?.assetId,
+  );
+  const earlier = jobs.filter((job) => job !== focused).reverse();
   const SaveContainer = projectArea === "Content-Studio" ? "details" : "div";
   const submission = (
     <>
@@ -544,10 +567,8 @@ export default function StudioChat({
       </button>
     </>
   );
-  return (
-    <section className="studio-chat" aria-labelledby="studio-chat-heading">
-      <h2 id="studio-chat-heading">Was möchtest du machen?</h2>
-      <p>Beschreibe dein Vorhaben. Claude hilft dir Schritt für Schritt.</p>
+  const projectOptions = (
+    <>
       <SaveContainer className="studio-project-options">
         {projectArea === "Content-Studio" && (
           <summary>
@@ -706,501 +727,10 @@ export default function StudioChat({
           );
         }}
       />
-      {projectNotice && (
-        <p className="notice" role="status">
-          {projectNotice}
-        </p>
-      )}
-      <div
-        className="studio-chat-transcript"
-        hidden={!jobs.length}
-        role="log"
-        aria-label="Gespräch mit Claude"
-        aria-live="polite"
-      >
-        {!jobs.length && (
-          <p>
-            Zum Beispiel: «Entwickle einen Social-Post zu Sichtbarkeit im Abo
-            mit einer türkisfarbenen Papierpflanze.»
-          </p>
-        )}
-        {jobs.map((j) => {
-          const input = j.input as {
-            editTargetId?: string;
-            replyTo?: { reply: string };
-            assistant?: {
-              organization: { name: string; revision: number };
-              user: { name: string };
-              customer?: { name: string } | null;
-              projectMemory: { id: string; title: string }[];
-            };
-            request?: {
-              message?: string;
-              mediaIntent?: "IMAGE" | "VIDEO";
-              referenceIds?: string[];
-              photoEdit?: boolean;
-            };
-            driveSelection?: { files: SelectedDriveImage[] };
-          };
-          const result = j.result as {
-            reply?: string;
-            assetId?: string;
-            sourceAssetIds?: string[];
-          } | null;
-          const canExecuteImage =
-            input.request?.mediaIntent !== "VIDEO" &&
-            (input.request?.referenceIds?.length || 0) +
-              (input.driveSelection?.files.length || 0) ===
-              1;
-          return (
-            <article key={j.id}>
-              <p>
-                <strong>
-                  Du
-                  {input.request?.photoEdit
-                    ? " · Bildbearbeitung"
-                    : input.request?.mediaIntent
-                      ? ` · ${input.request.mediaIntent === "IMAGE" ? "Bildauftrag" : "Videoauftrag"}`
-                      : ""}
-                </strong>
-              </p>
-              <p className="studio-chat-message">{input.request?.message}</p>
-              {input.assistant && (
-                <details>
-                  <summary>Verwendetes Firmen- & Projektwissen</summary>
-                  <p>
-                    {input.assistant.customer?.name ||
-                      input.assistant.organization.name}{" "}
-                    · {input.assistant.user.name} · Markenprofil V
-                    {input.assistant.organization.revision}
-                  </p>
-                  {input.assistant.projectMemory.length ? (
-                    <ul>
-                      {input.assistant.projectMemory.map((project) => (
-                        <li key={project.id}>{project.title}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p>Keine anderen Projekte verwendet.</p>
-                  )}
-                </details>
-              )}
-              {input.replyTo && (
-                <details>
-                  <summary>Bezug: ausgewählter Claude-Vorschlag</summary>
-                  <p className="studio-chat-message">
-                    {readableReply(input.replyTo.reply)}
-                  </p>
-                </details>
-              )}
-              {!!input.request?.referenceIds?.length && (
-                <div
-                  className="studio-image-grid"
-                  aria-label="Verwendete Bilder"
-                >
-                  {input.request.referenceIds.map((id) => (
-                    <StudioImage
-                      key={id}
-                      id={id}
-                      name={
-                        state.assets.find((a) => a.id === id)?.name ||
-                        "Bildreferenz"
-                      }
-                      thumbnail
-                    />
-                  ))}
-                </div>
-              )}
-              {!!input.driveSelection?.files.length && (
-                <p className="muted">
-                  Drive-Bildreferenzen:{" "}
-                  {input.driveSelection.files
-                    .map((file) => file.name)
-                    .join(", ")}
-                </p>
-              )}
-              <p>
-                <strong>Claude</strong>
-              </p>
-              <p className="studio-chat-message">
-                {result?.assetId
-                  ? "Bearbeitetes Bild bereit. Vergleiche es mit dem Ausgangsbild."
-                  : (result?.reply ? readableReply(result.reply) : "") ||
-                    (j.error ? studioError(j.error) : "") ||
-                    (j.status === "QUEUED"
-                      ? "Auftrag wartet auf Start. Siehe KI-Aufträge unten."
-                      : j.status === "RUNNING"
-                        ? "Antwort wird erstellt …"
-                        : "Keine Antwort verfügbar.")}
-              </p>
-              {j.status === "SUCCEEDED" &&
-                j.kind === "CHAT" &&
-                result?.reply && (
-                  <div className="actions">
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => continueFrom(j, false)}
-                    >
-                      Darauf antworten
-                    </button>
-                    {canExecuteImage && (
-                      <button
-                        type="button"
-                        disabled={
-                          busy || !storageReady || !state.config.connected
-                        }
-                        onClick={() => continueFrom(j, true)}
-                      >
-                        Vorschlag am Bild ausführen
-                      </button>
-                    )}
-                  </div>
-                )}
-              {result?.assetId && input.request?.photoEdit && (
-                <div className="studio-photo-result">
-                  <div className="studio-fields">
-                    <figure>
-                      <figcaption>Vorher · Ausgangsbild</figcaption>
-                      {result.sourceAssetIds?.[0] && (
-                        <img
-                          alt="Ausgangsbild vor der Bearbeitung"
-                          src={`/api/studio/assets/${result.sourceAssetIds[0]}`}
-                        />
-                      )}
-                    </figure>
-                    <figure>
-                      <figcaption>Nachher · KI-Bearbeitung</figcaption>
-                      <img
-                        alt="Ergebnis der Bildbearbeitung"
-                        src={`/api/studio/assets/${result.assetId}`}
-                      />
-                    </figure>
-                  </div>
-                  <p>
-                    Original und Ergebnis sind separat in der Bibliothek
-                    gespeichert. Prüfe auch Details und Personen; generative
-                    Bearbeitung kann sie verändern.
-                  </p>
-                  <div className="actions">
-                    <a href={`/api/studio/assets/${result.assetId}?download`}>
-                      Bearbeitetes Bild herunterladen
-                    </a>
-                    {j.status === "SUCCEEDED" && (
-                      <button
-                        type="button"
-                        disabled={busy || hasUnsavedContent}
-                        onClick={() => void applyImage(j.id)}
-                      >
-                        Als neue Version übernehmen
-                      </button>
-                    )}
-                    {j.status === "APPLIED" && (
-                      <span>Als neue Entwurfsversion übernommen.</span>
-                    )}
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => {
-                        setReferenceIds([result.assetId!]);
-                        setContentId(input.editTargetId || "");
-                        setDriveImages([]);
-                        setMediaIntent("EDIT");
-                        setReplyToJobId("");
-                        setMessage("");
-                        setConfirmed(false);
-                        document.getElementById("studio-chat-message")?.focus();
-                      }}
-                    >
-                      Dieses Ergebnis weiter bearbeiten
-                    </button>
-                  </div>
-                  {hasUnsavedContent && (
-                    <p>
-                      Speichere zuerst deine offenen Änderungen im
-                      Beitragseditor.
-                    </p>
-                  )}
-                </div>
-              )}
-              {j.status === "SUCCEEDED" &&
-                input.request?.mediaIntent &&
-                !canExecuteImage &&
-                result?.reply && (
-                  <div className="studio-chat-handoff">
-                    <button
-                      type="button"
-                      onClick={() => void copyForChatGPT(j)}
-                    >
-                      Auftrag für ChatGPT kopieren
-                    </button>
-                    <a
-                      href="https://chatgpt.com/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      ChatGPT öffnen ↗
-                    </a>
-                    {copiedJob === j.id && (
-                      <span role="status">Kopiert. In ChatGPT einfügen.</span>
-                    )}
-                  </div>
-                )}
-            </article>
-          );
-        })}
-      </div>
-      {!state.config.connected && (
-        <p>
-          Claude ist noch nicht verbunden. API-Schlüssel und KI-Aktivierung müssen
-          in der Serverkonfiguration eingerichtet werden.
-        </p>
-      )}
-      {error && <p role="alert">{studioError(error)}</p>}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        {replyToText && (
-          <div
-            role="group"
-            className="studio-chat-reply"
-            aria-label="Ausgewählter Claude-Vorschlag"
-          >
-            <p>
-              <strong>
-                {editingImage
-                  ? "Diesen Vorschlag am ausgewählten Bild ausführen"
-                  : "Deine Antwort bezieht sich auf diesen Vorschlag"}
-              </strong>
-            </p>
-            <p className="studio-chat-message">{readableReply(replyToText)}</p>
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy}
-              onClick={() => {
-                setReplyToJobId("");
-                setConfirmed(false);
-              }}
-            >
-              Bezug entfernen
-            </button>
-          </div>
-        )}
-        <label htmlFor="studio-chat-message">Deine Nachricht</label>
-        <textarea
-          id="studio-chat-message"
-          value={message}
-          maxLength={4000}
-          rows={4}
-          placeholder={
-            replyToJobId
-              ? "Zum Beispiel: Bitte etwas heller und mit weniger Vignette."
-              : "Zum Beispiel: Ich brauche einen LinkedIn-Beitrag zu unserem neuen Angebot."
-          }
-          disabled={busy}
-          onChange={(e) => {
-            setMessage(e.target.value);
-            setConfirmed(false);
-          }}
-        />
-        {!hideStartOptions && !jobs.length && !message && (
-          <div className="actions studio-start-options">
-            {[
-              ["TEXT", "Text erstellen", "Ich möchte einen Text erstellen."],
-              ["EDIT", "Bild bearbeiten", ""],
-              ["VIDEO", "Video planen", "Ich möchte ein Video planen."],
-            ].map(([intent, label, prompt]) => (
-              <button
-                type="button"
-                className="secondary"
-                key={intent}
-                disabled={busy}
-                onClick={() => {
-                  setMediaIntent(intent as "TEXT" | "EDIT" | "VIDEO");
-                  setMessage(prompt);
-                  setConfirmed(false);
-                  document.getElementById("studio-chat-message")?.focus();
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        {!editingImage && submission}
-        <details open={editingImage}>
-          <summary>Weitere Auftragsoptionen</summary>
-          <label htmlFor="studio-chat-intent">Auftrag</label>
-          <select
-            id="studio-chat-intent"
-            value={mediaIntent}
-            disabled={busy}
-            onChange={(e) => {
-              setMediaIntent(
-                e.target.value as "TEXT" | "IMAGE" | "VIDEO" | "EDIT",
-              );
-              setConfirmed(false);
-              setReplyToJobId("");
-            }}
-          >
-            <option value="TEXT">Gespräch / Text</option>
-            <option value="EDIT">Bild bearbeiten · direkt ausführen</option>
-            <option value="IMAGE">Bildidee vorbereiten</option>
-            <option value="VIDEO">Videoauftrag vorbereiten</option>
-          </select>
-          {editingImage && (
-            <p>
-              Wähle genau ein Ausgangsbild und beschreibe die gewünschte
-              Änderung. Zum Beispiel: «Schatten aufhellen und den Hund
-              hervorheben». Nur Bild, Anweisung und gegebenenfalls der oben
-              ausgewählte Vorschlag werden für diese Bearbeitung übermittelt.
-            </p>
-          )}
-          {editingImage && !!seriesId && (
-            <label>
-              Zielbeitrag
-              <select
-                value={
-                  contentId ||
-                  state.series.find((s) => s.id === seriesId)?.contents[0]
-                    ?.id ||
-                  ""
-                }
-                disabled={busy}
-                onChange={(e) => {
-                  setContentId(e.target.value);
-                  setConfirmed(false);
-                }}
-              >
-                {state.series
-                  .find((s) => s.id === seriesId)
-                  ?.contents.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-        </details>
-        {(referenceCount > 0 || editingImage) && (
-          <p>
-            Bildreferenzen: {referenceCount}/{referenceLimit}
-          </p>
-        )}
-        {editingImage && referenceCount !== 1 && (
-          <p role="status">
-            Für die Bearbeitung genau ein Bild auswählen. Entferne
-            gegebenenfalls zusätzliche Referenzen.
-          </p>
-        )}
-        <details
-          open={editingImage || referenceCount > 0}
-          className="studio-image-sources"
-        >
-          <summary>Bild hinzufügen oder auswählen</summary>
-          <fieldset disabled={busy || !storageReady}>
-            <legend>Bild vom Gerät · Computer, iPad oder Smartphone</legend>
-            <p>
-              Direkt aus Fotos oder Dateien wählen. JPEG, PNG und WebP bis 8 MB
-              / 20 Megapixel. HEIC bitte zuvor als JPEG exportieren.
-            </p>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={uploadRights}
-                onChange={(e) => setUploadRights(e.target.checked)}
-              />
-              Ich darf das hochgeladene Bild verwenden und in der Bibliothek
-              speichern.
-            </label>
-            <label>
-              Bild hochladen (JPEG, PNG oder WebP, maximal 8 MB)
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={!uploadRights || referenceCount >= referenceLimit}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) void uploadImage(file);
-                }}
-              />
-            </label>
-          </fieldset>
-          <fieldset disabled={busy || !storageReady}>
-            <legend>Bilder aus der Bibliothek</legend>
-            {!storageReady && (
-              <p>
-                Der Speicher für Uploads ist noch nicht eingerichtet. Bilder aus
-                Google Drive kannst du oben auswählen.
-              </p>
-            )}
-            {images.length === 0 && <p>Noch keine Bilder in der Bibliothek.</p>}
-            <label>
-              Bilder suchen
-              <input
-                type="search"
-                value={imageQuery}
-                onChange={(e) => setImageQuery(e.target.value)}
-                placeholder="Name eingeben …"
-              />
-            </label>
-            <div className="studio-image-grid">
-              {images.map((a) => (
-                <label
-                  className="studio-image-choice"
-                  key={a.id}
-                  data-selected={referenceIds.includes(a.id)}
-                >
-                  <input
-                    type="checkbox"
-                    checked={referenceIds.includes(a.id)}
-                    aria-label={a.name}
-                    disabled={
-                      !referenceIds.includes(a.id) &&
-                      referenceCount >= referenceLimit
-                    }
-                    onChange={(e) => {
-                      setReferenceIds(
-                        e.target.checked
-                          ? [...referenceIds, a.id]
-                          : referenceIds.filter((id) => id !== a.id),
-                      );
-                      setConfirmed(false);
-                    }}
-                  />
-                  <StudioImage id={a.id} name={a.name} thumbnail />
-                  <span>{a.name}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <DriveImagePicker
-            selected={driveImages}
-            remaining={Math.max(0, referenceLimit - referenceCount)}
-            disabled={busy}
-            recipient={editingImage ? "OpenAI" : textRecipient(state.config)}
-            onChange={(files) => {
-              setDriveImages(files);
-              setConfirmed(false);
-            }}
-          />
-          {editingImage && driveImages.length > 0 && (
-            <p>
-              Das ausgewählte Drive-Bild wird für den Vorher/Nachher-Vergleich
-              zusätzlich privat in der Bibliothek gespeichert.
-            </p>
-          )}
-        </details>
-        {editingImage && submission}
-      </form>
+    </>
+  );
+  const background = (
+    <>
       <StudioKnowledge
         state={state}
         customerId={activeCustomerId}
@@ -1223,6 +753,724 @@ export default function StudioChat({
           übermittelt. Die Bildauswahl bleibt bestehen, bis du sie entfernst.
         </p>
       </details>
+    </>
+  );
+  const orderOptions = (
+    <details open={split ? undefined : editingImage}>
+      <summary>Weitere Auftragsoptionen</summary>
+      <label htmlFor="studio-chat-intent">Auftrag</label>
+      <select
+        id="studio-chat-intent"
+        value={mediaIntent}
+        disabled={busy}
+        onChange={(e) => {
+          setMediaIntent(e.target.value as "TEXT" | "IMAGE" | "VIDEO" | "EDIT");
+          setConfirmed(false);
+          setReplyToJobId("");
+        }}
+      >
+        <option value="TEXT">Gespräch / Text</option>
+        <option value="EDIT">Bild bearbeiten · direkt ausführen</option>
+        <option value="IMAGE">Bildidee vorbereiten</option>
+        <option value="VIDEO">Videoauftrag vorbereiten</option>
+      </select>
+      {editingImage && (
+        <p>
+          Wähle genau ein Ausgangsbild und beschreibe die gewünschte Änderung.
+          Zum Beispiel: «Schatten aufhellen und den Hund hervorheben». Nur Bild,
+          Anweisung und gegebenenfalls der oben ausgewählte Vorschlag werden für
+          diese Bearbeitung übermittelt.
+        </p>
+      )}
+      {editingImage && !!seriesId && (
+        <label>
+          Zielbeitrag
+          <select
+            value={
+              contentId ||
+              state.series.find((s) => s.id === seriesId)?.contents[0]?.id ||
+              ""
+            }
+            disabled={busy}
+            onChange={(e) => {
+              setContentId(e.target.value);
+              setConfirmed(false);
+            }}
+          >
+            {state.series
+              .find((s) => s.id === seriesId)
+              ?.contents.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+    </details>
+  );
+  const variants = imageResults.length > 1 && (
+    <div className="studio-variants" role="group" aria-label="Bildergebnisse">
+      {imageResults
+        .slice()
+        .reverse()
+        .map((job, index) => (
+          <button
+            key={job.id}
+            type="button"
+            className="secondary"
+            aria-pressed={job === focused}
+            aria-label={`Bildergebnis ${imageResults.length - index} anzeigen`}
+            onClick={() => setFocusId(job.id)}
+          >
+            <StudioImage
+              id={(job.result as { assetId: string }).assetId}
+              name={`Bildergebnis ${imageResults.length - index}`}
+              thumbnail
+            />
+          </button>
+        ))}
+    </div>
+  );
+  const renderJob = (j: (typeof jobs)[number]) => {
+    const input = j.input as {
+      editTargetId?: string;
+      replyTo?: { reply: string };
+      assistant?: {
+        organization: { name: string; revision: number };
+        user: { name: string };
+        customer?: { name: string } | null;
+        projectMemory: { id: string; title: string }[];
+      };
+      request?: {
+        message?: string;
+        mediaIntent?: "IMAGE" | "VIDEO";
+        referenceIds?: string[];
+        photoEdit?: boolean;
+      };
+      driveSelection?: { files: SelectedDriveImage[] };
+    };
+    const result = j.result as {
+      reply?: string;
+      assetId?: string;
+      sourceAssetIds?: string[];
+    } | null;
+    const canExecuteImage =
+      input.request?.mediaIntent !== "VIDEO" &&
+      (input.request?.referenceIds?.length || 0) +
+        (input.driveSelection?.files.length || 0) ===
+        1;
+    const ask = (
+      <>
+        <p>
+          <strong>
+            Du
+            {input.request?.photoEdit
+              ? " · Bildbearbeitung"
+              : input.request?.mediaIntent
+                ? ` · ${input.request.mediaIntent === "IMAGE" ? "Bildauftrag" : "Videoauftrag"}`
+                : ""}
+          </strong>
+        </p>
+        <p className="studio-chat-message">{input.request?.message}</p>
+      </>
+    );
+    const beforeImage = (
+      <figure>
+        <figcaption>Vorher · Ausgangsbild</figcaption>
+        {result?.sourceAssetIds?.[0] && (
+          <img
+            alt="Ausgangsbild vor der Bearbeitung"
+            src={`/api/studio/assets/${result?.sourceAssetIds[0]}`}
+          />
+        )}
+      </figure>
+    );
+    const photoNote = (
+      <p>
+        Original und Ergebnis sind separat in der Bibliothek gespeichert. Prüfe
+        auch Details und Personen; generative Bearbeitung kann sie verändern.
+      </p>
+    );
+    const context = (
+      <>
+        {input.assistant && (
+          <details>
+            <summary>Verwendetes Firmen- & Projektwissen</summary>
+            <p>
+              {input.assistant.customer?.name ||
+                input.assistant.organization.name}{" "}
+              · {input.assistant.user.name} · Markenprofil V
+              {input.assistant.organization.revision}
+            </p>
+            {input.assistant.projectMemory.length ? (
+              <ul>
+                {input.assistant.projectMemory.map((project) => (
+                  <li key={project.id}>{project.title}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>Keine anderen Projekte verwendet.</p>
+            )}
+          </details>
+        )}
+        {input.replyTo && (
+          <details>
+            <summary>Bezug: ausgewählter Claude-Vorschlag</summary>
+            <p className="studio-chat-message">
+              {readableReply(input.replyTo.reply)}
+            </p>
+          </details>
+        )}
+        {!!input.request?.referenceIds?.length && (
+          <div className="studio-image-grid" aria-label="Verwendete Bilder">
+            {input.request.referenceIds.map((id) => (
+              <StudioImage
+                key={id}
+                id={id}
+                name={
+                  state.assets.find((a) => a.id === id)?.name || "Bildreferenz"
+                }
+                thumbnail
+              />
+            ))}
+          </div>
+        )}
+        {!!input.driveSelection?.files.length && (
+          <div
+            className="studio-image-grid"
+            role="group"
+            aria-label="Verwendete Drive-Bilder"
+          >
+            {input.driveSelection.files.map((file) => (
+              <figure key={file.id}>
+                <DrivePreview file={file} />
+                <figcaption>{file.name}</figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+      </>
+    );
+    return (
+      <article key={j.id}>
+        {!split && ask}
+        {!split && context}
+        {!split && (
+          <p>
+            <strong>Claude</strong>
+          </p>
+        )}
+        {!(split && result?.assetId) && (
+          <p className="studio-chat-message studio-answer">
+            {result?.assetId
+              ? "Bearbeitetes Bild bereit. Vergleiche es mit dem Ausgangsbild."
+              : (result?.reply ? readableReply(result.reply) : "") ||
+                (j.error ? studioError(j.error) : "") ||
+                (j.status === "QUEUED"
+                  ? "Auftrag wartet auf Start. Siehe KI-Aufträge unten."
+                  : j.status === "RUNNING"
+                    ? "Antwort wird erstellt …"
+                    : "Keine Antwort verfügbar.")}
+          </p>
+        )}
+        {j.status === "SUCCEEDED" && j.kind === "CHAT" && result?.reply && (
+          <div className="actions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => continueFrom(j, false)}
+            >
+              Darauf antworten
+            </button>
+            {canExecuteImage && (
+              <button
+                type="button"
+                disabled={busy || !storageReady || !state.config.connected}
+                onClick={() => continueFrom(j, true)}
+              >
+                Vorschlag am Bild ausführen
+              </button>
+            )}
+          </div>
+        )}
+        {result?.assetId && input.request?.photoEdit && (
+          <div className="studio-photo-result">
+            <div className="studio-fields">
+              {!split && beforeImage}
+              <figure>
+                <figcaption className={split ? "sr-only" : undefined}>
+                  Nachher · KI-Bearbeitung
+                </figcaption>
+                <img
+                  alt="Ergebnis der Bildbearbeitung"
+                  src={`/api/studio/assets/${result.assetId}`}
+                />
+              </figure>
+            </div>
+            {split && j === focused && variants}
+            {!split && photoNote}
+            <div className="actions">
+              <a href={`/api/studio/assets/${result.assetId}?download`}>
+                Herunterladen
+              </a>
+              {j.status === "SUCCEEDED" && (
+                <button
+                  type="button"
+                  className="studio-adopt"
+                  disabled={busy || hasUnsavedContent}
+                  onClick={() => void applyImage(j.id)}
+                >
+                  Übernehmen
+                </button>
+              )}
+              {j.status === "APPLIED" && (
+                <span>Als neue Entwurfsversion übernommen.</span>
+              )}
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setReferenceIds([result.assetId!]);
+                  setContentId(input.editTargetId || "");
+                  setDriveImages([]);
+                  setMediaIntent("EDIT");
+                  setReplyToJobId("");
+                  setMessage("");
+                  setConfirmed(false);
+                  setView("order");
+                  requestAnimationFrame(() =>
+                    document.getElementById("studio-chat-message")?.focus(),
+                  );
+                }}
+              >
+                Weiter bearbeiten
+              </button>
+            </div>
+            {hasUnsavedContent && (
+              <p>
+                Speichere zuerst deine offenen Änderungen im Beitragseditor.
+              </p>
+            )}
+          </div>
+        )}
+        {j.status === "SUCCEEDED" &&
+          input.request?.mediaIntent &&
+          !canExecuteImage &&
+          result?.reply && (
+            <div className="studio-chat-handoff">
+              <button type="button" onClick={() => void copyForChatGPT(j)}>
+                Auftrag für ChatGPT kopieren
+              </button>
+              <a
+                href="https://chatgpt.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                ChatGPT öffnen ↗
+              </a>
+              {copiedJob === j.id && (
+                <span role="status">Kopiert. In ChatGPT einfügen.</span>
+              )}
+            </div>
+          )}
+        {split && (
+          <div className="studio-chat-context">
+            {ask}
+            {result?.assetId && beforeImage}
+            {result?.assetId && photoNote}
+            {context}
+          </div>
+        )}
+      </article>
+    );
+  };
+  const transcript = (
+    <div
+      className="studio-chat-transcript"
+      hidden={!split && !jobs.length}
+      role="log"
+      aria-label="Gespräch mit Claude"
+      aria-live="polite"
+    >
+      {!split && jobs.map(renderJob)}
+      {split && !focused && (
+        <div className="studio-empty-preview">
+          <Icon name="picture" size={48} />
+          <p>Hier erscheint dein Ergebnis.</p>
+        </div>
+      )}
+      {split && focused && renderJob(focused)}
+      {split && earlier.length > 0 && (
+        <details className="studio-earlier">
+          <summary>Bisheriges Gespräch ({earlier.length})</summary>
+          {earlier.map(renderJob)}
+        </details>
+      )}
+    </div>
+  );
+  return (
+    <section
+      className={split ? "studio-chat studio-chat-split" : "studio-chat"}
+      data-view={split ? view : undefined}
+      aria-labelledby="studio-chat-heading"
+    >
+      {split && (
+        <div className="view-switch" role="group" aria-label="Ansicht wählen">
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={view === "order"}
+            onClick={() => setView("order")}
+          >
+            Auftrag
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={view === "result"}
+            onClick={() => setView("result")}
+          >
+            Vorschau{jobs.length ? ` (${jobs.length})` : ""}
+          </button>
+        </div>
+      )}
+      <div className="studio-chat-order">
+        <h2 id="studio-chat-heading">
+          {split ? "Dein Auftrag" : "Was möchtest du machen?"}
+        </h2>
+        {!split && (
+          <p>Beschreibe dein Vorhaben. Claude hilft dir Schritt für Schritt.</p>
+        )}
+        {!split && projectOptions}
+        {projectNotice && (
+          <p className="notice" role="status">
+            {projectNotice}
+          </p>
+        )}
+        {!split && transcript}
+        {!state.config.connected && (
+          <p>
+            Claude ist noch nicht verbunden. API-Schlüssel und KI-Aktivierung
+            müssen in der Serverkonfiguration eingerichtet werden.
+          </p>
+        )}
+        {error && <p role="alert">{studioError(error)}</p>}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          {replyToText && (
+            <div
+              role="group"
+              className="studio-chat-reply"
+              aria-label="Ausgewählter Claude-Vorschlag"
+            >
+              <p>
+                <strong>
+                  {editingImage
+                    ? "Diesen Vorschlag am ausgewählten Bild ausführen"
+                    : "Deine Antwort bezieht sich auf diesen Vorschlag"}
+                </strong>
+              </p>
+              <p className="studio-chat-message">
+                {readableReply(replyToText)}
+              </p>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setReplyToJobId("");
+                  setConfirmed(false);
+                }}
+              >
+                Bezug entfernen
+              </button>
+            </div>
+          )}
+          <label
+            htmlFor="studio-chat-message"
+            className={split ? "sr-only" : undefined}
+          >
+            Deine Nachricht
+          </label>
+          <textarea
+            id="studio-chat-message"
+            value={message}
+            maxLength={4000}
+            rows={4}
+            placeholder={
+              replyToJobId
+                ? "Zum Beispiel: Bitte etwas heller und mit weniger Vignette."
+                : split && editingImage
+                  ? "Was soll am Bild anders werden?"
+                  : "Zum Beispiel: Ich brauche einen LinkedIn-Beitrag zu unserem neuen Angebot."
+            }
+            disabled={busy}
+            onChange={(e) => {
+              setMessage(e.target.value);
+              setConfirmed(false);
+            }}
+          />
+          {split && referenceCount > 0 && (
+            <div
+              className="studio-references"
+              role="group"
+              aria-label="Referenz"
+            >
+              <h3>Referenz</h3>
+              <div>
+                {referenceIds.map((id) => {
+                  const name =
+                    state.assets.find((a) => a.id === id)?.name ||
+                    "Bildreferenz";
+                  return (
+                    <figure key={id}>
+                      <StudioImage id={id} name={name} thumbnail />
+                      <button
+                        type="button"
+                        className="quiet"
+                        disabled={busy}
+                        aria-label={`${name} entfernen`}
+                        onClick={() => {
+                          setReferenceIds(referenceIds.filter((x) => x !== id));
+                          setConfirmed(false);
+                        }}
+                      >
+                        Entfernen
+                      </button>
+                    </figure>
+                  );
+                })}
+                {driveImages.map((file) => (
+                  <figure key={file.id}>
+                    <DrivePreview file={file} />
+                    <figcaption>{file.name}</figcaption>
+                    <button
+                      type="button"
+                      className="quiet"
+                      disabled={busy}
+                      aria-label={`${file.name} entfernen`}
+                      onClick={() => {
+                        setDriveImages(
+                          driveImages.filter((x) => x.id !== file.id),
+                        );
+                        setConfirmed(false);
+                      }}
+                    >
+                      Entfernen
+                    </button>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          )}
+          {split && (editingImage || mediaIntent === "TEXT") && (
+            <div
+              className="suggestion-chips"
+              role="group"
+              aria-label="Vorschläge"
+            >
+              <h3>Vorschläge</h3>
+              {(editingImage
+                ? ["Heller", "Anderer Ausschnitt"]
+                : ["Kürzer", "Persönlicher"]
+              ).map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  className="chip"
+                  disabled={busy}
+                  onClick={() => {
+                    setMessage(
+                      (message.trim() ? `${message.trim()}\n${text}` : text) +
+                        ".",
+                    );
+                    setConfirmed(false);
+                  }}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+          {!hideStartOptions && !jobs.length && !message && (
+            <div className="actions studio-start-options">
+              {[
+                ["TEXT", "Text erstellen", "Ich möchte einen Text erstellen."],
+                ["EDIT", "Bild bearbeiten", ""],
+                ["VIDEO", "Video planen", "Ich möchte ein Video planen."],
+              ].map(([intent, label, prompt]) => (
+                <button
+                  type="button"
+                  className="secondary"
+                  key={intent}
+                  disabled={busy}
+                  onClick={() => {
+                    setMediaIntent(intent as "TEXT" | "EDIT" | "VIDEO");
+                    setMessage(prompt);
+                    setConfirmed(false);
+                    document.getElementById("studio-chat-message")?.focus();
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!editingImage && submission}
+          {!split && orderOptions}
+          {(referenceCount > 0 || (editingImage && !split)) && (
+            <p className={split ? "muted studio-reference-count" : undefined}>
+              Bildreferenzen: {referenceCount}/{referenceLimit}
+            </p>
+          )}
+          {editingImage && referenceCount !== 1 && (
+            <p role="status">
+              {split && referenceCount === 0
+                ? "Wähle ein Bild, das du ändern möchtest."
+                : "Für die Bearbeitung genau ein Bild auswählen. Entferne gegebenenfalls zusätzliche Referenzen."}
+            </p>
+          )}
+          <details
+            open={
+              split
+                ? editingImage && referenceCount === 0
+                : editingImage || referenceCount > 0
+            }
+            className="studio-image-sources"
+          >
+            <summary>Bild hinzufügen oder auswählen</summary>
+            <fieldset disabled={busy || !storageReady}>
+              <legend>Bild vom Gerät · Computer, iPad oder Smartphone</legend>
+              <p>
+                Direkt aus Fotos oder Dateien wählen. JPEG, PNG und WebP bis 8
+                MB / 20 Megapixel. HEIC bitte zuvor als JPEG exportieren.
+              </p>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={uploadRights}
+                  onChange={(e) => setUploadRights(e.target.checked)}
+                />
+                Ich darf das hochgeladene Bild verwenden und in der Bibliothek
+                speichern.
+              </label>
+              <label>
+                Bild hochladen (JPEG, PNG oder WebP, maximal 8 MB)
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={!uploadRights || referenceCount >= referenceLimit}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void uploadImage(file);
+                  }}
+                />
+              </label>
+            </fieldset>
+            <fieldset disabled={busy || !storageReady}>
+              <legend>Bilder aus der Bibliothek</legend>
+              {!storageReady && (
+                <p>
+                  Der Speicher für Uploads ist noch nicht eingerichtet. Bilder
+                  aus Google Drive kannst du oben auswählen.
+                </p>
+              )}
+              {images.length === 0 && (
+                <p>Noch keine Bilder in der Bibliothek.</p>
+              )}
+              <label>
+                Bilder suchen
+                <input
+                  type="search"
+                  value={imageQuery}
+                  onChange={(e) => setImageQuery(e.target.value)}
+                  placeholder="Name eingeben …"
+                />
+              </label>
+              <div className="studio-image-grid">
+                {images.map((a) => (
+                  <label
+                    className="studio-image-choice"
+                    key={a.id}
+                    data-selected={referenceIds.includes(a.id)}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={referenceIds.includes(a.id)}
+                      aria-label={a.name}
+                      disabled={
+                        !referenceIds.includes(a.id) &&
+                        referenceCount >= referenceLimit
+                      }
+                      onChange={(e) => {
+                        setReferenceIds(
+                          e.target.checked
+                            ? [...referenceIds, a.id]
+                            : referenceIds.filter((id) => id !== a.id),
+                        );
+                        setConfirmed(false);
+                      }}
+                    />
+                    <StudioImage id={a.id} name={a.name} thumbnail />
+                    <span>{a.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <DriveImagePicker
+              selected={driveImages}
+              remaining={Math.max(0, referenceLimit - referenceCount)}
+              disabled={busy}
+              recipient={editingImage ? "OpenAI" : textRecipient(state.config)}
+              onChange={(files) => {
+                setDriveImages(files);
+                setConfirmed(false);
+              }}
+            />
+            {editingImage && driveImages.length > 0 && (
+              <p>
+                Das ausgewählte Drive-Bild wird für den Vorher/Nachher-Vergleich
+                zusätzlich privat in der Bibliothek gespeichert.
+              </p>
+            )}
+          </details>
+          {editingImage && submission}
+          {split && orderOptions}
+        </form>
+        {!split && background}
+        {split && (
+          <details className="studio-more">
+            <summary>
+              {activeSeries
+                ? `Projekt: ${activeSeries.title}`
+                : "Projekt, Kampagne und Gespräch"}
+            </summary>
+            {projectOptions}
+            {background}
+          </details>
+        )}
+      </div>
+      {split && (
+        <div className="studio-chat-result">
+          <div className="studio-result-head">
+            <h2>Deine Vorschau</h2>
+            {focused && ["SUCCEEDED", "APPLIED"].includes(focused.status) && (
+              <p>
+                <Icon name="check" size={18} /> Gespeichert
+              </p>
+            )}
+          </div>
+          {transcript}
+        </div>
+      )}
     </section>
   );
 }

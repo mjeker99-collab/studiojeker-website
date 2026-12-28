@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { checkout } from "./mail-checkout-helper";
 import { openAcquisitionTools } from "./open-acquisition-tools";
 import { test, expect } from "@playwright/test";
@@ -86,6 +87,7 @@ for (const allBlocked of [false, true]) {
         }),
       ).toBeVisible();
       await page.reload();
+      await openMenu(page);
       await page.getByRole("button", { name: /^Akquise$/ }).click();
       await openAcquisitionTools(page, "Mails");
       await expect(
@@ -182,6 +184,7 @@ test("99 ready mails proceed with one incomplete contact, without releasing the 
     });
   });
   await page.reload();
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   await openAcquisitionTools(page, "Mails");
   // The KMU-first default is 25. Explicitly select all 100 for this

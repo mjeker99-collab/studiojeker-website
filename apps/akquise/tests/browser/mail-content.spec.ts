@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { test, expect, type Page } from "@playwright/test";
 import { openAcquisitionTools } from "./open-acquisition-tools";
 
@@ -174,6 +175,7 @@ async function setup(
     });
   });
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   await openAcquisitionTools(page, "Mails");
   return { sent, previews, settingsCalls };

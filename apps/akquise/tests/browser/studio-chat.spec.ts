@@ -1,4 +1,4 @@
-import { openWorkspace } from "./open-workspace";
+import { openProjects, openWorkspace } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { browserCredentials } from "./credentials";
@@ -16,7 +16,7 @@ test("Content chat is accessible on iPad and phone and disabled without provider
     await page.setViewportSize({ width, height: 900 });
     await page.getByLabel("Deine Nachricht", { exact: true }).fill("");
     await expect(
-      page.getByRole("heading", { name: "Was möchtest du machen?" }),
+      page.getByRole("heading", { name: "Dein Auftrag" }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Neues Briefing", exact: true }),
@@ -42,6 +42,7 @@ test("Content chat is accessible on iPad and phone and disabled without provider
       ),
     ).toBe(true);
   }
+  await openProjects(page);
   await page
     .getByText("Was Claude über dich und die Firma weiss", { exact: true })
     .click();
@@ -58,6 +59,7 @@ test("Content chat is accessible on iPad and phone and disabled without provider
   ).toContainText("Deine Vorgaben sind gespeichert");
   await page.reload();
   await openWorkspace(page, "Content-Studio");
+  await openProjects(page);
   await page
     .getByText("Was Claude über dich und die Firma weiss", { exact: true })
     .click();
