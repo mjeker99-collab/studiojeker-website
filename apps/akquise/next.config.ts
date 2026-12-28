@@ -9,7 +9,7 @@ const config: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: root,
   turbopack: { root },
-  serverExternalPackages: ["exceljs", "sharp", "archiver"],
+  serverExternalPackages: ["exceljs", "sharp", "archiver", "pdfkit", "swissqrbill"],
   outputFileTracingIncludes: { "/*": ["./brand/**"] },
   async headers() {
     return [

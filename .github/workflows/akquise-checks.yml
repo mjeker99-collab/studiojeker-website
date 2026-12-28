@@ -35,6 +35,8 @@ jobs:
       ENABLE_EMAIL_SENDING: 'false'
       MAIL_MODE: disabled
       SMTP_CONFIGURATION_CONFIRMED: 'false'
+      # Nur in dieser Wegwerf-Umgebung; in der Produktion bleibt das Modul aus.
+      FINANCE_MODULE_ENABLED: 'true'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4

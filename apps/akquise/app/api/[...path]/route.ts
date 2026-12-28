@@ -122,6 +122,7 @@ import {
   setGptShare,
   setGptWriteGrant,
 } from "@/lib/gpt-connector/settings";
+import { financeRole } from "@/lib/finance/context";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const draftSchema = z
@@ -688,6 +689,7 @@ async function handler(
         audits,
         users,
         externalSending: readMailConfig().smtpAllowed,
+        finance: await financeRole(user.id),
         mailMode: readMailConfig().mode,
         smtpPort: readMailConfig().port || null,
         smtpSecure: readMailConfig().secure,

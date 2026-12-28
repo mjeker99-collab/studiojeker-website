@@ -18,7 +18,7 @@ COPY prisma ./prisma
 COPY lib ./lib
 COPY templates ./templates
 COPY brand ./brand
-COPY scripts/create-user.ts scripts/reset-password.ts scripts/data-inventory.ts ./scripts/
+COPY scripts/create-user.ts scripts/reset-password.ts scripts/data-inventory.ts scripts/finance-access.ts ./scripts/
 RUN npx --no-install prisma generate
 ENV NODE_ENV=production
 USER node

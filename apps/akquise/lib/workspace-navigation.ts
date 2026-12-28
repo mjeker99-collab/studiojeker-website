@@ -36,6 +36,18 @@ export const workspaceGroups = [
   },
   { label: "Kalender", sections: [{ section: "Kalender", label: "Kalender" }] },
 ];
+/** Nur sichtbar, wenn der Server der angemeldeten Person eine Finanzrolle gibt. */
+export const financeGroup = {
+  label: "Aufträge & Finanzen",
+  sections: [
+    { section: "Finanzübersicht", label: "Übersicht" },
+    { section: "Offerten", label: "Offerten" },
+    { section: "Aufträge", label: "Aufträge" },
+    { section: "Rechnungen", label: "Rechnungen" },
+    { section: "Offene Posten", label: "Offene Posten" },
+    { section: "Stammdaten", label: "Stammdaten" },
+  ],
+};
 export function workspaceGroup(section: string) {
   const normalized = [
     "Kontakte/Akquise",
@@ -44,7 +56,7 @@ export function workspaceGroup(section: string) {
   ].includes(section)
     ? "Mail-Studio"
     : section;
-  return workspaceGroups.find((group) =>
+  return [...workspaceGroups, financeGroup].find((group) =>
     group.sections.some((item) => item.section === normalized),
   );
 }
