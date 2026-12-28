@@ -542,44 +542,42 @@ export default function App() {
             <br />
             Bewusste Freigaben.
           </h1>
-          <p className="muted">Geschützter Zugang zu StudioONE.</p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              action(
-                () =>
-                  post("login", {
-                    email: f.get("email"),
-                    password: f.get("password"),
-                  }),
-                "Angemeldet.",
-              );
-            }}
-          >
-            <label>
-              E-Mail
-              <input
-                name="email"
-                type="email"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label>
-              Passwort
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                maxLength={256}
-                required
-              />
-            </label>
-            <button disabled={busy}>
-              Sicher anmelden <span>↗</span>
-            </button>
-          </form>
+          <p className="muted">
+            Testversion «Aufträge &amp; Finanzen» mit erfundenen Daten. Wähle
+            eine Testperson. Nach einer Pause beginnen die Daten neu.
+          </p>
+          <div className="actions" style={{ display: "grid" }}>
+            {(
+              [
+                ["leitung", "Lea: Finanzverantwortung"],
+                ["bearbeitung", "Ben: Bearbeiten"],
+                ["lesen", "Lina: nur Lesen"],
+                ["ohne", "Otto: ohne Finanzzugriff"],
+                ["andere", "Anja: andere Firma"],
+              ] as const
+            ).map(([person, label], i) => (
+              <button
+                key={person}
+                type="button"
+                className={i ? "secondary" : ""}
+                disabled={busy}
+                onClick={() =>
+                  action(async () => {
+                    const link = new URLSearchParams(location.hash.slice(1)).get("zugang");
+                    if (link) sessionStorage.setItem("finanz-test", link);
+                    const r = await fetch("/api/finanz-test", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ person, key: link || sessionStorage.getItem("finanz-test") || "" }),
+                    });
+                    if (!r.ok) throw new Error((await r.json()).error);
+                  }, `Angemeldet als ${label}.`)
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {error && (
             <p role="alert" className="error">
               {error}
