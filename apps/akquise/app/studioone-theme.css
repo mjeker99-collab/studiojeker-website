@@ -312,3 +312,20 @@ html body .studio-references figcaption, html body .studio-image-grid figcaption
 html body .studio-image-grid figure { margin: 0; min-width: 0; }
 html body .studio-references figure > img, html body .studio-image-grid figure > img { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: 8px; }
 html body .studio-chat-context .studio-image-grid figure > img { height: 72px; }
+
+/* Content-Studio on tablets and low windows: result, variants and "Übernehmen" fit on one screen */
+@media (min-width: 701px) and (max-width: 1024px), (min-width: 1025px) and (max-height: 900px) {
+  html body .shell .content:has(.studio-chat-split) { padding-top: 16px; }
+  html body .shell .content:has(.studio-chat-split) .page-heading { margin-bottom: 12px; }
+  html body .studio-task-picker { margin-bottom: 12px; }
+  html body .studio-task-variants { margin-top: 8px; }
+  html body :is(.studio-chat-order, .studio-chat-result) { padding: 16px; }
+  html body .studio-result-head { margin-bottom: 12px; }
+  html body .studio-variants { margin: 12px 0; }
+  html body .studio-chat-result .studio-photo-result figure img { width: 100%; max-height: clamp(220px, calc(100dvh - 540px), 520px); object-fit: contain; background: var(--work); }
+}
+@media (max-width: 1024px) {
+  html body .view-switch { margin-bottom: 12px; }
+  /* The kind of picture task belongs to the request, not to the result */
+  html body .content:has(.studio-chat-split[data-view="result"]) .studio-task-variants { display: none; }
+}
