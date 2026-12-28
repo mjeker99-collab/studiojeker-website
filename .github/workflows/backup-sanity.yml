@@ -1,7 +1,7 @@
 # One-off backup requested by Martin; no recurring schedule.
 # Setup: GitHub Settings > Secrets and variables > Actions:
 # - SANITY_BACKUP_TOKEN: project Viewer token with read access to all documents.
-#   Falls back to SANITY_AUTH_TOKEN if the dedicated backup token is absent.
+#   No fallback: the deploy token must never be used for backups.
 # - SANITY_BACKUP_PASSPHRASE: strong random password (>=24 characters, one line).
 # Keep the passphrase separately in a password manager; losing it makes backups unusable.
 # Download the artifact before its 30-day expiry and keep an independent copy.
@@ -38,7 +38,7 @@ jobs:
     steps:
       - name: Check required secrets before accessing content
         env:
-          SANITY_AUTH_TOKEN: ${{ secrets.SANITY_BACKUP_TOKEN || secrets.SANITY_AUTH_TOKEN }}
+          SANITY_AUTH_TOKEN: ${{ secrets.SANITY_BACKUP_TOKEN }}
           SANITY_BACKUP_PASSPHRASE: ${{ secrets.SANITY_BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
@@ -67,7 +67,7 @@ jobs:
 
       - name: Export, encrypt and verify backup
         env:
-          SANITY_AUTH_TOKEN: ${{ secrets.SANITY_BACKUP_TOKEN || secrets.SANITY_AUTH_TOKEN }}
+          SANITY_AUTH_TOKEN: ${{ secrets.SANITY_BACKUP_TOKEN }}
           SANITY_BACKUP_PASSPHRASE: ${{ secrets.SANITY_BACKUP_PASSPHRASE }}
           SANITY_CLI_TELEMETRY_DISABLED: "1"
           CI: "true"
