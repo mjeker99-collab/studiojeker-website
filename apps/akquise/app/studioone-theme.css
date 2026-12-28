@@ -324,6 +324,9 @@ html body .studio-chat-context .studio-image-grid figure > img { height: 72px; }
   html body .studio-variants { margin: 12px 0; }
   html body .studio-chat-result .studio-photo-result figure img { width: 100%; max-height: clamp(220px, calc(100dvh - 540px), 520px); object-fit: contain; background: var(--work); }
 }
+@media (min-width: 701px) and (max-width: 1024px) {
+  html body .studio-chat-result .studio-photo-result figure img { max-height: clamp(220px, calc(100dvh - 640px), 520px); }
+}
 @media (max-width: 1024px) {
   html body .view-switch { margin-bottom: 12px; }
   /* The kind of picture task belongs to the request, not to the result */
