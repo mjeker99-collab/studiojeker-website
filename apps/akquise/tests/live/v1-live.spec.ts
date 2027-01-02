@@ -35,11 +35,15 @@ async function shot(page: Page, name: string, full = true) {
   await page.screenshot({ path: `${shots}/${name}.jpg`, type: "jpeg", quality: 62, fullPage: full });
 }
 async function favoritesReset(page: Page) {
-  const r = await page.request.post("/api/me/preferences", {
-    data: { favorites: ["akquise.mails", "pub.newsletter", "pub.website"] },
-    headers: { origin: new URL(page.url()).origin },
+  const result = await page.evaluate(async () => {
+    const r = await fetch("/api/me/preferences", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ favorites: ["akquise.mails", "pub.newsletter", "pub.website"] }),
+    });
+    return r.status;
   });
-  expect(r.ok()).toBeTruthy();
+  expect(result).toBe(200);
 }
 const studios: [string, string][] = [
   ["Marketing Studio", "Was wollen wir erreichen?"],
