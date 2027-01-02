@@ -39,7 +39,7 @@ async function favoritesReset(page: Page) {
     const r = await fetch("/api/me/preferences", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ favorites: ["akquise.mails", "pub.newsletter", "pub.website"] }),
+      body: JSON.stringify({ favorites: ["akquise.mails", "pub.newsletter", "pub.website"], at: Date.now() }),
     });
     return r.status;
   });
