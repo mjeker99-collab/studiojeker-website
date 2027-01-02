@@ -54,7 +54,7 @@ for (const [name, width, height] of [
     for (const [i, [label, question]] of studios.entries()) {
       await (await nav(page)).getByRole("button", { name: label, exact: true }).click();
       await expect.soft(page.getByRole("heading", { level: 1, name: question })).toBeVisible();
-      await page.waitForLoadState("networkidle").catch(() => {});
+      await page.waitForTimeout(800);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       await shot(page, `${name}-0${i + 1}-${label.split(" ")[0].toLowerCase()}`, width < 1000);
     }
@@ -68,7 +68,7 @@ test("Live: Aufgaben führen direkt zum Ziel", async ({ page }) => {
   await enter(page);
   await page.getByRole("button", { name: /fällige Wiedervorlage/ }).click();
   await expect.soft(page.getByRole("heading", { level: 1, name: "Wie gewinnen und betreuen wir Kunden?" })).toBeVisible();
-  await expect.soft(page.getByText("Muster Stiftung").first()).toBeVisible();
+  await expect.soft(page.locator("main").getByText("Muster Stiftung").filter({ hasNot: page.locator("option") }).locator("visible=true").first()).toBeVisible();
   await shot(page, "flow-wiedervorlage", false);
   await (await nav(page)).getByRole("button", { name: "Cockpit", exact: true }).click();
   await page.locator(".v1-recent li", { hasText: "Beispiel: Sichtbar ins neue Jahr" })
