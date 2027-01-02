@@ -36,15 +36,18 @@ function groupToggle(nav: Locator, label: string) {
     .getByRole("button", { name: label, exact: true });
 }
 /** Öffnet eine Gruppe (falls zu) und wählt einen Eintrag. */
-async function go(page: Page, group: string, item: string | RegExp) {
+async function go(page: Page, group: string, item: string) {
   const nav = await openNav(page);
   const toggle = groupToggle(nav, group);
   if ((await toggle.getAttribute("aria-expanded")) !== "true")
     await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await nav
-    .locator(".v1-nav-group[data-open] .v1-nav-sub")
-    .getByRole("button", { name: item, exact: typeof item === "string" })
+    .locator(".v1-nav-group[data-open] .v1-nav-sub .v1-nav-row")
+    .filter({
+      has: page.locator(".v1-nav-text").getByText(item, { exact: true }),
+    })
+    .locator(".v1-nav-link")
     .click();
 }
 async function activeLinks(page: Page) {
@@ -199,7 +202,7 @@ for (const [name, width, height] of sizes) {
     );
     expect(await activeLinks(page)).toBe(1);
 
-    await go(page, "Business", /^Offerten/);
+    await go(page, "Business", "Offerten");
     await expect(
       page.getByRole("heading", { name: "Offerten ist in Vorbereitung" }),
     ).toBeVisible();
@@ -432,13 +435,7 @@ for (const width of [1440, 820]) {
     await signIn(page);
     for (const group of v1NavGroups) {
       for (const item of group.items) {
-        await go(
-          page,
-          group.label,
-          item.target
-            ? item.label
-            : new RegExp(`^${item.label.replace(/[&]/g, "\\$&")}`),
-        );
+        await go(page, group.label, item.label);
         await expect(page.locator("main h1")).toHaveCount(1);
         expect(await activeLinks(page), `${group.label} › ${item.label}`).toBe(
           1,
