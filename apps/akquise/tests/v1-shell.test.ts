@@ -6,7 +6,9 @@ import {
   cleanFavorites,
   defaultFavorites,
   navItems,
+  v1NavBottom,
   v1NavGroups,
+  v1NavTop,
 } from "../lib/v1-navigation";
 
 const studios = v1Groups.filter((g) => g.studio);
@@ -29,22 +31,47 @@ for (const g of studios)
   assert.match(studioColors[g.studio!.id], /^#[0-9A-F]{6}$/);
 assert.equal(v1Groups[0].label, "Cockpit");
 
-// Navigation Variante B: feste Reihenfolge, eindeutige Kennungen.
+// Navigation D+: feste Reihenfolge, eindeutige Kennungen, kein eigener KI- oder Hilfe-Eintrag.
 assert.deepEqual(
   v1NavGroups.map((g) => g.label),
   [
-    "Kunden & Kontakte",
-    "Projekte",
-    "Organisation",
+    "Kunden & Verkauf",
+    "Projekte & Organisation",
     "Marketing",
     "Content Studio",
     "Publikation",
-    "Akquise",
     "Business",
     "Medienbibliothek",
     "Auswertungen",
   ],
 );
+assert.deepEqual(
+  v1NavGroups.find((g) => g.id === "kunden")!.items.map((i) => i.label),
+  [
+    "Kunden",
+    "Kontakte",
+    "Masterliste",
+    "Leadrecherche",
+    "Akquise-Mails",
+    "Verkaufspipeline",
+    "Versandverlauf",
+  ],
+);
+assert.deepEqual(
+  v1NavGroups.find((g) => g.id === "projekte")!.items.map((i) => i.label),
+  ["Aktive Projekte", "Aufgaben", "Kalender", "Freigaben", "Archiv"],
+);
+assert.deepEqual(
+  v1NavBottom.map((i) => i.label),
+  ["Einstellungen", "Benutzerprofil"],
+);
+for (const item of [...v1NavTop, ...navItems, ...v1NavBottom]) {
+  assert.doesNotMatch(item.label, /StudioONE AI|Favorit|Hilfe|Abmelden/);
+  assert.notEqual(item.target?.section, "Hilfe");
+}
+assert.equal(routeV1Task("Content erstellen"), "Content-Studio");
+assert.equal(routeV1Task("Kampagne planen"), "Kampagnen");
+assert.equal(routeV1Task("Newsletter erstellen"), "Newsletter");
 const ids = navItems.map((i) => i.id);
 assert.equal(new Set(ids).size, ids.length, "Kennungen eindeutig");
 // Jedes verfügbare Ziel ist ein bekannter Arbeitsbereich; die übrigen sind ehrlich «In Vorbereitung».
@@ -83,8 +110,6 @@ for (const section of [
   "Kalender",
   "Aufgaben",
   "Freigaben",
-  "Einstellungen",
-  "Hilfe",
   "Projekte",
   "Analytics",
 ])

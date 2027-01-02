@@ -1,5 +1,5 @@
 /**
- * StudioONE V1 – linke Navigation (Variante B, 02.01.2027).
+ * StudioONE V1 – linke Navigation (Variante D+, 02.01.2027; zuvor Variante B).
  *
  * Getrennt von den sechs Studios (`v1Groups` in workspace-navigation.ts):
  * Die Studios bleiben Kacheln im Cockpit und liefern Leitfrage und Farbe;
@@ -41,8 +41,8 @@ const prep = (text: string) => ({ target: null, prep: text });
 export const v1NavGroups: NavGroup[] = [
   {
     id: "kunden",
-    label: "Kunden & Kontakte",
-    icon: "people",
+    label: "Kunden & Verkauf",
+    icon: "handshake",
     items: [
       {
         id: "kunden.kunden",
@@ -62,11 +62,37 @@ export const v1NavGroups: NavGroup[] = [
         icon: "list",
         target: { section: "Kontakte", scrollTo: "masterliste-werkzeuge" },
       },
+      {
+        id: "akquise.leads",
+        label: "Leadrecherche",
+        icon: "search",
+        target: { section: "Kontakte finden" },
+      },
+      {
+        id: "akquise.mails",
+        label: "Akquise-Mails",
+        icon: "mail",
+        target: { section: "Mail-Studio" },
+      },
+      {
+        id: "akquise.pipeline",
+        label: "Verkaufspipeline",
+        icon: "chart",
+        ...prep(
+          "Leads von «Neuer Lead» bis «Auftrag gewonnen» verfolgen, mit Wiedervorlagen.",
+        ),
+      },
+      {
+        id: "akquise.verlauf",
+        label: "Versandverlauf",
+        icon: "history",
+        target: { section: "Versandhistorie" },
+      },
     ],
   },
   {
     id: "projekte",
-    label: "Projekte",
+    label: "Projekte & Organisation",
     icon: "folder",
     items: [
       {
@@ -75,19 +101,6 @@ export const v1NavGroups: NavGroup[] = [
         icon: "folder",
         target: { section: "Projekte" },
       },
-      {
-        id: "projekte.archiv",
-        label: "Archiv",
-        icon: "history",
-        target: { section: "Projekte", archive: true },
-      },
-    ],
-  },
-  {
-    id: "organisation",
-    label: "Organisation",
-    icon: "tasks",
-    items: [
       {
         id: "org.aufgaben",
         label: "Aufgaben",
@@ -105,6 +118,12 @@ export const v1NavGroups: NavGroup[] = [
         label: "Freigaben",
         icon: "check",
         target: { section: "Freigaben" },
+      },
+      {
+        id: "projekte.archiv",
+        label: "Archiv",
+        icon: "history",
+        target: { section: "Projekte", archive: true },
       },
     ],
   },
@@ -201,40 +220,6 @@ export const v1NavGroups: NavGroup[] = [
         favoriteLabel: "Website",
         icon: "desktop",
         target: { section: "Website" },
-      },
-    ],
-  },
-  {
-    id: "akquise",
-    label: "Akquise",
-    icon: "handshake",
-    items: [
-      {
-        id: "akquise.leads",
-        label: "Leadrecherche",
-        icon: "search",
-        target: { section: "Kontakte finden" },
-      },
-      {
-        id: "akquise.mails",
-        label: "Akquise-Mails",
-        favoriteLabel: "Akquise",
-        icon: "mail",
-        target: { section: "Mail-Studio" },
-      },
-      {
-        id: "akquise.pipeline",
-        label: "Verkaufspipeline",
-        icon: "chart",
-        ...prep(
-          "Leads von «Neuer Lead» bis «Auftrag gewonnen» verfolgen, mit Wiedervorlagen.",
-        ),
-      },
-      {
-        id: "akquise.verlauf",
-        label: "Versandverlauf",
-        icon: "history",
-        target: { section: "Versandhistorie" },
       },
     ],
   },
@@ -345,7 +330,6 @@ export const v1NavBottom: NavItem[] = [
     icon: "settings",
     target: { section: "Einstellungen" },
   },
-  { id: "hilfe", label: "Hilfe", icon: "help", target: { section: "Hilfe" } },
   {
     id: "profil",
     label: "Benutzerprofil",
@@ -412,7 +396,7 @@ const primary: Record<string, string> = {
   Versandhistorie: "akquise.verlauf",
   Projekte: "projekte.aktiv",
   Einstellungen: "einstellungen",
-  Hilfe: "hilfe",
+  Hilfe: "profil",
   Profil: "profil",
 };
 export function activeNavId(

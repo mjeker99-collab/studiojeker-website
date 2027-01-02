@@ -263,21 +263,21 @@ export function TasksPage({
 
 export function HelpPage({ onOpen }: { onOpen: (t: DashboardTarget) => void }) {
   const rows: [string, string, string][] = [
-    ["Neue Kunden gewinnen", "Sales Studio · Akquise", "Mail-Studio"],
+    ["Neue Kunden gewinnen", "Kunden & Verkauf · Akquise-Mails", "Mail-Studio"],
     [
       "Newsletter schreiben und senden",
-      "Publishing Studio · Newsletter",
+      "Publikation · Newsletter",
       "Newsletter",
     ],
     [
       "Bilder und Texte mit KI erstellen",
-      "Content Studio · Erstellen",
+      "Content Studio · Text, Foto & Bild",
       "Content-Studio",
     ],
-    ["Kampagne planen", "Marketing Studio · Kampagnen", "Kampagnen"],
+    ["Kampagne planen", "Marketing · Kampagnen", "Kampagnen"],
     [
       "Social-Media-Beitrag vorbereiten",
-      "Publishing Studio · Social Media",
+      "Publikation · Social Media",
       "Social Media",
     ],
     ["KI wählen (Claude oder GPT)", "Einstellungen", "Einstellungen"],
@@ -309,8 +309,9 @@ export function HelpPage({ onOpen }: { onOpen: (t: DashboardTarget) => void }) {
             Nichts wird versendet oder veröffentlicht, bevor du es freigibst.
           </li>
           <li>
-            Über «StudioONE AI» oben rechts beschreibst du eine Aufgabe in
-            eigenen Worten. Der Assistent öffnet das passende Studio.
+            Im Cockpit oder über «StudioONE AI» oben rechts beschreibst du eine
+            Aufgabe in eigenen Worten. StudioONE AI übergibt sie an den
+            passenden Arbeitsbereich.
           </li>
         </ul>
       </section>
@@ -503,51 +504,35 @@ export function ProjectsPage({
 
 export function ProfilePage({
   name,
-  favorites,
-  onResetFavorites,
   onOpenSettings,
+  onOpenHelp,
+  onLogout,
 }: {
   name: string;
-  favorites: string[] | null;
-  onResetFavorites: () => void;
   onOpenSettings: () => void;
+  onOpenHelp: () => void;
+  onLogout: () => void;
 }) {
   return (
     <div className="v1-page">
       <section className="v1-card">
         <h2>{name}</h2>
         <p className="v1-small">Angemeldet bei Studiojeker GmbH.</p>
-        <button type="button" className="v1-secondary" onClick={onOpenSettings}>
-          Einstellungen öffnen
-        </button>
-      </section>
-      <section className="v1-card">
-        <h2>Meine Favoriten</h2>
-        {favorites === null ? (
-          <p role="status">Wird geladen …</p>
-        ) : favorites.length === 0 ? (
-          <p className="v1-empty">Keine Favoriten gespeichert.</p>
-        ) : (
-          <ol className="v1-plain-list">
-            {favorites.map((id) => (
-              <li key={id}>
-                {navItem(id)?.favoriteLabel || navItem(id)?.label}
-                <span className="v1-small"> · {navGroupOf(id)?.label}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        <p className="v1-small">
-          Favoriten fügst du mit dem Stern in der Navigation hinzu. Sie gelten
-          nur für dein Benutzerkonto und bleiben nach dem Abmelden erhalten.
-        </p>
-        <button
-          type="button"
-          className="v1-secondary"
-          onClick={onResetFavorites}
-        >
-          Standardfavoriten wiederherstellen
-        </button>
+        <div className="v1-tile-actions">
+          <button
+            type="button"
+            className="v1-secondary"
+            onClick={onOpenSettings}
+          >
+            Einstellungen
+          </button>
+          <button type="button" className="v1-secondary" onClick={onOpenHelp}>
+            Hilfe
+          </button>
+          <button type="button" className="v1-secondary" onClick={onLogout}>
+            Abmelden
+          </button>
+        </div>
       </section>
     </div>
   );

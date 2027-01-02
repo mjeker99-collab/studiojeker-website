@@ -25,7 +25,6 @@ import SideNav from "./shell/SideNav";
 import { PrepPage, ProjectsPage, ProfilePage } from "./shell/StudioPages";
 import {
   activeNavId,
-  defaultFavorites,
   navGroupOf,
   navItem,
   type NavItem,
@@ -227,8 +226,6 @@ export default function App() {
   const [contentArea, setContentArea] = useState<ContentArea>();
   const [activeNav, setActiveNav] = useState<string | null>(null);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const [favorites, setFavorites] = useState<string[] | null>(null);
-  const [favoritesOpen, setFavoritesOpen] = useState(true);
   const [navCompact, setNavCompact] = useState(false);
   const [prepId, setPrepId] = useState<string>();
   const [libraryKind, setLibraryKind] = useState<{
@@ -294,7 +291,11 @@ export default function App() {
       | "Content-Studio";
     request: number;
   } | null>(null);
-  function startDashboardTask(prompt: string, section: string) {
+  function startDashboardTask(
+    prompt: string,
+    section: string,
+    projectId?: string,
+  ) {
     const destination: TaskDestination =
       section === "auto"
         ? ((studioOneV1
@@ -307,7 +308,9 @@ export default function App() {
       destination === "Website" ||
       destination === "Newsletter" ||
       destination === "Content-Studio";
-    navigate({ section: destination });
+    navigate(
+      projectId ? { section: destination, projectId } : { section: destination },
+    );
     if (assisted) {
       setDashboardTask((previous) => ({
         prompt,
@@ -425,42 +428,18 @@ export default function App() {
       sessionStorage.setItem("studioone-v1:bereich", tab);
     } catch {}
   }, [tab, loaded]);
-  const signedInUser = data?.user?.id;
   useEffect(() => {
-    if (!studioOneV1 || !loaded || !signedInUser) return;
-    // Favoriten pro Benutzer aus der Datenbank; null = noch nie gespeichert.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- neu laden je Benutzer
-    setFavorites(null);
-    const controller = new AbortController();
-    fetch("/api/me/preferences", {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error();
-        setFavorites(
-          Array.isArray(json.favorites) ? json.favorites : defaultFavorites,
-        );
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFavorites(defaultFavorites);
-      });
+    if (!studioOneV1 || !loaded) return;
     try {
       const stored = localStorage.getItem("studioone-v1:navigation-schmal");
-      /* eslint-disable react-hooks/set-state-in-effect -- Geräteeinstellung erst im Browser bekannt */
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Geräteeinstellung erst im Browser bekannt
       setNavCompact(
         stored === null
           ? window.innerWidth > 1024 && window.innerWidth <= 1280
           : stored === "ja",
       );
-      setFavoritesOpen(
-        localStorage.getItem("studioone-v1:favoriten-zu") !== "ja",
-      );
-      /* eslint-enable react-hooks/set-state-in-effect */
     } catch {}
-    return () => controller.abort();
-  }, [loaded, signedInUser]);
+  }, [loaded]);
   useEffect(() => {
     if (!showContact && !draft) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -704,28 +683,6 @@ export default function App() {
       }, 150);
     }
   }
-  function saveFavorites(ids: string[]) {
-    const previous = favorites;
-    setFavorites(ids);
-    // Sofort senden; «at» sorgt dafür, dass eine ältere Änderung keine neuere
-    // überschreibt. keepalive beendet das Speichern auch beim Neuladen.
-    fetch("/api/me/preferences", {
-      method: "POST",
-      keepalive: true,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ favorites: ids, at: Date.now() }),
-    })
-      .then(async (r) => {
-        const json = await r.json().catch(() => ({}));
-        if (!r.ok || !Array.isArray(json.favorites)) throw new Error();
-      })
-      .catch(() => {
-        setFavorites(previous);
-        setError(
-          "Die Favoriten konnten nicht gespeichert werden. Bitte versuche es nochmals.",
-        );
-      });
-  }
   const v1ActiveId = studioOneV1
     ? activeNavId(tab, activeNav, {
         area: contentArea,
@@ -902,21 +859,9 @@ export default function App() {
             openGroup={openGroup}
             onToggleGroup={(id) => setOpenGroup(openGroup === id ? null : id)}
             onSelect={openNavItem}
-            onOpenAI={() => {
-              setMenuOpen(false);
-              setAssistantOpen(true);
-            }}
-            favorites={favorites}
-            onFavorites={saveFavorites}
-            favoritesOpen={favoritesOpen}
-            onFavoritesOpen={(open) => {
-              setFavoritesOpen(open);
-              try {
-                localStorage.setItem(
-                  "studioone-v1:favoriten-zu",
-                  open ? "nein" : "ja",
-                );
-              } catch {}
+            onOpenSection={(section) => {
+              setActiveNav(null);
+              navigate({ section });
             }}
             compact={navCompact && !narrow}
             onCompact={(compact) => {
@@ -930,6 +875,7 @@ export default function App() {
             }}
             busy={busy}
             onLogout={() => action(() => post("logout", {}), "Abgemeldet.")}
+            userName={data.user.name}
           />
         ) : (
           <nav aria-label="Hauptnavigation">
@@ -1004,9 +950,8 @@ export default function App() {
             : undefined
         }
       >
-        {studioOneV1 && (
+        {studioOneV1 && tab !== "Übersicht" && (
           <div className="v1-topbar">
-            <span className="v1-topbar-company">Studiojeker GmbH</span>
             <button
               type="button"
               className="v1-ai-button"
@@ -1018,13 +963,22 @@ export default function App() {
             <AssistantPanel
               open={assistantOpen}
               onClose={() => setAssistantOpen(false)}
-              studio={workspaceGroup(tab)?.label || workspaceLabel(tab)}
+              section={tab}
               projectId={
                 dashboardTarget?.section === tab
                   ? dashboardTarget.projectId
                   : undefined
               }
-              onTask={(prompt) => startDashboardTask(prompt, "auto")}
+              onClearProject={() => setDashboardTarget({ section: tab })}
+              onTask={(prompt, target, keepProject) =>
+                startDashboardTask(
+                  prompt,
+                  target,
+                  keepProject && dashboardTarget?.section === tab
+                    ? dashboardTarget.projectId
+                    : undefined,
+                )
+              }
             />
           </div>
         )}
@@ -1272,9 +1226,9 @@ export default function App() {
           {studioOneV1 && tab === "Profil" && (
             <ProfilePage
               name={data.user.name}
-              favorites={favorites}
-              onResetFavorites={() => saveFavorites(defaultFavorites)}
               onOpenSettings={() => navigate({ section: "Einstellungen" })}
+              onOpenHelp={() => navigate({ section: "Hilfe" })}
+              onLogout={() => action(() => post("logout", {}), "Abgemeldet.")}
             />
           )}
           {!studioOneV1 && tab === "Übersicht" && (

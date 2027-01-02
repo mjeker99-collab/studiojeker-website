@@ -1,106 +1,62 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon, { type IconName } from "../Icon";
-import {
-  navItem,
-  v1NavBottom,
-  v1NavGroups,
-  v1NavTop,
-  type NavItem,
-} from "@/lib/v1-navigation";
+import { v1NavGroups, v1NavTop, type NavItem } from "@/lib/v1-navigation";
 
 /**
- * Linke Navigation StudioONE V1, Variante B: Cockpit, StudioONE AI,
- * Meine Favoriten und aufklappbare Arbeitsbereiche (höchstens einer offen).
+ * Linke Navigation StudioONE V1, Variante D+: Cockpit, acht aufklappbare
+ * Arbeitsbereiche (höchstens einer offen), unten Einstellungen und
+ * Benutzerprofil mit Menü für Hilfe und Abmelden.
  */
 export default function SideNav({
   activeId,
   openGroup,
   onToggleGroup,
   onSelect,
-  onOpenAI,
-  favorites,
-  onFavorites,
-  favoritesOpen,
-  onFavoritesOpen,
+  onOpenSection,
   compact,
   onCompact,
   busy,
   onLogout,
+  userName,
 }: {
   activeId: string | null;
   openGroup: string | null;
   onToggleGroup: (id: string) => void;
   onSelect: (item: NavItem) => void;
-  onOpenAI: () => void;
-  favorites: string[] | null;
-  onFavorites: (ids: string[]) => void;
-  favoritesOpen: boolean;
-  onFavoritesOpen: (open: boolean) => void;
+  onOpenSection: (section: string) => void;
   compact: boolean;
   onCompact: (compact: boolean) => void;
   busy: boolean;
   onLogout: () => void;
+  userName: string;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [dragged, setDragged] = useState<string | null>(null);
-  const favs = favorites ?? [];
-  const isFav = (id: string) => favs.includes(id);
-  function toggleFav(id: string) {
-    onFavorites(isFav(id) ? favs.filter((f) => f !== id) : [...favs, id]);
-  }
-  function move(id: string, by: number) {
-    const from = favs.indexOf(id);
-    const to = from + by;
-    if (from < 0 || to < 0 || to >= favs.length) return;
-    const next = [...favs];
-    next.splice(from, 1);
-    next.splice(to, 0, id);
-    onFavorites(next);
-  }
-  function dropOn(id: string) {
-    if (!dragged || dragged === id) return;
-    const next = favs.filter((f) => f !== dragged);
-    next.splice(next.indexOf(id), 0, dragged);
-    onFavorites(next);
-    setDragged(null);
-  }
-  const link = (item: NavItem, label = item.label, favorite = false) => (
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menu]);
+
+  const link = (item: NavItem) => (
     <button
       type="button"
-      className={favorite ? "v1-nav-link v1-nav-fav" : "v1-nav-link"}
-      // Favoriten spiegeln nur; markiert wird der Eintrag in seiner Gruppe.
-      aria-current={!favorite && activeId === item.id ? "page" : undefined}
-      data-active={(favorite && activeId === item.id) || undefined}
+      className="v1-nav-link"
+      aria-current={activeId === item.id ? "page" : undefined}
       disabled={busy}
-      title={compact ? label : undefined}
-      aria-label={compact ? label : undefined}
+      title={compact ? item.label : undefined}
+      aria-label={compact ? item.label : undefined}
       onClick={() => onSelect(item)}
     >
       <Icon name={item.icon as IconName} size={20} />
       <span className="v1-nav-text">
-        {label}
+        {item.label}
         {!item.target && <small className="v1-nav-soon">In Vorbereitung</small>}
       </span>
-    </button>
-  );
-  const star = (item: NavItem) => (
-    <button
-      type="button"
-      className="v1-star"
-      aria-pressed={isFav(item.id)}
-      disabled={favorites === null}
-      aria-label={
-        isFav(item.id)
-          ? `${item.label} aus den Favoriten entfernen`
-          : `${item.label} zu den Favoriten hinzufügen`
-      }
-      title={
-        isFav(item.id) ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen"
-      }
-      onClick={() => toggleFav(item.id)}
-    >
-      <Icon name="star" size={16} />
     </button>
   );
 
@@ -116,122 +72,7 @@ export default function SideNav({
             {link(item)}
           </div>
         ))}
-        <div className="v1-nav-row">
-          <button
-            type="button"
-            className="v1-nav-link v1-nav-ai"
-            aria-haspopup="dialog"
-            title={compact ? "StudioONE AI" : undefined}
-            aria-label={compact ? "StudioONE AI" : undefined}
-            onClick={onOpenAI}
-          >
-            <Icon name="spark" size={20} />
-            <span className="v1-nav-text">StudioONE AI</span>
-          </button>
-        </div>
       </div>
-
-      <section className="v1-favs" aria-label="Meine Favoriten">
-        <div className="v1-nav-heading">
-          <button
-            type="button"
-            className="v1-nav-section-toggle"
-            aria-expanded={compact ? false : favoritesOpen}
-            title={compact ? "Meine Favoriten" : undefined}
-            aria-label={compact ? "Meine Favoriten" : undefined}
-            onClick={() => {
-              if (compact) {
-                onCompact(false);
-                onFavoritesOpen(true);
-              } else onFavoritesOpen(!favoritesOpen);
-            }}
-          >
-            {compact ? (
-              <Icon name="star" size={20} />
-            ) : (
-              <span>Meine Favoriten</span>
-            )}
-            {!compact && <Icon name="chevron" size={14} />}
-          </button>
-          {!compact && favoritesOpen && favs.length > 0 && (
-            <button
-              type="button"
-              className="v1-nav-edit"
-              aria-pressed={editing}
-              onClick={() => setEditing(!editing)}
-            >
-              {editing ? "Fertig" : "Ordnen"}
-            </button>
-          )}
-        </div>
-        {!compact && favoritesOpen && (
-          <ul className="v1-fav-list">
-            {favorites === null && (
-              <li className="v1-nav-hint">Wird geladen …</li>
-            )}
-            {favorites !== null && favs.length === 0 && (
-              <li className="v1-nav-hint">
-                Mit dem Stern neben einem Eintrag fügst du Favoriten hinzu.
-              </li>
-            )}
-            {favs.map((id, index) => {
-              const item = navItem(id);
-              if (!item) return null;
-              return (
-                <li
-                  key={id}
-                  className="v1-nav-row"
-                  data-dragging={dragged === id || undefined}
-                  draggable={editing}
-                  onDragStart={(e) => {
-                    setDragged(id);
-                    e.dataTransfer.effectAllowed = "move";
-                    e.dataTransfer.setData("text/plain", id);
-                  }}
-                  onDragOver={(e) => {
-                    if (editing && dragged) e.preventDefault();
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    dropOn(id);
-                  }}
-                  onDragEnd={() => setDragged(null)}
-                >
-                  {editing && (
-                    <span className="v1-grip" aria-hidden="true">
-                      <Icon name="grip" size={16} />
-                    </span>
-                  )}
-                  {link(item, item.favoriteLabel || item.label, true)}
-                  {editing ? (
-                    <span className="v1-fav-order">
-                      <button
-                        type="button"
-                        className="v1-mini"
-                        disabled={index === 0}
-                        aria-label={`${item.favoriteLabel || item.label} nach oben`}
-                        onClick={() => move(id, -1)}
-                      >
-                        <Icon name="up" size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="v1-mini"
-                        disabled={index === favs.length - 1}
-                        aria-label={`${item.favoriteLabel || item.label} nach unten`}
-                        onClick={() => move(id, 1)}
-                      >
-                        <Icon name="down" size={16} />
-                      </button>
-                    </span>
-                  ) : null}
-                  {star(item)}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
 
       <div className="v1-nav-groups">
         {v1NavGroups.map((group) => {
@@ -267,7 +108,6 @@ export default function SideNav({
                   {group.items.map((item) => (
                     <li key={item.id} className="v1-nav-row">
                       {link(item)}
-                      {star(item)}
                     </li>
                   ))}
                 </ul>
@@ -278,38 +118,110 @@ export default function SideNav({
       </div>
 
       <div className="v1-nav-bottom">
-        {v1NavBottom.map((item) => (
-          <div key={item.id} className="v1-nav-row">
-            {link(item)}
-          </div>
-        ))}
         <div className="v1-nav-row">
           <button
             type="button"
             className="v1-nav-link"
-            title={compact ? "Abmelden" : undefined}
-            aria-label={compact ? "Abmelden" : undefined}
-            onClick={onLogout}
+            aria-current={activeId === "einstellungen" ? "page" : undefined}
+            disabled={busy}
+            title={compact ? "Einstellungen" : undefined}
+            aria-label={compact ? "Einstellungen" : undefined}
+            onClick={() => onOpenSection("Einstellungen")}
           >
-            <Icon name="logout" size={20} />
-            <span className="v1-nav-text">Abmelden</span>
+            <Icon name="settings" size={20} />
+            <span className="v1-nav-text">Einstellungen</span>
           </button>
         </div>
-        <div className="v1-nav-row v1-nav-compact-toggle">
+        <div className="v1-nav-row v1-user" ref={menuRef}>
           <button
             type="button"
             className="v1-nav-link"
-            aria-pressed={compact}
-            title={compact ? "Navigation ausklappen" : undefined}
-            aria-label={
-              compact ? "Navigation ausklappen" : "Navigation verkleinern"
-            }
-            onClick={() => onCompact(!compact)}
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            aria-current={activeId === "profil" ? "page" : undefined}
+            title={compact ? `Benutzerprofil · ${userName}` : undefined}
+            aria-label={compact ? "Benutzerprofil" : undefined}
+            onClick={() => setMenu(!menu)}
           >
-            <Icon name="panel" size={20} />
-            <span className="v1-nav-text">Navigation verkleinern</span>
+            <span className="v1-avatar" aria-hidden="true">
+              {userName
+                .split(/\s+/)
+                .map((p) => p[0])
+                .join("")
+                .slice(0, 2)
+                .toUpperCase()}
+            </span>
+            <span className="v1-nav-text">
+              Benutzerprofil
+              <small className="v1-nav-user">{userName}</small>
+            </span>
           </button>
+          {!compact && (
+            <button
+              type="button"
+              className="v1-nav-collapse"
+              aria-label="Navigation verkleinern"
+              title="Navigation verkleinern"
+              onClick={() => onCompact(true)}
+            >
+              <Icon name="panel" size={18} />
+            </button>
+          )}
+          {menu && (
+            <div
+              className="v1-user-menu"
+              role="menu"
+              aria-label="Benutzermenü"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setMenu(false);
+              }}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  onOpenSection("Profil");
+                }}
+              >
+                <Icon name="person" size={18} /> Mein Profil
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  onOpenSection("Hilfe");
+                }}
+              >
+                <Icon name="help" size={18} /> Hilfe
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenu(false);
+                  onLogout();
+                }}
+              >
+                <Icon name="logout" size={18} /> Abmelden
+              </button>
+            </div>
+          )}
         </div>
+        {compact && (
+          <div className="v1-nav-row">
+            <button
+              type="button"
+              className="v1-nav-link"
+              aria-label="Navigation ausklappen"
+              title="Navigation ausklappen"
+              onClick={() => onCompact(false)}
+            >
+              <Icon name="panel" size={20} />
+            </button>
+          </div>
+        )}
       </div>
     </nav>
   );
