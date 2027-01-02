@@ -224,7 +224,7 @@ export default function WebsiteBuilder({
       <div className="assistant-entry-intro">
         <div>
           <p className="eyebrow">WEBSITE-STUDIO</p>
-          <h2>Webseiten mit Claude bauen</h2>
+          <h2>Webseiten mit KI bauen</h2>
           <p>Idee beschreiben. Entwurf prüfen. Gemeinsam weiterentwickeln.</p>
         </div>
         <button
@@ -292,7 +292,7 @@ export default function WebsiteBuilder({
             );
             setConsent(false);
             setStatus(
-              "Vorlage geladen. Kunde und Briefing ergänzen, Projekt speichern und anschliessend Claude beauftragen.",
+              "Vorlage geladen. Kunde und Briefing ergänzen, Projekt speichern und anschliessend KI beauftragen.",
             );
           }}
         />
@@ -390,8 +390,8 @@ export default function WebsiteBuilder({
           )}
         </div>
       </fieldset>
-      <section className="website-assistant" aria-label="Claude Website-Assistent">
-        <h3>Mit Claude zusammenarbeiten</h3>
+      <section className="website-assistant" aria-label="Website-Assistent">
+        <h3>Mit der KI zusammenarbeiten</h3>
         <p className="muted">
           Beschreibe die Website oder eine Änderung, zum Beispiel: «Erstelle
           Startseite, Leistungen und Kontakt» oder «Kürze nur den Einstieg auf
@@ -405,7 +405,7 @@ export default function WebsiteBuilder({
             {j.result ? (
               <>
                 <p className="copy">
-                  <strong>Claude:</strong> {j.result.reply}
+                  <strong>KI:</strong> {j.result.reply}
                 </p>
                 {j.result.document && (
                   <div className="actions">
@@ -432,7 +432,7 @@ export default function WebsiteBuilder({
                           await load(project.id);
                           await reloadList();
                           setStatus(
-                            "Claude-Vorschlag als neue Version übernommen.",
+                            "KI-Vorschlag als neue Version übernommen.",
                           );
                         })
                       }
@@ -451,15 +451,15 @@ export default function WebsiteBuilder({
             ) : (
               <p role="status">
                 {j.error ||
-                  "Claude-Auftrag läuft. Über «Dialog aktualisieren» den Stand prüfen."}
+                  "KI-Auftrag läuft. Über «Dialog aktualisieren» den Stand prüfen."}
               </p>
             )}
           </article>
         ))}
         <label>
-          Dein Auftrag an Claude
+          Dein Auftrag
           <textarea
-            aria-label="Dein Auftrag an Claude"
+            aria-label="Dein Auftrag"
             rows={3}
             maxLength={6000}
             value={message}
@@ -474,7 +474,7 @@ export default function WebsiteBuilder({
             disabled={busy}
             onChange={(e) => setConsent(e.target.checked)}
           />
-          Website, Kundenwissen und Dialog an Claude übermitteln. Kostenpflichtiger
+          Website, Kundenwissen und Dialog an die KI übermitteln. Kostenpflichtiger
           KI-Auftrag mit USD {list?.config?.reserveUsd?.toFixed(2) || "–"}{" "}
           Budgetreservierung.
         </label>
@@ -504,12 +504,12 @@ export default function WebsiteBuilder({
                 setProject(await api<Project>(`/${project.id}`));
                 setMessage("");
                 setStatus(
-                  "Claude-Antwort ist bereit. Prüfe den Vorschlag vor dem Übernehmen.",
+                  "KI-Antwort ist bereit. Prüfe den Vorschlag vor dem Übernehmen.",
                 );
               })
             }
           >
-            {busy ? "Bitte warten …" : "✦ Claude beauftragen"}
+            {busy ? "Bitte warten …" : "✦ KI beauftragen"}
           </button>
           {project && (
             <button
@@ -533,13 +533,13 @@ export default function WebsiteBuilder({
         </div>
         {(!project || dirty) && (
           <p className="muted">
-            Zuerst den aktuellen Website-Stand speichern, damit Claude damit
+            Zuerst den aktuellen Website-Stand speichern, damit der KI damit
             arbeitet.
           </p>
         )}
         {list && !list.config?.connected && (
           <p className="muted">
-            Claude ist derzeit nicht verbunden. Manuelle Bearbeitung und Export
+            Die KI ist derzeit nicht verbunden. Manuelle Bearbeitung und Export
             sind verfügbar.
           </p>
         )}
@@ -934,7 +934,7 @@ export default function WebsiteBuilder({
           <div className="actions">
             <h3>
               {proposal
-                ? "Claude-Vorschlag · noch nicht übernommen"
+                ? "KI-Vorschlag · noch nicht übernommen"
                 : "Vorschau des Entwurfs"}
             </h3>
             <button

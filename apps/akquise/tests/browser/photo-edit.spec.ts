@@ -161,7 +161,7 @@ test("Direct photo edit: device, library, Drive, comparison and explicit adoptio
     .click();
   await expect(chat.getByLabel("Auftrag", { exact: true })).toHaveValue("TEXT");
   await expect(
-    chat.getByRole("group", { name: "Ausgewählter Claude-Vorschlag" }),
+    chat.getByRole("group", { name: "Ausgewählter KI-Vorschlag" }),
   ).toContainText("Schatten aufhellen");
   await expect(
     chat.getByLabel("Deine Nachricht", { exact: true }),

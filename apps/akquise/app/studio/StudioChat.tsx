@@ -262,7 +262,7 @@ export default function StudioChat({
         (replace || switchingProject) &&
         (message.trim() || referenceCount > 0) &&
         !window.confirm(
-          "Neue Claude-Aufgabe öffnen? Die noch nicht gesendete Nachricht und Bildauswahl werden ersetzt. Gespeicherte Gespräche bleiben erhalten.",
+          "Neue KI-Aufgabe öffnen? Die noch nicht gesendete Nachricht und Bildauswahl werden ersetzt. Gespeicherte Gespräche bleiben erhalten.",
         )
       )
         return false;
@@ -498,7 +498,7 @@ export default function StudioChat({
       setError("");
     } catch {
       setError(
-        "Kopieren fehlgeschlagen. Bitte den Auftrag und die Claude-Antwort manuell übernehmen.",
+        "Kopieren fehlgeschlagen. Bitte den Auftrag und die KI-Antwort manuell übernehmen.",
       );
     }
   }
@@ -525,7 +525,7 @@ export default function StudioChat({
             <>
               Ich bestätige die Nutzungsrechte, die Übermittlung des
               ausgewählten Bildes, meiner Anweisung
-              {replyToJobId ? " und des ausgewählten Claude-Vorschlags" : ""} an
+              {replyToJobId ? " und des ausgewählten KI-Vorschlags" : ""} an
               OpenAI sowie die kostenpflichtige Bearbeitung. Budgetreservierung:
               USD {state.config.imageReserve.toFixed(2)}, kein garantierter
               Preis.
@@ -556,14 +556,14 @@ export default function StudioChat({
         {busy
           ? editingImage
             ? "Bild wird bearbeitet …"
-            : "Claude antwortet …"
+            : "KI antwortet …"
           : editingImage
             ? replyToJobId
               ? "Vorschlag jetzt am Bild ausführen"
               : "Bild jetzt bearbeiten"
             : mediaIntent === "TEXT"
-              ? "An Claude senden"
-              : "Auftrag mit Claude vorbereiten"}
+              ? "Erstellen"
+              : "Auftrag mit der KI vorbereiten"}
       </button>
     </>
   );
@@ -622,8 +622,8 @@ export default function StudioChat({
           busy={busy}
           canManage
           heading="Dialoge dieses Projekts"
-          regionLabel="Dialogverwaltung im Claude-Projekt"
-          description="Claude-Dialoge und Content-Entwürfe erscheinen nicht automatisch unter Social Media. Explizit übernehmen, archivieren oder löschen."
+          regionLabel="Dialogverwaltung im KI-Projekt"
+          description="KI-Dialoge und Content-Entwürfe erscheinen nicht automatisch unter Social Media. Explizit übernehmen, archivieren oder löschen."
           emptyLabel="Keine aktiven Dialoge in diesem Projekt."
           campaignName={(id) =>
             state.campaigns.find((c) => c.id === id)?.title || "Ohne Kampagne"
@@ -743,7 +743,7 @@ export default function StudioChat({
         }}
       />
       <details className="muted">
-        <summary>So arbeitet Claude mit Bildern und Gesprächsverlauf</summary>
+        <summary>So arbeitet die KI mit Bildern und Gesprächsverlauf</summary>
         <p>
           «Bild bearbeiten» führt deine Anweisung direkt am ausgewählten Bild
           aus. Das Ergebnis bleibt als separate Datei erhalten. Bildideen und
@@ -916,7 +916,7 @@ export default function StudioChat({
         )}
         {input.replyTo && (
           <details>
-            <summary>Bezug: ausgewählter Claude-Vorschlag</summary>
+            <summary>Bezug: ausgewählter KI-Vorschlag</summary>
             <p className="studio-chat-message">
               {readableReply(input.replyTo.reply)}
             </p>
@@ -958,7 +958,7 @@ export default function StudioChat({
         {!split && context}
         {!split && (
           <p>
-            <strong>Claude</strong>
+            <strong>KI-Assistent</strong>
           </p>
         )}
         {!(split && result?.assetId) && (
@@ -1092,7 +1092,7 @@ export default function StudioChat({
       className="studio-chat-transcript"
       hidden={!split && !jobs.length}
       role="log"
-      aria-label="Gespräch mit Claude"
+      aria-label="Gespräch mit der KI"
       aria-live="polite"
     >
       {!split && jobs.map(renderJob)}
@@ -1142,7 +1142,7 @@ export default function StudioChat({
           {split ? "Dein Auftrag" : "Was möchtest du machen?"}
         </h2>
         {!split && (
-          <p>Beschreibe dein Vorhaben. Claude hilft dir Schritt für Schritt.</p>
+          <p>Beschreibe dein Vorhaben. Die KI hilft dir Schritt für Schritt.</p>
         )}
         {!split && projectOptions}
         {projectNotice && (
@@ -1153,7 +1153,7 @@ export default function StudioChat({
         {!split && transcript}
         {!state.config.connected && (
           <p>
-            Claude ist noch nicht verbunden. API-Schlüssel und KI-Aktivierung
+            Die KI ist noch nicht verbunden. API-Schlüssel und KI-Aktivierung
             müssen in der Serverkonfiguration eingerichtet werden.
           </p>
         )}
@@ -1168,7 +1168,7 @@ export default function StudioChat({
             <div
               role="group"
               className="studio-chat-reply"
-              aria-label="Ausgewählter Claude-Vorschlag"
+              aria-label="Ausgewählter KI-Vorschlag"
             >
               <p>
                 <strong>

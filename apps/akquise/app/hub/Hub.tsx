@@ -617,7 +617,7 @@ export default function Hub({
             <p className="eyebrow">SOCIAL MEDIA PUBLISHING</p>
             <h2>Beiträge planen, prüfen und freigeben</h2>
             <p>
-              Claude-Dialoge und Content-Studio-Entwürfe erscheinen hier erst nach
+              KI-Dialoge und Content-Studio-Entwürfe erscheinen hier erst nach
               «In Social Media übernehmen». Kampagnen, Freigaben und manuelle
               Veröffentlichungsnachweise bleiben getrennt vom automatischen
               Versand.
@@ -765,7 +765,7 @@ export default function Hub({
                     className="ai-button"
                     onClick={() => onCampaignAssistant(c.id)}
                   >
-                    Mit Claude weiterarbeiten
+                    Mit der KI weiterarbeiten
                   </button>
                 )}
                 <details>
@@ -809,7 +809,7 @@ export default function Hub({
               className="ai-button"
               onClick={() => onCampaignAssistant(campaign.id)}
             >
-              Mit Claude weiterarbeiten
+              Mit der KI weiterarbeiten
             </button>
           )}
           <form

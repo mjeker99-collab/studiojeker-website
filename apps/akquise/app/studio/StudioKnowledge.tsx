@@ -57,13 +57,13 @@ export default function StudioKnowledge({
   }
   return (
     <details className="studio-knowledge">
-      <summary>Was Claude über dich und die Firma weiss</summary>
+      <summary>Was die KI über dich und die Firma weiss</summary>
       <p>
         <strong>{state.organization?.name || "Studiojeker"}</strong> ·{" "}
         {user?.name || "Dein persönlicher Zugang"}
       </p>
       <p>
-        Claude verwendet das aktuelle Markenprofil mit Leistungen, Zielgruppen,
+        Die KI verwendet das aktuelle Markenprofil mit Leistungen, Zielgruppen,
         Tonalität und Gestaltungsregeln. Diese Angaben pflegst du unter
         Bibliothek → Markenprofil.
       </p>
@@ -103,7 +103,7 @@ export default function StudioKnowledge({
           </p>
         ))}
       <label htmlFor="studio-user-context">
-        Was soll Claude über deine Rolle und Arbeitsweise wissen?
+        Was soll die KI über deine Rolle und Arbeitsweise wissen?
       </label>
       <textarea
         id="studio-user-context"
@@ -119,7 +119,7 @@ export default function StudioKnowledge({
       />
       <p>
         Diese Vorgaben gehören zu deinem Benutzerkonto. Sie werden deinen
-        Claude-Aufträgen beigefügt; Antworten im gemeinsamen Projekt können sich
+        KI-Aufträgen beigefügt; Antworten im gemeinsamen Projekt können sich
         darauf beziehen.
       </p>
       <button

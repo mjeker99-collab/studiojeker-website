@@ -143,7 +143,7 @@ export default function Concepts({
       return;
     }
     if (!consent) {
-      setError("Bitte bestätige zuerst die Weitergabe der Angaben an Claude.");
+      setError("Bitte bestätige zuerst die Weitergabe der Angaben an die KI.");
       document.getElementById("concept-consent")?.focus();
       return;
     }
@@ -190,7 +190,7 @@ export default function Concepts({
         await api(`studio/run/${job.id}`, { confirmedCosts: true });
       } catch (e) {
         throw new Error(
-          (e instanceof Error ? e.message : "Claude-Anfrage fehlgeschlagen.") +
+          (e instanceof Error ? e.message : "KI-Anfrage fehlgeschlagen.") +
             (queued
               ? " Auftrag gespeichert. Status prüfen, bevor du eine neue Nachricht sendest."
               : ""),
@@ -209,7 +209,7 @@ export default function Concepts({
   const oldVersion = doc?.versions.find((v) => v.version === history);
   return (
     <section className="concepts" aria-label="Konzeptentwicklung">
-      <p>Thema eingeben, mit Claude entwickeln und Ergebnisse ins Konzept übernehmen.</p>
+      <p>Thema eingeben, mit der KI entwickeln und Ergebnisse ins Konzept übernehmen.</p>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -244,9 +244,9 @@ export default function Concepts({
               disabled={
                 busy || !index.config.connected || pending
               }
-              aria-label="Mit Claude entwickeln"
+              aria-label="Mit der KI entwickeln"
             >
-              {busy ? "Konzept wird bearbeitet …" : "✦ Mit Claude entwickeln"}
+              {busy ? "Konzept wird bearbeitet …" : "✦ Mit der KI entwickeln"}
             </button>
             <label>
               Konzept auswählen
@@ -309,7 +309,7 @@ export default function Concepts({
               aria-labelledby="concept-chat-title"
             >
               <h2 id="concept-chat-title">1. Thema und Auftrag</h2>
-              <p className="muted">Beschreibe dein Vorhaben oder wähle einen Einstieg. Claude legt das Konzept automatisch an.</p>
+              <p className="muted">Beschreibe dein Vorhaben oder wähle einen Einstieg. Die KI legt das Konzept automatisch an.</p>
               <div
                 className="studio-chat-controls"
                 aria-label="Einstieg in die Konzeptarbeit"
@@ -361,7 +361,7 @@ export default function Concepts({
                       {job.input.request?.message}
                     </p>
                     <p>
-                      <strong>Claude</strong>
+                      <strong>KI-Assistent</strong>
                     </p>
                     <p className="studio-chat-message">
                       {job.result?.reply ||
@@ -399,7 +399,7 @@ export default function Concepts({
                     )}
                     {job.result?.reply && job.result.reply.length > 4000 && (
                       <p>
-                        Antwort zu lang für ein Kapitel. Claude um eine kürzere
+                        Antwort zu lang für ein Kapitel. Die KI um eine kürzere
                         Fassung bitten oder einen Ausschnitt kopieren.
                       </p>
                     )}
@@ -477,24 +477,24 @@ export default function Concepts({
                     onChange={(e) => setConsent(e.target.checked)}
                   />
                   Ich bin einverstanden, dass mein Konzept und die benötigten
-                  Kundenangaben an Claude übermittelt werden. Kostenlimit pro
+                  Kundenangaben an die KI übermittelt werden. Kostenlimit pro
                   Anfrage: USD {index.config.textReserve.toFixed(2)}.
                 </label>
                 {(!doc || dirty) && (
                   <p className="muted">
-                    Beim Claude-Start wird dein Konzept automatisch angelegt und gespeichert.
+                    Beim KI-Start wird dein Konzept automatisch angelegt und gespeichert.
                   </p>
                 )}
                 {!index.config.connected && (
                   <p>
-                    Claude ist noch nicht verbunden. Der Claude-Zugang muss serverseitig
+                    Die KI ist noch nicht verbunden. Der KI-Zugang muss serverseitig
                     aktiviert sein.
                   </p>
                 )}
                 {/* The primary Claude action is in the header, linked to this form. */}
               </form>
               <p className="muted">
-                Claude-Vorschläge werden erst nach deiner Prüfung in die Kapitel übernommen.
+                KI-Vorschläge werden erst nach deiner Prüfung in die Kapitel übernommen.
               </p>
             </section>
             <section
@@ -506,7 +506,7 @@ export default function Concepts({
               </h2>
               <p role="status">
                 {dirty
-                  ? "Entwurf – Änderungen werden beim Claude-Start automatisch gespeichert"
+                  ? "Entwurf – Änderungen werden beim KI-Start automatisch gespeichert"
                   : current?.approvedAt
                     ? `Freigegeben von ${name(current.approvedBy)}`
                     : "Entwurf"}
@@ -524,7 +524,7 @@ export default function Concepts({
                       doc ? { version: doc.version, data: payload } : payload,
                     );
                     await load(saved.id);
-                    setNotice("Konzept gespeichert. Du kannst mit Claude weiterarbeiten.");
+                    setNotice("Konzept gespeichert. Du kannst mit der KI weiterarbeiten.");
                   });
                 }}
               >
@@ -535,7 +535,7 @@ export default function Concepts({
                     <input
                       required
                       maxLength={200}
-                      placeholder="Wird beim Claude-Start automatisch ergänzt"
+                      placeholder="Wird beim KI-Start automatisch ergänzt"
                       value={form.title}
                       onChange={(e) =>
                         setForm({ ...form, title: e.target.value })
@@ -685,7 +685,7 @@ export default function Concepts({
                       ) : (
                         <>
                           <p>
-                            Erstellt eine neue Kampagne. Claude verwendet das
+                            Erstellt eine neue Kampagne. Die KI verwendet das
                             vollständige freigegebene Konzept für ihre
                             Content-Serien.
                           </p>
