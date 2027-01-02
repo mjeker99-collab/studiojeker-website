@@ -11,7 +11,7 @@ test.setTimeout(180000);
 async function enter(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Vorschau öffnen" }).click();
-  await expect(page.getByRole("heading", { name: "Was möchtest du heute erledigen?" })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("heading", { name: "Was möchtest du heute erreichen?" })).toBeVisible({ timeout: 30000 });
 }
 async function nav(page: Page) {
   const menu = page.getByRole("button", { name: "Menü", exact: true });
@@ -34,16 +34,12 @@ async function shot(page: Page, name: string, full = true) {
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${shots}/${name}.jpg`, type: "jpeg", quality: 62, fullPage: full });
 }
-async function favoritesReset(page: Page) {
-  const result = await page.evaluate(async () => {
-    const r = await fetch("/api/me/preferences", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ favorites: ["akquise.mails", "pub.newsletter", "pub.website"], at: Date.now() }),
-    });
-    return r.status;
-  });
-  expect(result).toBe(200);
+async function userMenu(page: Page) {
+  const n = await nav(page);
+  await n.getByRole("button", { name: /^Benutzerprofil/ }).click();
+  const menu = page.getByRole("menu", { name: "Benutzermenü" });
+  await expect(menu).toBeVisible();
+  return menu;
 }
 const studios: [string, string][] = [
   ["Marketing Studio", "Was wollen wir erreichen?"],
@@ -61,71 +57,57 @@ for (const [name, width, height] of [
   ["ipad-quer", 1180, 820],
   ["iphone", 390, 844],
 ] as const) {
-  test(`Live ${name}: Navigation, Cockpit und alle Studios`, async ({ page }) => {
+  test(`Live ${name}: Navigation D+, AI-first-Cockpit und alle Studios`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("response", (r) => {
+      if (r.url().includes("/api/") && r.status() >= 500) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
+    });
     await enter(page);
-    await favoritesReset(page);
-    await page.reload();
     const cockpit = page.locator(".v1-cockpit");
+    await expect.soft(cockpit.locator(".v1-ask .v1-examples .chip")).toHaveCount(4);
     await expect.soft(cockpit.getByText("Freigabe: Beispiel: Beitrag Wohnraum zur Freigabe")).toBeVisible();
-    await expect.soft(cockpit.getByText("1 fällige Wiedervorlage")).toBeVisible();
+    expect.soft(await cockpit.locator(".v1-today > li").count()).toBeLessThanOrEqual(5);
+    await expect.soft(cockpit.locator("section[aria-labelledby=v1-recent-title]").getByText("Beispiel: Visibility Abo Winter")).toBeVisible();
+    expect.soft(await cockpit.locator("section[aria-labelledby=v1-recent-title] .v1-recent > li").count()).toBeLessThanOrEqual(5);
+    await expect.soft(cockpit.locator("button.v1-tile")).toHaveCount(6);
+    await expect.soft(page.locator(".v1-topbar")).toHaveCount(0);
+    await expect.soft(cockpit.getByText("Nicht verfügbar")).toHaveCount(0);
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await shot(page, `${name}-00-cockpit`);
-    // Navigation: gesamt, mit geöffnetem Untermenü
+    // Navigation D+ mit geöffnetem Untermenü
     let n = await nav(page);
     if (width > 1024 && width <= 1280) {
       await shot(page, `${name}-nav-schmal`, false);
       await n.getByRole("button", { name: "Navigation ausklappen" }).click();
     }
-    await expect.soft(n.getByRole("region", { name: "Meine Favoriten" }).locator(".v1-nav-link")).toHaveText(["Akquise", "Newsletter", "Website"]);
-    await shot(page, `${name}-nav-gesamt`, false);
-    await groupToggle(n, "Content Studio").click();
+    await expect.soft(n.locator(".v1-nav-group-toggle")).toHaveText([
+      "Kunden & Verkauf", "Projekte & Organisation", "Marketing", "Content Studio",
+      "Publikation", "Business", "Medienbibliothek", "Auswertungen",
+    ]);
+    await expect.soft(n.getByText(/Favorit|StudioONE AI/)).toHaveCount(0);
+    await groupToggle(n, "Kunden & Verkauf").click();
     await expect.soft(n.locator(".v1-nav-group[data-open]")).toHaveCount(1);
     await shot(page, `${name}-nav-untermenue`, false);
-    await groupToggle(n, "Akquise").click();
-    await expect.soft(n.locator(".v1-nav-group[data-open]")).toHaveCount(1);
+    await groupToggle(n, "Kunden & Verkauf").click();
+    await expect.soft(n.locator(".v1-nav-group[data-open]")).toHaveCount(0);
     // Alle Studios über die Kacheln
     for (const [i, [label, question]] of studios.entries()) {
       n = await nav(page);
       await n.getByRole("button", { name: "Cockpit", exact: true }).click();
-      await page.locator(".v1-tile", { hasText: label }).getByRole("button", { name: `${label} öffnen` }).click();
+      await page.getByRole("button", { name: `${label} öffnen`, exact: true }).click();
       await expect.soft(page.getByRole("heading", { level: 1, name: question })).toBeVisible();
       await page.waitForTimeout(700);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
       expect.soft(await page.locator('.v1-sidenav [aria-current="page"]').count()).toBeLessThanOrEqual(1);
       await shot(page, `${name}-0${i + 1}-${label.split(" ")[0].toLowerCase()}`, width < 1000);
     }
+    expect.soft(errors).toEqual([]);
   });
 }
 
-test("Live: Favoriten ordnen und behalten", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await enter(page);
-  await favoritesReset(page);
-  await page.reload();
-  let n = await nav(page);
-  const region = () => n.getByRole("region", { name: "Meine Favoriten" });
-  await groupToggle(n, "Kunden & Kontakte").click();
-  await n.locator(".v1-nav-sub").getByRole("button", { name: "Kontakte zu den Favoriten hinzufügen" }).click();
-  await region().getByRole("button", { name: "Ordnen" }).click();
-  await region().getByRole("button", { name: "Kontakte nach oben" }).click();
-  await expect.soft(region().locator(".v1-nav-link")).toHaveText(["Akquise", "Newsletter", "Kontakte", "Website"]);
-  await shot(page, "favoriten-ordnen", false);
-  await region().getByRole("button", { name: "Fertig" }).click();
-  await page.reload();
-  n = await nav(page);
-  await expect.soft(region().locator(".v1-nav-link")).toHaveText(["Akquise", "Newsletter", "Kontakte", "Website"]);
-  await n.getByRole("button", { name: "Abmelden", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Vorschau öffnen" })).toBeVisible({ timeout: 30000 });
-  await enter(page);
-  n = await nav(page);
-  await expect.soft(region().locator(".v1-nav-link")).toHaveText(["Akquise", "Newsletter", "Kontakte", "Website"]);
-  await region().getByRole("button", { name: "Kontakte", exact: true }).click();
-  await expect.soft(page.locator('.v1-sidenav [aria-current="page"]')).toHaveCount(1);
-  await shot(page, "favoriten-kontakte", false);
-  await favoritesReset(page);
-});
-
-test("Live: Aufgaben und Favoriten führen direkt zum Ziel", async ({ page }) => {
+test("Live: Zuletzt bearbeitet und Heute führen direkt zum Ziel", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await enter(page);
   await page.getByRole("button", { name: /fällige Wiedervorlage/ }).click();
@@ -140,6 +122,45 @@ test("Live: Aufgaben und Favoriten führen direkt zum Ziel", async ({ page }) =>
   await go(page, "Business", "Rechnungen");
   await expect.soft(page.getByRole("heading", { name: "Rechnungen ist in Vorbereitung" })).toBeVisible();
   await shot(page, "flow-vorbereitung", false);
+});
+
+test("Live: StudioONE AI im Arbeitsbereich mit Projektkontext und Vollbild", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await enter(page);
+  await page.locator(".v1-recent li", { hasText: "Beispiel: Visibility Abo Winter" }).getByRole("button", { name: "Weiterarbeiten" }).click();
+  await expect.soft(page.getByRole("heading", { level: 1, name: "Was wollen wir erreichen?" })).toBeVisible();
+  await page.locator(".v1-topbar").getByRole("button", { name: "StudioONE AI" }).click();
+  const dialog = page.getByRole("dialog", { name: "StudioONE AI" });
+  const context = dialog.getByLabel("Bezug deiner Anweisung");
+  await expect.soft(context).toContainText("Marketing · Kampagnen");
+  await expect.soft(context).toContainText("Beispiel: Visibility Abo Winter");
+  await expect.soft(context).toContainText("Beispiel Architektur AG");
+  await dialog.getByRole("textbox").fill("Plane drei Beiträge für diese Kampagne");
+  await shot(page, "ai-arbeitsbereich", false);
+  await dialog.getByRole("button", { name: "Vollbild" }).click();
+  await shot(page, "ai-vollbild", false);
+  await dialog.getByRole("button", { name: "Auftrag starten" }).click();
+  await expect.soft(dialog).toBeHidden();
+  // Verlauf bleibt pro Arbeitsbereich und Projekt erhalten
+  await page.locator(".v1-topbar").getByRole("button", { name: "StudioONE AI" }).click();
+  await dialog.getByRole("button", { name: "Verlauf deiner Aufträge" }).click();
+  await expect.soft(dialog.getByText("Plane drei Beiträge für diese Kampagne")).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+test("Live: Cockpit-Eingabe im Vollbild mit Anhang (iPad)", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await enter(page);
+  const ask = page.locator(".v1-ask");
+  await ask.locator("textarea").fill("Erstelle einen Newsletter für bestehende Kunden");
+  await expect.soft(ask.locator(".v1-plan")).toContainText("Publikation · Newsletter");
+  await ask.getByRole("button", { name: "Vollbild", exact: true }).click();
+  const full = page.getByRole("dialog", { name: "StudioONE AI im Vollbild" });
+  await expect.soft(full.getByRole("button", { name: "Bild anhängen" })).toBeVisible();
+  await shot(page, "cockpit-vollbild-ipad", false);
+  await full.getByRole("button", { name: "Auftrag starten" }).click();
+  await expect.soft(page.getByRole("heading", { level: 1, name: "Wo und wann veröffentlichen wir?" })).toBeVisible();
+  await expect.soft(page.locator('.v1-sidenav [aria-current="page"]')).toHaveCount(1);
 });
 
 test("Live: Text mit KI erstellen (simuliert) und speichern", async ({ page }) => {
@@ -160,22 +181,28 @@ test("Live: Text mit KI erstellen (simuliert) und speichern", async ({ page }) =
   await expect.soft(page.getByRole("heading", { name: "Passt es so?" })).toBeVisible({ timeout: 30000 });
 });
 
-test("Live: StudioONE AI aus der Navigation (iPad)", async ({ page }) => {
-  await page.setViewportSize({ width: 820, height: 1180 });
-  await enter(page);
-  const n = await nav(page);
-  await shot(page, "ipad-hoch-menue", false);
-  await n.getByRole("button", { name: "StudioONE AI", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "StudioONE AI" });
-  await dialog.getByRole("textbox").fill("Erstelle einen Newsletter für bestehende Kunden");
-  await dialog.getByRole("button", { name: "Los" }).click();
-  await expect.soft(page.getByRole("heading", { level: 1, name: "Wo und wann veröffentlichen wir?" })).toBeVisible();
-  await expect.soft(page.locator('.v1-sidenav [aria-current="page"]')).toHaveCount(1);
-});
-
-test("Live: Abmelden", async ({ page }) => {
+test("Live: Akquise-Auswahl und Masterliste", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await enter(page);
-  await (await nav(page)).getByRole("button", { name: "Abmelden", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Vorschau öffnen" })).toBeVisible();
+  await go(page, "Kunden & Verkauf", "Akquise-Mails");
+  await page.getByRole("button", { name: "Alle", exact: true }).click();
+  const selected = await page.getByText(/[1-9]\d* Kontakte ausgewählt\./).innerText();
+  const n = await nav(page);
+  await groupToggle(n, "Marketing").click();
+  await groupToggle(n, "Marketing").click();
+  await expect.soft(page.getByText(selected)).toBeVisible();
+  await go(page, "Kunden & Verkauf", "Masterliste");
+  await expect.soft(page.locator("#masterliste-werkzeuge")).toHaveAttribute("open", "");
+});
+
+test("Live: Benutzermenü mit Hilfe und Abmelden", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await enter(page);
+  let menu = await userMenu(page);
+  await shot(page, "benutzermenue", false);
+  await menu.getByRole("menuitem", { name: "Hilfe" }).click();
+  await expect.soft(page.locator("main h1")).toHaveCount(1);
+  menu = await userMenu(page);
+  await menu.getByRole("menuitem", { name: "Abmelden" }).click();
+  await expect(page.getByRole("button", { name: "Vorschau öffnen" })).toBeVisible({ timeout: 30000 });
 });

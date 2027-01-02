@@ -98,7 +98,7 @@ const day = 86400000;
 const customer = await db.customer.create({
   data: { name: "Beispiel Architektur AG", status: "ACTIVE" },
 }).catch(() => null);
-await db.campaign.create({
+const winter = await db.campaign.create({
   data: {
     title: "Beispiel: Visibility Abo Winter", goal: "Neue Abo-Kunden gewinnen", audience: "Gewerbe und KMU",
     startsAt: new Date(Date.now() - 7 * day), endsAt: new Date(Date.now() + 30 * day), ownerId: user.id,
@@ -128,6 +128,19 @@ if (second)
   await db.contact.update({
     where: { id: second.id },
     data: { status: "REPLIED", replyOutcome: "INTERESTED", followUpOn: today },
+  });
+// «Zuletzt bearbeitet» entsteht aus dem Änderungsprotokoll der angemeldeten Person.
+const touched: [string, string, number][] = [
+  ["CAMPAIGN_SAVED", winter.id, 1],
+  ["CONTENT_SAVED", post.id, 2],
+  ...(customer ? ([["CUSTOMER_UPDATED", customer.id, 3]] as [string, string, number][]) : []),
+];
+for (const [action, entityId, hoursAgo] of touched)
+  await db.audit.create({
+    data: {
+      userId: user.id, action, entityId, detail: { vorschau: true },
+      createdAt: new Date(Date.now() - hoursAgo * 3600000),
+    },
   });
 console.log("Beispieldaten der Designvorschau bereit.");
 await db.$disconnect();
