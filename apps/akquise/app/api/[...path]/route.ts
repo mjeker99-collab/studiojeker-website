@@ -10,6 +10,7 @@ import {
 } from "@/lib/mail-assistant/service";
 import { uploadMailImage } from "@/lib/mail-images";
 import { dashboardState } from "@/lib/dashboard";
+import { cockpitState } from "@/lib/cockpit";
 import { projectDrafts, saveProjectDraft } from "@/lib/projects/service";
 import {
   websiteList,
@@ -229,6 +230,11 @@ async function handler(
         );
     }
 
+    if (route === "cockpit" && req.method === "GET") {
+      return NextResponse.json(await cockpitState(), {
+        headers: { "Cache-Control": "no-store, private" },
+      });
+    }
     if (route === "dashboard" && req.method === "GET") {
       return NextResponse.json(await dashboardState(), {
         headers: { "Cache-Control": "no-store, private" },

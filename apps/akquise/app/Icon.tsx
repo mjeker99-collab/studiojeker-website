@@ -28,6 +28,18 @@ const paths = {
   undo: "M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-4",
   redo: "m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h4",
   download: "M12 4v11M7.5 11 12 15.5l4.5-4.5M4.5 20h15",
+  target: "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 12.5a.5.5 0 1 0 0-1M19 5l-5.5 5.5",
+  spark: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
+  send: "M21 3 10 14M21 3l-7 18-4-7-7-4z",
+  handshake: "m3 12 4-4 4 2 3-2 7 5M7 15l2 2a1.5 1.5 0 0 0 2 0l4-4M3 12l3 3M21 13l-3 3",
+  doc: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  help: "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM9.6 9.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.4 2.2-2.4 3.7M12 17h.01",
+  upload: "M12 16V5M7.5 9 12 4.5 16.5 9M4.5 20h15",
+  mic: "M12 14.5a3 3 0 0 0 3-3v-5a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zM6 11.5a6 6 0 0 0 12 0M12 17.5V21",
+  expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
+  history: "M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4.5l3 2",
+  tasks: "M9 6.5h11M9 12h11M9 17.5h11M4 6.5l1 1 2-2M4 12l1 1 2-2M4 17.5l1 1 2-2",
 } as const;
 export type IconName = keyof typeof paths;
 export default function Icon({ name, size = 22 }: { name: IconName; size?: number }) {

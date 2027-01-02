@@ -32,6 +32,12 @@ type Saved = {
   ownImage: { id: string; sha256: string; name: string } | null;
   seriesId: string;
   contentId: string;
+  /** Optional assignment; creating without customer or campaign stays possible. */
+  assign?: { customerId: string | null; campaignId: string | null } | null;
+};
+type Assignable = {
+  customers: { id: string; name: string }[];
+  campaigns: { id: string; title: string; customerId: string | null }[];
 };
 
 const goals: Goal[] = [
@@ -126,11 +132,15 @@ function payloadOf(c: Content): ContentInput {
 export default function ContentWizard({
   onOpenNewsletter,
   onOpenExpert,
+  initialMedia,
 }: {
   onOpenNewsletter?: () => void;
   onOpenExpert?: () => void;
+  /** Preselects «Nur Text» or «Text und Bild» when started from a visual area. */
+  initialMedia?: { media: Media; request: number };
 }) {
   const [s, setS] = useState<Saved>(empty);
+  const [assignable, setAssignable] = useState<Assignable | null>(null);
   const [ready, setReady] = useState(false);
   const [series, setSeries] = useState<Series | null>(null);
   const [working, setWorking] = useState("");
@@ -150,6 +160,27 @@ export default function ContentWizard({
     setReady(true);
     if (saved.seriesId) void refresh(saved.seriesId);
   }, []);
+  useEffect(() => {
+    if (!initialMedia || !ready) return;
+    // A new area choice starts a fresh, unsaved creation with that medium.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacts to an explicit user choice
+    setS((old) =>
+      old.seriesId
+        ? old
+        : { ...old, media: initialMedia.media, ownImage: null, step: 1 },
+    );
+  }, [initialMedia, ready]);
+  useEffect(() => {
+    if (s.step !== 2 || assignable) return;
+    api("studio/state")
+      .then((state) =>
+        setAssignable({
+          customers: Array.isArray(state.customers) ? state.customers : [],
+          campaigns: Array.isArray(state.campaigns) ? state.campaigns : [],
+        }),
+      )
+      .catch(() => setAssignable({ customers: [], campaigns: [] }));
+  }, [s.step, assignable]);
   useEffect(() => {
     if (!ready) return;
     try {
@@ -241,8 +272,8 @@ export default function ContentWizard({
       channels: s.channels,
       count,
       formats: [...new Set(s.channels.map((c) => formatFor[c]))],
-      campaignId: null,
-      customerId: null,
+      campaignId: s.assign?.campaignId ?? null,
+      customerId: s.assign?.customerId ?? null,
       referenceAssetIds: [],
       workspace: "CONTENT_DRAFT",
     });
@@ -521,6 +552,50 @@ export default function ContentWizard({
               onChange={(e) => update({ offer: e.target.value })}
               placeholder="Zum Beispiel: Reel Duo CHF 590, exkl. MWST"
             />
+          </label>
+          <label className="wizard-field">
+            Für welchen Kunden oder welche Kampagne?{" "}
+            <span className="muted">(freiwillig)</span>
+            <select
+              value={
+                s.assign?.campaignId
+                  ? `campaign:${s.assign.campaignId}`
+                  : s.assign?.customerId
+                    ? `customer:${s.assign.customerId}`
+                    : ""
+              }
+              onChange={(e) => {
+                const [type, id] = e.target.value.split(":");
+                if (type === "campaign") {
+                  const c = assignable?.campaigns.find((x) => x.id === id);
+                  update({
+                    assign: { campaignId: id, customerId: c?.customerId ?? null },
+                  });
+                } else if (type === "customer")
+                  update({ assign: { campaignId: null, customerId: id } });
+                else update({ assign: null });
+              }}
+            >
+              <option value="">Ohne Zuordnung</option>
+              {assignable && assignable.campaigns.length > 0 && (
+                <optgroup label="Kampagnen">
+                  {assignable.campaigns.map((c) => (
+                    <option key={c.id} value={`campaign:${c.id}`}>
+                      {c.title}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {assignable && assignable.customers.length > 0 && (
+                <optgroup label="Kunden">
+                  {assignable.customers.map((c) => (
+                    <option key={c.id} value={`customer:${c.id}`}>
+                      {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
           </label>
           <fieldset className="wizard-field">
             <legend>Was soll entstehen?</legend>

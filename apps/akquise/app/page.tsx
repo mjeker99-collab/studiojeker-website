@@ -7,7 +7,22 @@ import {
   workspaceGroups,
   workspaceGroup,
   workspaceLabel,
+  studioOneV1,
+  v1SharedLinks,
+  studioColors,
 } from "../lib/workspace-navigation";
+import Cockpit from "./shell/Cockpit";
+import AssistantPanel from "./shell/AssistantPanel";
+import {
+  StudioHeader,
+  BusinessStudio,
+  AnalyticsStudio,
+  TasksPage,
+  HelpPage,
+} from "./shell/StudioPages";
+import { routeV1Task } from "./shell/routing";
+import ContentAreas, { type ContentArea } from "./shell/ContentAreas";
+import "./shell/studioone-v1.css";
 import "./studioone-simple.css";
 import {
   matchesContactFilters,
@@ -43,7 +58,8 @@ import ContentWizard from "./studio/ContentWizard";
 
 /** Geführtes Content-Studio: in der Testvorschau per Build-Schalter, sonst mit ?assistent=1. */
 function wizardEnabled() {
-  if (process.env.NEXT_PUBLIC_STUDIO_WIZARD === "true") return true;
+  if (studioOneV1 || process.env.NEXT_PUBLIC_STUDIO_WIZARD === "true")
+    return true;
   if (typeof window === "undefined") return false;
   try {
     if (new URLSearchParams(window.location.search).has("assistent"))
@@ -57,7 +73,7 @@ function wizardEnabled() {
 wizardEnabled();
 import AssistantEntry from "./studio/AssistantEntry";
 import { routeMarketingTask, type TaskDestination } from "../lib/task-routing";
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import type {
   Contact,
   Draft,
@@ -155,6 +171,14 @@ const groupIcons: Record<string, IconName> = {
   Projekte: "folder",
   Bibliothek: "picture",
   Kalender: "calendar",
+  Cockpit: "home",
+  "Marketing Studio": "target",
+  "Content Studio": "spark",
+  "Publishing Studio": "send",
+  "Sales Studio": "handshake",
+  "Business Studio": "doc",
+  "Analytics Studio": "chart",
+  "Gemeinsame Bereiche": "folder",
 };
 function AppLogo({ onOpen }: { onOpen?: () => void }) {
   const image = (
@@ -191,6 +215,12 @@ function AppLogo({ onOpen }: { onOpen?: () => void }) {
 export default function App() {
   const [contactFilters, setContactFilters] = useState(emptyContactFilters);
   const [studioExpert, setStudioExpert] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [contentArea, setContentArea] = useState<ContentArea>();
+  const [wizardMedia, setWizardMedia] = useState<{
+    media: "TEXT" | "TEXT_IMAGE";
+    request: number;
+  }>();
   const [data, setData] = useState<State | null>(null),
     [loaded, setLoaded] = useState(false),
     [conceptDirty, setConceptDirty] = useState(false),
@@ -236,7 +266,9 @@ export default function App() {
   function startDashboardTask(prompt: string, section: string) {
     const destination: TaskDestination =
       section === "auto"
-        ? routeMarketingTask(prompt)
+        ? ((studioOneV1
+            ? routeV1Task(prompt)
+            : routeMarketingTask(prompt)) as TaskDestination)
         : (section as TaskDestination);
     const assisted =
       destination === "Kampagnen" ||
@@ -510,6 +542,30 @@ export default function App() {
     data?.drafts.filter(
       (d) => tab !== "Freigaben" || latest(d) === "PENDING",
     ) ?? [];
+  const todayIso = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Zurich",
+  }).format(new Date());
+  const activeContacts = data?.contacts.filter((c) => !c.archivedAt) ?? [];
+  const v1Counts = {
+    contacts: activeContacts.length,
+    mailDrafts: data?.drafts.filter((d) => latest(d) === "DRAFT").length ?? 0,
+    mailApprovals:
+      data?.drafts.filter((d) => latest(d) === "PENDING").length ?? 0,
+    // Replies whose outcome has not been recorded yet.
+    replies: activeContacts.filter(
+      (c) => contactStage(c) === "REPLIED" && !c.replyOutcome,
+    ).length,
+    followUps: activeContacts.filter(
+      (c) =>
+        Boolean(c.followUpOn) &&
+        c.followUpOn <= todayIso &&
+        contactStage(c) !== "DO_NOT_CONTACT",
+    ).length,
+  };
+  function openContactFilter(value: string) {
+    setFilter(value);
+    navigate({ section: "Kontakte" });
+  }
   async function saveContact(e: FormEvent) {
     e.preventDefault();
     await action(async () => {
@@ -637,6 +693,70 @@ export default function App() {
         >
           <Icon name={menuOpen ? "close" : "menu"} size={26} />
         </button>
+        {studioOneV1 ? (
+          <nav aria-label="Hauptnavigation" className="v1-nav">
+            {workspaceGroups
+              .filter((group) => !group.shared)
+              .map((group, index) => (
+                <Fragment key={group.label}>
+                  {index === 1 && (
+                    <span className="v1-nav-label">Studios</span>
+                  )}
+                  <button
+                    aria-current={
+                      workspaceGroup(tab)?.label === group.label
+                        ? "page"
+                        : undefined
+                    }
+                    className={
+                      workspaceGroup(tab)?.label === group.label ? "active" : ""
+                    }
+                    style={
+                      group.studio
+                        ? ({
+                            "--accent": studioColors[group.studio.id],
+                          } as React.CSSProperties)
+                        : undefined
+                    }
+                    disabled={busy}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      if (workspaceGroup(tab)?.label !== group.label)
+                        navigate(
+                          lastWorkspace[group.label] || {
+                            section: group.sections[0].section,
+                          },
+                        );
+                      else
+                        document
+                          .querySelector<HTMLButtonElement>(".newsletter-back")
+                          ?.click();
+                    }}
+                  >
+                    <Icon name={groupIcons[group.label] || "folder"} />
+                    {group.label}
+                  </button>
+                </Fragment>
+              ))}
+            <details className="v1-shared">
+              <summary>
+                <Icon name="folder" />
+                Gemeinsame Bereiche
+              </summary>
+              {v1SharedLinks.map((link) => (
+                <button
+                  key={link.label}
+                  disabled={busy}
+                  aria-current={tab === link.section ? "page" : undefined}
+                  onClick={() => navigate({ section: link.section })}
+                >
+                  <Icon name={link.icon as IconName} size={20} />
+                  {link.label}
+                </button>
+              ))}
+            </details>
+          </nav>
+        ) : (
         <nav aria-label="Hauptnavigation">
           {workspaceGroups.map((group) => (
             <button
@@ -668,6 +788,7 @@ export default function App() {
             </button>
           ))}
         </nav>
+        )}
         <div className="sidebar-bottom">
           <p>
             <span className="dot" /> {mailLabel}
@@ -681,6 +802,17 @@ export default function App() {
             <Icon name="settings" />
             Einstellungen
           </button>
+          {studioOneV1 && (
+            <button
+              className="quiet"
+              disabled={busy}
+              aria-current={tab === "Hilfe" ? "page" : undefined}
+              onClick={() => navigate({ section: "Hilfe" })}
+            >
+              <Icon name="help" />
+              Hilfe
+            </button>
+          )}
           <button
             className="quiet"
             title={`Angemeldet als ${data.user.name}`}
@@ -692,9 +824,57 @@ export default function App() {
           <p className="sidebar-user">{data.user.name}</p>
         </div>
       </aside>
-      <div className="workspace" inert={showContact || !!draft}>
+      <div
+        className="workspace"
+        inert={showContact || !!draft}
+        data-v1={studioOneV1 || undefined}
+        style={
+          studioOneV1 && workspaceGroup(tab)?.studio
+            ? ({
+                "--accent": studioColors[workspaceGroup(tab)!.studio!.id],
+              } as React.CSSProperties)
+            : undefined
+        }
+      >
+        {studioOneV1 && (
+          <div className="v1-topbar">
+            <span className="v1-topbar-company">Studiojeker GmbH</span>
+            <button
+              type="button"
+              className="v1-ai-button"
+              aria-haspopup="dialog"
+              onClick={() => setAssistantOpen(true)}
+            >
+              <Icon name="spark" size={20} /> StudioONE AI
+            </button>
+            <AssistantPanel
+              open={assistantOpen}
+              onClose={() => setAssistantOpen(false)}
+              studio={workspaceGroup(tab)?.label || workspaceLabel(tab)}
+              projectId={
+                dashboardTarget?.section === tab
+                  ? dashboardTarget.projectId
+                  : undefined
+              }
+              onTask={(prompt) => startDashboardTask(prompt, "auto")}
+            />
+          </div>
+        )}
         <main className="content">
-          {(workspaceGroup(tab)?.sections.length || 0) > 1 && (
+          {studioOneV1 && tab !== "Übersicht" && (
+            <StudioHeader
+              group={
+                workspaceGroup(tab) || {
+                  label: workspaceLabel(tab),
+                  sections: [{ section: tab, label: workspaceLabel(tab) }],
+                }
+              }
+              section={tab}
+              busy={busy}
+              onOpen={navigate}
+            />
+          )}
+          {!studioOneV1 && (workspaceGroup(tab)?.sections.length || 0) > 1 && (
             <nav
               className="hub-subnav simple-subnav"
               aria-label={`${workspaceGroup(tab)!.label}-Navigation`}
@@ -712,7 +892,7 @@ export default function App() {
               ))}
             </nav>
           )}
-          {tab !== "Übersicht" && (
+          {!studioOneV1 && tab !== "Übersicht" && (
             <div className="page-heading">
               <h1>
                 {tab === "Content-Studio"
@@ -820,6 +1000,34 @@ export default function App() {
               openCampaigns={() => setTab("Kampagnen")}
             />
           )}
+          {studioOneV1 && tab === "Content-Studio" && (
+            <ContentAreas
+              active={contentArea}
+              onChoose={(area) => {
+                setContentArea(area);
+                if (area === "text" || area === "image") {
+                  setStudioExpert(false);
+                  setDashboardTarget({ section: "Content-Studio" });
+                  setWizardMedia({
+                    media: area === "text" ? "TEXT" : "TEXT_IMAGE",
+                    request: Date.now(),
+                  });
+                } else {
+                  setStudioExpert(true);
+                  setNotice(
+                    area === "video"
+                      ? "KI-Video ist noch nicht verfügbar. Im Bereich «Videoplan» entstehen Drehbuch und Storyboard."
+                      : "Wähle unten «Grafik», um eine Grafik im Firmendesign zu gestalten.",
+                  );
+                }
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector(".wizard, .studio-workspace")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                );
+              }}
+            />
+          )}
           {tab === "Content-Studio" &&
             wizardEnabled() &&
             !studioExpert &&
@@ -829,6 +1037,7 @@ export default function App() {
             ) &&
             dashboardTask?.section !== "Content-Studio" && (
               <ContentWizard
+                initialMedia={wizardMedia}
                 onOpenNewsletter={() => navigate({ section: "Newsletter" })}
                 onOpenExpert={() => setStudioExpert(true)}
               />
@@ -857,7 +1066,39 @@ export default function App() {
                 }
               />
             )}
-          {tab === "Übersicht" && (
+          {studioOneV1 && tab === "Übersicht" && (
+            <Cockpit
+              name={data.user.name}
+              counts={v1Counts}
+              onOpen={navigate}
+              onTask={(prompt) => startDashboardTask(prompt, "auto")}
+              onContacts={openContactFilter}
+            />
+          )}
+          {studioOneV1 && tab === "Business" && <BusinessStudio />}
+          {studioOneV1 && tab === "Analytics" && (
+            <AnalyticsStudio
+              contacts={data.contacts.filter((c) => !c.archivedAt).length}
+              sent={data.deliveries.filter((d) => d.status === "SENT").length}
+              replies={
+                data.contacts.filter((c) => contactStage(c) === "REPLIED")
+                  .length
+              }
+              interested={
+                data.contacts.filter((c) => c.replyOutcome === "INTERESTED")
+                  .length
+              }
+            />
+          )}
+          {studioOneV1 && tab === "Aufgaben" && (
+            <TasksPage
+              counts={v1Counts}
+              onOpen={navigate}
+              onContacts={openContactFilter}
+            />
+          )}
+          {studioOneV1 && tab === "Hilfe" && <HelpPage onOpen={navigate} />}
+          {!studioOneV1 && tab === "Übersicht" && (
             <Dashboard
               onStartTask={startDashboardTask}
               name={data.user.name}

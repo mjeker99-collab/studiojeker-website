@@ -95,3 +95,75 @@ jobs:
             apps/akquise/.local/hub-screenshots/studio*.png
           if-no-files-found: ignore
           retention-days: 7
+
+  # StudioONE V1 (Cockpit + sechs Studios): nur auf V1-Entwicklungsbranches.
+  studioone-v1:
+    if: startsWith(github.head_ref, 'claude/studioone-v1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [v1-shell, regression]
+    defaults:
+      run:
+        working-directory: apps/akquise
+    services:
+      postgres:
+        image: postgres:18-bookworm
+        env:
+          POSTGRES_USER: akquise
+          POSTGRES_PASSWORD: synthetic-ci-password-only
+          POSTGRES_DB: akquise
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U akquise -d akquise"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://akquise:synthetic-ci-password-only@localhost:5432/akquise?schema=public
+      APP_URL: http://localhost:3100
+      ENABLE_EMAIL_SENDING: 'false'
+      MAIL_MODE: disabled
+      SMTP_CONFIGURATION_CONFIRMED: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_STUDIOONE_V1: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/akquise/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: cp .env.example .env
+      - run: npm run db:generate
+      - name: Browsers and synthetic fixtures
+        run: |
+          npx playwright install --with-deps chromium ${{ matrix.suite == 'v1-shell' && 'webkit' || '' }}
+          npm run db:migrate
+          ALLOW_SYNTHETIC_SEED=true npm run db:seed
+      - name: V1 browser checks (no SMTP)
+        run: |
+          (exec node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 3100) > /tmp/akquise-dev.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for n in $(seq 1 90); do
+            if curl -fsS http://localhost:3100/api/health/ready >/dev/null; then break; fi
+            sleep 1
+          done
+          if [ "${{ matrix.suite }}" = "v1-shell" ]; then
+            npx playwright test tests/browser/v1-shell.spec.ts --browser=chromium
+            npx playwright test tests/browser/v1-shell.spec.ts --browser=webkit
+          else
+            npx playwright test --grep-invert "V1 "
+          fi
+      - name: Save V1 screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studioone-v1-${{ matrix.suite }}
+          path: |
+            apps/akquise/.local/concept-screenshots/
+            /tmp/akquise-dev.log
+          if-no-files-found: ignore
+          retention-days: 14
