@@ -242,7 +242,9 @@ test("V1: Akquise, Kontakte, Newsletter, Medienbibliothek und Einstellungen bedi
   await expect(page.getByText("0 Kontakte ausgewählt.")).toBeVisible();
   // Kontakte: Liste, Suche und Statusfilter
   await page.getByRole("navigation", { name: "Sales Studio-Navigation" }).getByRole("button", { name: "Kontakte", exact: true }).click();
-  await expect(page.getByText("Beispiel Architektur AG").first()).toBeVisible();
+  await expect(
+    page.locator("main :is(td, li, article, p, strong, span):visible", { hasText: "Beispiel Architektur AG" }).first(),
+  ).toBeVisible();
   const status = page.locator("label", { hasText: /^Status/ }).locator("select").first();
   await status.selectOption("FOLLOW_UP");
   await status.selectOption("");
