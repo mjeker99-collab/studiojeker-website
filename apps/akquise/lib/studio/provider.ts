@@ -1,3 +1,4 @@
+import { designPreview, simulatedRequest } from "../ai/simulation";
 import { z } from "zod";
 import {
   newsletterEditInstructions,
@@ -71,6 +72,15 @@ export async function openAIRequest(
       );
     }
   }
+  if (designPreview())
+    try {
+      return await simulatedRequest(path, body);
+    } catch (e) {
+      throw new ProviderFailure(
+        false,
+        e instanceof Error ? e.message : "Nicht simuliert.",
+      );
+    }
   try {
     const r = await fetch(`https://api.openai.com/v1/${path}`, {
       method: "POST",

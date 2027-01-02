@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+export const dynamic = "force-dynamic";
 import localFont from "next/font/local";
 import "./globals.css";
 import "./studioone-theme.css";
@@ -38,7 +39,17 @@ export default function RootLayout({
 }) {
   return (
     <html lang="de-CH" className={`${manrope.variable} ${manropeExt.variable}`}>
-      <body>{children}</body>
+      <body>
+        <p
+          role="note"
+          style={{ margin: 0, padding: "8px 16px", background: "#fff6dd", color: "#5c4100", fontSize: 14, textAlign: "center" }}
+        >
+          Designvorschau · erfundene Daten · KI und Versand simuliert. Beginnt bei jedem Neustart neu
+          {process.env.TEST_DATA_SINCE
+            ? `, zuletzt ${new Date(process.env.TEST_DATA_SINCE).toLocaleString("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}`
+            : ""}
+          .
+        </p>{children}</body>
     </html>
   );
 }

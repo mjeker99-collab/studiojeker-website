@@ -1,0 +1,97 @@
+// Nur Designvorschau: erfundene Person, Kontakte und Inhalte.
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { designPreview } from "../lib/ai/simulation";
+import { hashPassword } from "../lib/auth";
+import { db } from "../lib/db";
+import { importNewsletters } from "../lib/hub/newsletter-library";
+import { contentInput } from "../lib/hub/input";
+import { saveContentInTx } from "../lib/hub/workflow";
+import { personKey } from "../lib/policy";
+import { storeAsset } from "../lib/studio/assets";
+import { createSeries, queueJob, runJob } from "../lib/studio/service";
+import { newDraft } from "../lib/workflow";
+
+if (!designPreview()) throw new Error("Nur in der isolierten Designvorschau.");
+await db.studioOrganization.upsert({
+  where: { id: "studiojeker" },
+  create: { id: "studiojeker", name: "StudioONE Vorschau", brand: {} },
+  update: {},
+});
+const user = await db.user.create({
+  data: {
+    name: "Testperson Vorschau",
+    email: "testperson@vorschau.example",
+    passwordHash: hashPassword(randomBytes(24).toString("base64url")),
+  },
+});
+for (const [organisation, firstName, lastName, industry, region] of [
+  ["Beispiel Architektur AG", "Anna", "Muster", "Architektur", "Solothurn"],
+  ["Demo Immobilien GmbH", "Luca", "Beispiel", "Immobilien", "Bern"],
+  ["Muster Maschinen AG", "Eva", "Müller-Test", "Industrie", "Olten"],
+  ["Beispiel Schreinerei", "Jürg", "Demo", "Handwerk", "Grenchen"],
+  ["Muster Stiftung", "Zoë", "Beispiel", "Stiftung", "Biel"],
+]) {
+  const contact = await db.contact.create({
+    data: {
+      organisation, firstName, lastName, industry, region,
+      salutation: ["Luca", "Jürg"].includes(firstName) ? "Herr" : "Frau",
+      email: `${randomBytes(3).toString("hex")}@kontakt.example`,
+      personKey: personKey(firstName, lastName, organisation),
+      sourceUrl: "https://example.com/testdaten",
+      confidence: "VERIFIED", verifiedAt: new Date(), status: "VERIFIED",
+      hook: "Erfundener Anknüpfungspunkt: neues Projekt auf der Website", service: "Imagefilm",
+      notes: "ERFUNDENE TESTDATEN. Keine reale Person oder Organisation.",
+    },
+  });
+  if (["Anna", "Luca"].includes(firstName)) await newDraft(user.id, contact.id);
+}
+const asset = (file: string, name: string) =>
+  storeAsset(user.id, readFileSync(`scripts/preview-assets/${file}`), name, "ORIGINAL");
+const image = await asset("wohnraum.jpg", "Beispielbild Wohnraum.jpg");
+await asset("gebaeude.jpg", "Beispielbild Gebäude.jpg");
+await db.campaign.create({
+  data: {
+    title: "Beispiel: Sichtbarkeit im Frühling", goal: "Bekannter werden", audience: "KMU der Region",
+    startsAt: new Date("2027-03-01T08:00:00Z"), endsAt: new Date("2027-04-30T16:00:00Z"), ownerId: user.id,
+  },
+});
+const series = await createSeries(user.id, {
+  title: "Beispiel: Tag der offenen Tür", topic: "Einladung in die Werkstatt", offer: "Führung",
+  goal: "Besucher gewinnen", audience: "Kundschaft aus der Region", tone: "Freundlich und klar",
+  channels: ["INSTAGRAM", "LINKEDIN"], count: 1, formats: ["1:1"], campaignId: null, customerId: null, referenceAssetIds: [],
+});
+const job = await queueJob(user.id, {
+  seriesId: series.id, kind: "CHAT", message: "Schreibe einen kurzen Beitrag, der zum Tag der offenen Tür einlädt.",
+  contentId: null, requestKey: randomUUID(), referenceIds: [image.id], referenceRights: true, referenceTransfer: true, confirmedCosts: true,
+});
+await runJob(user.id, job.id);
+// Bildbeispiel mit vier Ergebnissen
+const pictures = await createSeries(user.id, {
+  title: "Beispiel: Bild für Social Media", topic: "Neuer Wohnraum", offer: "", goal: "Aufmerksamkeit",
+  audience: "Kundschaft aus der Region", tone: "Freundlich und klar",
+  channels: ["INSTAGRAM"], count: 1, formats: ["1:1"], campaignId: null, customerId: null, referenceAssetIds: [],
+});
+const post = await db.marketingContent.findFirstOrThrow({ where: { studioSeriesId: pictures.id } });
+for (const message of ["Bitte dunkler, wie am Abend.", "Bitte wärmer.", "Bitte einen anderen Ausschnitt.", "Bitte heller, für unseren nächsten Social-Beitrag."]) {
+  const edit = await queueJob(user.id, {
+    seriesId: pictures.id, kind: "IMAGE", photoEdit: true, message, contentId: post.id, requestKey: randomUUID(),
+    referenceIds: [image.id], referenceRights: true, referenceTransfer: true, confirmedCosts: true,
+  });
+  await runJob(user.id, edit.id);
+}
+await importNewsletters(user.id);
+// Zuletzt bearbeitet: ein eigener Newsletter-Entwurf.
+const source = await db.marketingContent.findFirstOrThrow({
+  where: { kind: "NEWSLETTER", title: { contains: "KMU" } },
+  include: { versions: { orderBy: { version: "desc" }, take: 1 } },
+}).catch(() => db.marketingContent.findFirstOrThrow({
+  where: { kind: "NEWSLETTER" }, include: { versions: { orderBy: { version: "desc" }, take: 1 } },
+}));
+await db.$transaction((tx) =>
+  saveContentInTx(tx, user.id, contentInput.parse({
+    ...(source.versions[0].payload as object), title: "Beispiel: Sichtbar ins neue Jahr", ownerId: user.id,
+  })),
+);
+console.log("Beispieldaten der Designvorschau bereit.");
+await db.$disconnect();

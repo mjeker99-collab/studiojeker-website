@@ -1,3 +1,4 @@
+import { designPreview } from "../ai/simulation";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -22,6 +23,7 @@ export function studioConfig() {
   const provider = textProvider();
   const anthropicKey = process.env.ANTHROPIC_API_KEY || "";
   const textKey = provider === "anthropic" ? anthropicKey : key;
+  const simulated = designPreview();
   const enabled = process.env.CONTENT_AI_ENABLED === "true";
   const s3 = !!(
     process.env.STUDIO_S3_ENDPOINT &&
@@ -34,8 +36,9 @@ export function studioConfig() {
     anthropicKey,
     textProvider: provider,
     enabled,
-    textModel:
-      provider === "anthropic"
+    textModel: simulated
+      ? "simuliert"
+      : provider === "anthropic"
         ? process.env.ANTHROPIC_TEXT_MODEL || ANTHROPIC_DEFAULT_TEXT_MODEL
         : process.env.CONTENT_TEXT_MODEL || "gpt-4.1-mini",
     imageModel: process.env.CONTENT_IMAGE_MODEL || DEFAULT_IMAGE_MODEL,
@@ -45,12 +48,12 @@ export function studioConfig() {
     imageReserve: number("CONTENT_IMAGE_RESERVE_USD", 0.25, 100),
     storage: s3
       ? "S3"
-      : process.env.NODE_ENV !== "production" &&
+      : (simulated || process.env.NODE_ENV !== "production") &&
           process.env.STUDIO_LOCAL_ASSETS === "true"
         ? "LOCAL"
         : "DISCONNECTED",
-    connected: enabled && !!textKey,
-    imageConnected: enabled && !!key,
+    connected: enabled && (simulated || !!textKey),
+    imageConnected: enabled && (simulated || !!key),
   };
 }
 export function publicConfig() {

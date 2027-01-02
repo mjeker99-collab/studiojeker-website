@@ -554,7 +554,22 @@ export default function App() {
             <br />
             Bewusste Freigaben.
           </h1>
-          <p className="muted">Geschützter Zugang zu StudioONE.</p>
+          <p className="muted">
+            Designvorschau mit erfundenen Beispieldaten. Es ist kein Passwort
+            nötig.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              action(async () => {
+                const r = await fetch("/api/vorschau", { method: "POST" });
+                if (!r.ok) throw new Error("Vorschau nicht verfügbar.");
+              }, "Angemeldet als Testperson.")
+            }
+          >
+            Vorschau öffnen
+          </button>
           <form
             onSubmit={(e) => {
               e.preventDefault();
