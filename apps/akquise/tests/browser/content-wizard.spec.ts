@@ -194,9 +194,10 @@ test("Geführtes Content-Studio: Ziel bis Verwenden, mit Verbessern, Rückgängi
   await page.getByLabel("E-Mail", { exact: true }).fill(credentials.email);
   await page.getByLabel("Passwort", { exact: true }).fill(credentials.password);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
-  await page.evaluate(() =>
-    localStorage.removeItem("studioone-content-wizard"),
-  );
+  await page.evaluate(() => {
+    localStorage.removeItem("studioone-content-wizard");
+    sessionStorage.setItem("studioone-assistent", "1");
+  });
   const sim = await simulate(page);
   await openWorkspace(page, "Content-Studio");
 
