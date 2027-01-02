@@ -63,6 +63,16 @@ test("Favoriten sind pro Benutzer gespeichert, bereinigt und eine leere Liste bl
   assert.deepEqual((await userPreferences(nora)).favorites, ["pub.social"]);
   await saveUserPreferences(martin, { favorites: [] });
   assert.deepEqual((await userPreferences(martin)).favorites, []);
+  // Eine ältere Änderung, die später ankommt, überschreibt die neuere nicht.
+  await saveUserPreferences(martin, {
+    favorites: ["pub.social"],
+    at: Date.now() + 30_000,
+  });
+  await saveUserPreferences(martin, {
+    favorites: ["pub.website"],
+    at: Date.now() + 10_000,
+  });
+  assert.deepEqual((await userPreferences(martin)).favorites, ["pub.social"]);
   await assert.rejects(
     saveUserPreferences(martin, { favorites: "pub.website" }),
   );
