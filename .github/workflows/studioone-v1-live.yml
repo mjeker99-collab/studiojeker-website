@@ -1,0 +1,40 @@
+name: StudioONE V1 live test (Testumgebung, kein Versand)
+on:
+  push:
+    branches: ['preview/studioone-v1']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/akquise
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/akquise/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Auf neuen Stand der Testumgebung warten
+        run: |
+          for n in $(seq 1 90); do
+            commit=$(curl -fsS https://studioone-v1-test.onrender.com/api/health/ready | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).deploy.commit||"")}catch{console.log("")}})' || true)
+            echo "Läuft: ${commit:-unbekannt}"
+            if [ "$commit" = "${GITHUB_SHA:0:12}" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "Neuer Stand nicht rechtzeitig live." && exit 1
+      - name: Live-Prüfung
+        run: npx playwright test -c tests/live/playwright.live.config.ts
+      - name: Screenshots ins Protokoll
+        if: always()
+        run: |
+          for f in .local/live/*.jpg; do
+            [ -f "$f" ] || continue
+            echo "SHOT-BEGIN $(basename "$f")"; base64 -w0 "$f"; echo; echo "SHOT-END"
+          done
