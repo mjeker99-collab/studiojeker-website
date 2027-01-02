@@ -113,10 +113,10 @@ for (const [name, width, height] of sizes) {
     if (compact) {
       // iPad quer: schmale Leiste, ausklappbar
       await expect(page.locator(".sidebar[data-compact]")).toBeVisible();
-      // force: In der Entwicklungsumgebung liegt das Next.js-Symbol unten links darüber.
+      // In der Entwicklungsumgebung liegt das Next.js-Symbol unten links darüber.
       await nav
         .getByRole("button", { name: "Navigation ausklappen" })
-        .click({ force: true });
+        .dispatchEvent("click");
       await expect(page.locator(".sidebar[data-compact]")).toHaveCount(0);
     }
     await expect(
