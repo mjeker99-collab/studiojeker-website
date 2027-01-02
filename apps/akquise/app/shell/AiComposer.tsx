@@ -185,7 +185,7 @@ export default function AiComposer({
     onSubmit(full);
   }
 
-  const rows = expanded ? 8 : large ? 3 : 4;
+  const rows = expanded ? 8 : large ? 2 : 4;
   return (
     <div className="v1-composer" data-large={large || undefined}>
       <form

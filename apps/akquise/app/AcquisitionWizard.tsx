@@ -522,7 +522,7 @@ export default function AcquisitionWizard({
         <div>
           <h2>Kontakte auswählen</h2>
           <p>
-            Tippe auf eine Adresse oder wähle die ersten 10, 20, 50, 100 oder
+            Tippe auf eine Adresse oder wähle die ersten 10, 25, 50, 100 oder
             alle Treffer.
           </p>
           <label>
@@ -534,7 +534,7 @@ export default function AcquisitionWizard({
             />
           </label>
           <div className="wizard-actions">
-            {[10, 20, 50, 100, "Alle"].map((amount) => (
+            {[10, 25, 50, 100, "Alle"].map((amount) => (
               <button
                 key={amount}
                 type="button"

@@ -181,3 +181,10 @@ html body .v1-area-text small { color: #4f5b63; font-size: 14px; }
 @media (max-width: 1024px) { html body .v1-area-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1100px) and (max-width: 1180px) { html body .v1-area-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 480px) { html body .v1-area-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } html body .v1-area-text { padding: 10px 12px 12px; } html body .v1-area-text small { display: none; } }
+html body .library-drop[data-dragging] { outline: 3px dashed #00a9c7; outline-offset: -6px; background: #f2fdff; }
+html body .v1-areas[data-compact] .v1-area-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+html body .v1-areas[data-compact] .v1-area-art { aspect-ratio: 16 / 7; }
+html body .v1-areas[data-compact] .v1-area-text { padding: 8px 10px 10px; }
+html body .v1-areas[data-compact] .v1-area-text strong { font-size: 14px; }
+html body .v1-areas[data-compact] .v1-area-text :is(small, .v1-status) { display: none; }
+@media (max-width: 1024px) { html body .v1-areas[data-compact] .v1-area-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

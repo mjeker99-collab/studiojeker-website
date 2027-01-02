@@ -363,6 +363,14 @@ export default function App() {
         const json = await r.json();
         if (!r.ok) throw new Error(json.error);
         setData(json);
+        if (studioOneV1) {
+          // V1: after a reload, continue in the area that was open.
+          try {
+            const last = sessionStorage.getItem("studioone-v1:bereich");
+            if (last && (workspaceGroup(last) || last === "Einstellungen"))
+              setTab(last);
+          } catch {}
+        }
         setLoaded(true);
       })
       .catch((e) => {
@@ -373,6 +381,12 @@ export default function App() {
       });
     return () => controller.abort();
   }, []);
+  useEffect(() => {
+    if (!studioOneV1 || !loaded) return;
+    try {
+      sessionStorage.setItem("studioone-v1:bereich", tab);
+    } catch {}
+  }, [tab, loaded]);
   useEffect(() => {
     if (!showContact && !draft) return;
     const previous = document.activeElement as HTMLElement | null;

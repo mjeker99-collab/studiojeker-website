@@ -412,6 +412,7 @@ export default function Library() {
     [brand, setBrand] = useState<BrandProfile | null>(null),
     [rights, setRights] = useState(false),
     [uploads, setUploads] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
   const reload = async () => {
     const s = (await libraryApi("state")) as LibraryState;
     setState(s);
@@ -739,13 +740,36 @@ export default function Library() {
             }}
           />
           {!trash && (
-            <section className="panel">
+            <section
+              className="panel library-drop"
+              data-dragging={dragging || undefined}
+              onDragOver={(e) => {
+                if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                if (!e.dataTransfer.files.length) return;
+                e.preventDefault();
+                setDragging(false);
+                if (!rights) {
+                  setError(
+                    "Bitte zuerst bestätigen, dass du die Dateien verwenden darfst.",
+                  );
+                  return;
+                }
+                if (busy || state.config.storage === "DISCONNECTED") return;
+                void upload(e.dataTransfer.files);
+              }}
+            >
               <h2>Inhalte hinzufügen</h2>
               <p>Ablageort: {folderLabel(state.folders, folderId)}</p>
               <p>
                 Bilder (JPEG, PNG, WebP), PDF, TXT und TTF/OTF bis 8 MB; Videos
                 (MP4, M4V, MOV) bis 64 MB. Höchstens 8 Dateien je Auswahl.
-                Originale bleiben unverändert.
+                Originale bleiben unverändert. Dateien lassen sich auch
+                hierher ziehen.
               </p>
               {state.config.storage === "DISCONNECTED" && (
                 <p role="status">

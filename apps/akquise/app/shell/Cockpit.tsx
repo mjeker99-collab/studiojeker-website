@@ -209,17 +209,25 @@ export default function Cockpit({
       : "Kampagnen und Konzepte",
     content: projects
       ? contentProjects
-        ? `${contentProjects} Content-Projekte zuletzt bearbeitet`
+        ? contentProjects === 1
+          ? "1 Content-Projekt zuletzt bearbeitet"
+          : `${contentProjects} Content-Projekte zuletzt bearbeitet`
         : "Noch keine Content-Projekte"
       : "Texte, Bilder und Grafiken",
     publishing: data
       ? data.scheduled.length
-        ? `${data.scheduled.length} Veröffentlichungen in den nächsten 7 Tagen`
+        ? data.scheduled.length === 1
+          ? "1 Veröffentlichung in den nächsten 7 Tagen"
+          : `${data.scheduled.length} Veröffentlichungen in den nächsten 7 Tagen`
         : "Keine Veröffentlichung in den nächsten 7 Tagen geplant"
       : "Newsletter und Social Media",
     sales:
       `${counts.contacts.toLocaleString("de-CH")} Kontakte` +
-      (counts.followUps ? ` · ${counts.followUps} Wiedervorlagen fällig` : ""),
+      (counts.followUps
+        ? counts.followUps === 1
+          ? " · 1 Wiedervorlage fällig"
+          : ` · ${counts.followUps} Wiedervorlagen fällig`
+        : ""),
     business: "In Vorbereitung · noch nicht in V1",
     analytics: "Akquise-Auswertung verfügbar",
   };
@@ -227,7 +235,7 @@ export default function Cockpit({
     marketing: { label: "Kampagne starten", target: { section: "Kampagnen" } },
     content: { label: "Inhalt erstellen", target: { section: "Content-Studio" } },
     publishing: { label: "Newsletter erstellen", target: { section: "Newsletter" } },
-    sales: { label: "Akquise-Mails vorbereiten", target: { section: "Mail-Studio" } },
+    sales: { label: "Akquise starten", target: { section: "Mail-Studio" } },
     business: { label: "Stand ansehen", target: { section: "Business" } },
     analytics: { label: "Auswertung ansehen", target: { section: "Analytics" } },
   };
