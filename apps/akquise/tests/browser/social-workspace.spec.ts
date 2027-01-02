@@ -189,6 +189,32 @@ test("Social Media list hides Claude dialogs until promote", async ({ page }) =>
   await expect(page.locator('[data-content-id="dialog-1"]')).toBeVisible();
 });
 
+test("Beitrag: Text kopieren und Bild herunterladen", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const post = content("post-1", "Beitrag mit Bild", "SOCIAL_POST");
+  Object.assign(post.versions[0].payload.variants[0], {
+    text: "Handwerk sichtbar machen.",
+    cta: "Jetzt anfragen",
+    link: "https://example.test/film",
+    mediaType: "IMAGE",
+    mediaReference: `Bibliothek · Werkstatt · Asset acc5af60-c486-4e61-b19d-7c6ae4c84d0c · ${"a".repeat(64)}`,
+  });
+  await mockHub(page, [post]);
+  await page.goto("/");
+  await openWorkspace(page, "Social Media");
+  await page.locator('[data-content-id="post-1"]').getByRole("button", { name: /öffnen/i }).first().click();
+  const preview = page.getByRole("region", { name: "Beitragsvorschau" });
+  await expect(preview.getByRole("img", { name: "Bild für LinkedIn" })).toHaveAttribute("src", "/api/studio/assets/acc5af60-c486-4e61-b19d-7c6ae4c84d0c");
+  await expect(preview).toContainText("Bibliothek · Werkstatt");
+  await expect(preview).not.toContainText("Asset acc5af60-c486-4e61-b19d-7c6ae4c84d0c");
+  await expect(preview.getByRole("link", { name: "Bild für LinkedIn herunterladen" })).toHaveAttribute("href", "/api/studio/assets/acc5af60-c486-4e61-b19d-7c6ae4c84d0c?download");
+  await preview.getByRole("button", { name: "Text für LinkedIn kopieren" }).click();
+  await expect(preview.getByRole("status")).toHaveText("Text kopiert.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "Handwerk sichtbar machen.\n\nJetzt anfragen\n\nhttps://example.test/film",
+  );
+});
+
 test("Dialogverwaltung iPad: Löschen-Button und Mehrfachauswahl sichtbar", async ({
   page,
 }) => {

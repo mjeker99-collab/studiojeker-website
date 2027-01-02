@@ -3,7 +3,7 @@ import MailchimpTemplates from "../newsletter/MailchimpTemplates";
 import StudioLayoutPreview from "../studio/StudioLayoutPreview";
 import MailchimpContactCheck from "./MailchimpContactCheck";
 import SocialConnections from "./SocialConnections";
-import SocialMediaField from "./SocialMediaField";
+import SocialMediaField, { mediaLabel, SocialMaterial } from "./SocialMediaField";
 import ChatGptIntegration from "./ChatGptIntegration";
 import DialogManager from "../dialogs/DialogManager";
 import { useEffect, useRef, useState } from "react";
@@ -118,6 +118,7 @@ export default function Hub({
   section,
   userId,
   initialCampaignId,
+  initialContentId,
   onCampaignAssistant,
   projectRevision = 0,
   onOpenNewsletter,
@@ -125,6 +126,8 @@ export default function Hub({
   section: string;
   userId: string;
   initialCampaignId?: string;
+  /** Social post to open directly, for example from «Weiterarbeiten». */
+  initialContentId?: string;
   onCampaignAssistant?: (id: string) => void;
   projectRevision?: number;
   onOpenNewsletter?: (id: string) => void;
@@ -179,6 +182,13 @@ export default function Hub({
         const j = await r.json();
         if (!r.ok) throw new Error(j.error);
         setData(j);
+        if (initialContentId) {
+          const post = (j as HubState).contents.find(
+            (item) => item.id === initialContentId && !item.archivedAt,
+          );
+          if (post) edit(post);
+          else setError("Beitrag nicht mehr verfügbar.");
+        }
         if (initialCampaignId) {
           const selected = (j as HubState).campaigns.find(
             (item) => item.id === initialCampaignId,
@@ -201,7 +211,7 @@ export default function Hub({
         if (e.name !== "AbortError") setError(e.message);
       });
     return () => controller.abort();
-  }, [initialCampaignId]);
+  }, [initialCampaignId, initialContentId]);
   useEffect(() => {
     if (!projectRevision) return;
     const controller = new AbortController();
@@ -684,6 +694,7 @@ export default function Hub({
         <>
           <div className="actions">
             <button
+              className="secondary"
               onClick={() => {
                 setCampaign(null);
                 setCampaignForm({
@@ -1117,7 +1128,7 @@ export default function Hub({
                   {v.mediaType !== "NONE" && (
                     <p className="hub-media">
                       {v.mediaType === "VIDEO" ? "▶ Video" : "▧ Bild"} ·{" "}
-                      {v.mediaReference || v.mediaUrl}
+                      {mediaLabel(v)}
                       <br />
                       {v.mediaUrl && (
                         <a href={v.mediaUrl} target="_blank" rel="noreferrer">
@@ -1136,6 +1147,7 @@ export default function Hub({
                       {v.link}
                     </a>
                   )}
+                  <SocialMaterial variant={v} channelLabel={channelLabels[v.channel]} />
                   <p className="muted">
                     Geplant: {displayTime(v.scheduledAt)} · keine automatische
                     Veröffentlichung

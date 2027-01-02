@@ -277,6 +277,32 @@ export function toResponsesShape(
   };
 }
 
+/* ---------- Fehlermeldung ---------- */
+
+/**
+ * Verständliche Meldung samt HTTP-Status als Beleg für die Ursache. Der Text des
+ * Anbieters kann Kontoangaben enthalten und wird nie angezeigt oder gespeichert.
+ */
+export function anthropicErrorMessage(status: number, body = "") {
+  const kept = "Es wurde nichts verändert.";
+  const code = `(Claude, HTTP ${status})`;
+  if (status === 401)
+    return `Claude hat den Zugang abgelehnt. ${kept} Der Schlüssel ANTHROPIC_API_KEY auf dem Server ist ungültig und muss von der Betreuung ersetzt werden. ${code}`;
+  if (status === 402 || (status === 400 && /credit balance/i.test(body)))
+    return `Das Guthaben beim KI-Anbieter ist aufgebraucht. ${kept} Die Betreuung muss es bei Anthropic aufladen. ${code}`;
+  if (status === 403)
+    return `Der Claude-Schlüssel hat keine Berechtigung für diese Anfrage. ${kept} Die Betreuung muss die Rechte bei Anthropic prüfen. ${code}`;
+  if (status === 404)
+    return `Das eingestellte Claude-Modell ist nicht verfügbar. ${kept} Die Betreuung muss ANTHROPIC_TEXT_MODEL prüfen. ${code}`;
+  if (status === 413)
+    return `Der Auftrag ist zu gross für Claude. ${kept} Bitte mit weniger Bildern oder kürzerem Text versuchen. ${code}`;
+  if (status === 429)
+    return `Claude nimmt gerade keine weiteren Anfragen an. ${kept} Bitte in einigen Minuten nochmals senden. ${code}`;
+  if (status >= 500)
+    return `Claude ist gerade nicht erreichbar. ${kept} Ergebnis und Kosten sind unklar; es wird nichts automatisch wiederholt. ${code}`;
+  return `Claude konnte die Anfrage nicht verarbeiten. ${kept} Es wird nichts automatisch wiederholt. ${code}`;
+}
+
 /* ---------- Aufruf ---------- */
 
 export async function anthropicResponses(
@@ -325,8 +351,8 @@ export async function anthropicResponses(
     requestId = response.headers.get("request-id") ?? requestId;
     if (!response.ok)
       throw new AnthropicFailure(
-        response.status >= 500 || response.status === 529,
-        `KI-Anbieter (Claude) meldet HTTP ${response.status}. Keine automatische Wiederholung.`,
+        response.status >= 500,
+        anthropicErrorMessage(response.status, await response.text().catch(() => "")),
       );
     last = (await response.json()) as AnthropicMessageResponse;
     content.push(...(last.content || []));

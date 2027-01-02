@@ -83,8 +83,8 @@ export default function CustomerAssistant({
         die Texte.
       </p>
       <p className="muted">
-        Beim Start werden Firmenname, Website und die Wissensfelder an OpenAI
-        übermittelt. Kontaktangaben und interne Notizen bleiben hier. Es gelten
+        Beim Start werden Firmenname, Website und die Wissensfelder an den
+        eingerichteten KI-Anbieter (Claude von Anthropic) übermittelt. Kontaktangaben und interne Notizen bleiben hier. Es gelten
         die eingerichteten KI-Tageslimits; Recherche verursacht zusätzliche
         Suchkosten.
       </p>

@@ -57,7 +57,7 @@ export function qualifyResearchLead(
 export const blockedAiMessage =
   "BLOCKIERT: Claude ist nicht verbunden. Eine Administratorin setzt CONTENT_AI_ENABLED und den Schlüssel des KI-Anbieters (ANTHROPIC_API_KEY für Claude bzw. OPENAI_API_KEY) in den Servereinstellungen. Es wurde nichts recherchiert und nichts versendet.";
 export const blockedWebMessage =
-  "BLOCKIERT: Die Websuche hat keine belegten Quellen geliefert. Eine Administratorin prüft den OpenAI-Webzugang. Es wurde nichts übernommen.";
+  "BLOCKIERT: Die Websuche hat keine belegten Quellen geliefert. Eine Administratorin prüft den Zugang zur Websuche beim KI-Anbieter. Es wurde nichts übernommen.";
 export function researchProviderError(error: unknown) {
   const message = error instanceof Error ? error.message : "";
   if (/Missing research sources|Incomplete response/.test(message))

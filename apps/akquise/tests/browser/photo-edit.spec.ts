@@ -1,4 +1,4 @@
-import { openWorkspace } from "./open-workspace";
+import { openProjects, openWorkspace } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync } from "node:fs";
@@ -154,13 +154,7 @@ test("Direct photo edit: device, library, Drive, comparison and explicit adoptio
   await page.goto("/");
   await openWorkspace(page, "Content-Studio");
   const chat = page.locator(".studio-chat");
-  if (!(await chat.getByLabel("Gespräch / Content-Serie").isVisible())) {
-    await chat
-      .getByText("Projekte öffnen oder neues Gespräch beginnen", {
-        exact: true,
-      })
-      .click();
-  }
+  await openProjects(page);
   await chat.getByLabel("Gespräch / Content-Serie").selectOption("photos");
   await chat
     .getByRole("button", { name: "Darauf antworten", exact: true })
@@ -177,8 +171,8 @@ test("Direct photo edit: device, library, Drive, comparison and explicit adoptio
     .getByRole("button", { name: "Bezug entfernen", exact: true })
     .click();
   await chat
-    .getByRole("checkbox", { name: /^bibliothek\.png(?:\s|$)/ })
-    .uncheck();
+    .getByRole("button", { name: "bibliothek.png entfernen", exact: true })
+    .click();
   await chat.getByText("Weitere Auftragsoptionen", { exact: true }).click();
   await chat.getByLabel("Auftrag", { exact: true }).selectOption("EDIT");
   await chat
@@ -195,8 +189,8 @@ test("Direct photo edit: device, library, Drive, comparison and explicit adoptio
   await chat
     .getByRole("checkbox", { name: "bibliothek.png", exact: true })
     .check();
-  await expect(chat.locator(".studio-image-choice").getByAltText("bibliothek.png")).toBeVisible();
-  await chat.getByRole("checkbox", { name: /bibliothek.png/ }).uncheck();
+  await expect(chat.locator(".studio-references").getByAltText("bibliothek.png")).toBeVisible();
+  await chat.getByRole("button", { name: "bibliothek.png entfernen" }).click();
   await chat
     .getByRole("button", { name: "Bilder aus Google Drive wählen" })
     .click();
@@ -206,21 +200,24 @@ test("Direct photo edit: device, library, Drive, comparison and explicit adoptio
   await expect(
     chat.getByText("Bildreferenzen: 1/1", { exact: true }),
   ).toBeVisible();
+  await expect(
+    chat.locator(".studio-references").getByAltText("Vorschau: Drive-Foto.png"),
+  ).toBeVisible();
   await chat
-    .getByRole("checkbox", { name: "Drive-Foto.png", exact: true })
-    .uncheck();
+    .getByRole("button", { name: "Drive-Foto.png entfernen", exact: true })
+    .click();
   await chat
     .getByRole("checkbox", { name: /Ich darf das hochgeladene Bild/ })
     .check();
   await chat
     .getByLabel("Bild hochladen (JPEG, PNG oder WebP, maximal 8 MB)")
     .setInputFiles({ name: "geraet.png", mimeType: "image/png", buffer: png });
-  await expect(chat.locator(".studio-image-choice").getByAltText("geraet.png")).toBeVisible();
+  await expect(chat.locator(".studio-references").getByAltText("geraet.png")).toBeVisible();
   await expect(submit).toBeDisabled();
   await chat
     .getByRole("button", { name: "Vorschlag am Bild ausführen", exact: true })
     .click();
-  await expect(chat.locator(".studio-image-choice").getByAltText("bibliothek.png")).toBeVisible();
+  await expect(chat.locator(".studio-references").getByAltText("bibliothek.png")).toBeVisible();
   await expect(chat.getByLabel("Deine Nachricht", { exact: true })).toHaveValue(
     "Bitte so ausführen.",
   );
@@ -260,7 +257,7 @@ test("Direct photo edit: device, library, Drive, comparison and explicit adoptio
     path: ".local/hub-screenshots/studio-photo-edit-mobile.png",
   });
   await chat
-    .getByRole("button", { name: "Als neue Version übernehmen", exact: true })
+    .getByRole("button", { name: "Übernehmen", exact: true })
     .click();
   await expect(
     chat.getByText("Als neue Entwurfsversion übernommen.", { exact: true }),
@@ -268,22 +265,17 @@ test("Direct photo edit: device, library, Drive, comparison and explicit adoptio
   expect(applied).toBe(1);
   await page.reload();
   await openWorkspace(page, "Content-Studio");
-  if (!(await chat.getByLabel("Gespräch / Content-Serie").isVisible())) {
-    await chat
-      .getByText("Projekte öffnen oder neues Gespräch beginnen", {
-        exact: true,
-      })
-      .click();
-  }
+  await openProjects(page);
   await chat.getByLabel("Gespräch / Content-Serie").selectOption("photos");
+  await chat.getByRole("button", { name: /^Vorschau/ }).click();
   await expect(
     chat.getByAltText("Ausgangsbild vor der Bearbeitung"),
   ).toBeVisible();
   await chat
-    .getByRole("button", { name: "Dieses Ergebnis weiter bearbeiten" })
+    .getByRole("button", { name: "Weiter bearbeiten" })
     .click();
   await expect(chat.getByLabel("Auftrag", { exact: true })).toHaveValue("EDIT");
-  await expect(chat.locator(".studio-image-choice").getByAltText("ergebnis.png")).toBeVisible();
+  await expect(chat.locator(".studio-references").getByAltText("ergebnis.png")).toBeVisible();
   await expect(
     chat.getByRole("button", { name: "Bild jetzt bearbeiten", exact: true }),
   ).toBeDisabled();

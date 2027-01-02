@@ -1,4 +1,4 @@
-import { openWorkspace } from "./open-workspace";
+import { openProjects, openWorkspace } from "./open-workspace";
 import { test, expect } from "@playwright/test";
 import { mkdirSync, readFileSync } from "node:fs";
 import sharp from "sharp";
@@ -93,7 +93,7 @@ test("StudioONE Desktop: eigener Beitrag, Wiederladen, Freigabe, Export und Entw
     }),
   ).toBeVisible();
   const workspaces = page.getByRole("region", { name: "Aufgaben im Content-Studio" });
-  await workspaces.getByRole("button", { name: "Grafik gestalten", exact: true }).click();
+  await workspaces.getByRole("button", { name: "Grafik", exact: true }).click();
   await expect(page.getByRole("region", { name: "Grafikstudio", exact: true })).toBeVisible();
   await page
     .getByRole("button", { name: "Drehbuch mit KI vorbereiten" })
@@ -115,7 +115,7 @@ test("StudioONE Desktop: eigener Beitrag, Wiederladen, Freigabe, Export und Entw
     .getByLabel("Eigenes oder generiertes Motiv")
     .selectOption({ label: "SYNTHETISCH-Testmotiv.png" });
   await page.locator("#fotostudio").scrollIntoViewIfNeeded();
-  await workspaces.getByRole("button", { name: "Grafik gestalten", exact: true }).click();
+  await workspaces.getByRole("button", { name: "Grafik", exact: true }).click();
   await expect(
     page.getByRole("textbox", { name: "Headline", exact: true }),
   ).toHaveValue("TESTINHALT – Sichtbarkeit planen");
@@ -253,10 +253,7 @@ test("StudioONE Desktop: eigener Beitrag, Wiederladen, Freigabe, Export und Entw
   await page
     .getByRole("button", { name: "Mit Claude arbeiten", exact: true })
     .click();
-  if (!(await page.getByLabel("Gespräch / Content-Serie").isVisible()))
-    await page
-      .getByText("Projekte öffnen oder neues Gespräch beginnen", { exact: true })
-      .click();
+  await openProjects(page);
   await page
     .locator(".studio-chat")
     .getByRole("button", { name: "Status aktualisieren", exact: true })

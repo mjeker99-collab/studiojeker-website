@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import "./studioone-dashboard.css";
+import Icon, { type IconName } from "./Icon";
 import type { dashboardState } from "@/lib/dashboard";
 
 type Snapshot = Awaited<ReturnType<typeof dashboardState>>;
 export type DashboardTarget = { section: string; projectId?: string };
 export default function Dashboard({
+  name,
   drafts,
   approvals,
   onOpen,
@@ -21,36 +23,46 @@ export default function Dashboard({
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
+  // Real state only: shown when Google Drive is set up but not connected yet.
+  const [driveOpen, setDriveOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
   const [task, setTask] = useState("");
-  const quickTasks = [
+  const entries = [
     {
-      label: "Neue Kunden gewinnen",
-      prompt: "Ich möchte neue Kunden gewinnen.",
-    },
-    {
-      label: "Angebot bekannt machen",
-      prompt: "Ich möchte unser Angebot bekannt machen.",
-    },
-    {
-      label: "Social Media erstellen",
-      prompt: "Ich möchte einen Social Media Post erstellen.",
+      label: "Kunden gewinnen",
+      icon: "people" as IconName,
+      open: () => onStartTask("Ich möchte neue Kunden gewinnen.", "auto"),
     },
     {
       label: "Newsletter erstellen",
-      prompt: "Ich möchte einen Newsletter erstellen.",
+      icon: "mail" as IconName,
+      open: () => onOpen({ section: "Newsletter" }),
     },
     {
-      label: "Website aktualisieren",
-      prompt: "Ich möchte unsere Website aktualisieren.",
+      label: "Inhalt erstellen",
+      icon: "pen" as IconName,
+      open: () => onOpen({ section: "Content-Studio" }),
     },
     {
-      label: "Bilder & Videos erstellen",
-      prompt: "Ich möchte ein neues Bild erstellen.",
+      label: "Social Media",
+      icon: "megaphone" as IconName,
+      open: () => onOpen({ section: "Social Media" }),
     },
   ];
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/drive/status", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const status = await response.json();
+        if (!controller.signal.aborted)
+          setDriveOpen(status.configured === true && !status.connection);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/dashboard", { cache: "no-store", signal: controller.signal })
@@ -76,48 +88,136 @@ export default function Dashboard({
         .toLocaleLowerCase("de-CH")
         .includes(search.toLocaleLowerCase("de-CH")),
   );
+  const last = snapshot?.projects[0];
+  const hour = Number(
+    new Intl.DateTimeFormat("de-CH", {
+      timeZone: "Europe/Zurich",
+      hour: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(new Date())
+      .find((part) => part.type === "hour")?.value,
+  );
+  const greeting =
+    hour < 11 ? "Guten Morgen" : hour < 18 ? "Guten Tag" : "Guten Abend";
+  const open: { icon: IconName; label: string; action: string; run: () => void }[] = [
+    ...(approvals > 0
+      ? [
+          {
+            icon: "mail" as const,
+            label: approvals === 1 ? "1 Mail prüfen" : `${approvals} Mails prüfen`,
+            action: "Öffnen",
+            run: () => onOpen({ section: "Freigaben" }),
+          },
+        ]
+      : []),
+    ...(drafts > 0
+      ? [
+          {
+            icon: "pen" as const,
+            label:
+              drafts === 1
+                ? "1 Mail-Entwurf fertigstellen"
+                : `${drafts} Mail-Entwürfe fertigstellen`,
+            action: "Öffnen",
+            run: () => onOpen({ section: "E-Mail-Entwürfe" }),
+          },
+        ]
+      : []),
+    ...(driveOpen
+      ? [
+          {
+            icon: "drive" as const,
+            label: "Google Drive verbinden",
+            action: "Verbinden",
+            run: () => onOpen({ section: "Bibliothek" }),
+          },
+        ]
+      : []),
+  ];
   return (
     <div className="dashboard-home">
       <div className="simple-welcome">
-        <h1>Was möchtest du heute erledigen?</h1>
-        <p>
-          Eine Aufgabe beginnen oder an einem bestehenden Projekt
-          weiterarbeiten.
-        </p>
+        <h1>
+          {greeting}
+          {name ? `, ${name.split(" ")[0]}` : ""}
+        </h1>
+        <p>Was möchtest du heute erledigen?</p>
       </div>
-      {snapshot?.projects[0] && (
+      {last && (
         <section className="simple-resume" aria-labelledby="resume-title">
-          <div>
-            <p>Zuletzt bearbeitet oder erstellt</p>
-            <h2 id="resume-title">{snapshot.projects[0].title}</h2>
-            <p>
-              {snapshot.projects[0].kind}
-              {snapshot.projects[0].customer
-                ? ` · ${snapshot.projects[0].customer}`
-                : ""}
+          <p className="resume-kicker">Zuletzt bearbeitet</p>
+          <span className="resume-icon">
+            <Icon name="file" size={36} />
+          </span>
+          <div className="resume-text">
+            <h2 id="resume-title">
+              {last.title.startsWith(last.kind)
+                ? last.title
+                : `${last.kind}: ${last.title}`}
+            </h2>
+            <p className="resume-state">
+              Gespeichert am{" "}
+              <time dateTime={last.date}>
+                {new Date(last.date).toLocaleString("de-CH", {
+                  timeZone: "Europe/Zurich",
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+              {last.customer ? ` · ${last.customer}` : ""}
             </p>
           </div>
           <button
-            onClick={() =>
-              onOpen({
-                section: snapshot.projects[0].section,
-                projectId: snapshot.projects[0].id,
-              })
-            }
+            onClick={() => onOpen({ section: last.section, projectId: last.id })}
           >
-            Projekt weiterbearbeiten
+            Weiterarbeiten
           </button>
         </section>
       )}
-      <section
-        className="panel studio-task-start"
-        aria-labelledby="studio-task-start-title"
+      <section aria-labelledby="dashboard-entries-title">
+        <h2 id="dashboard-entries-title">Neue Aufgabe</h2>
+        <div className="dashboard-entries">
+          {entries.map((item) => (
+            <button
+              type="button"
+              className="secondary dashboard-entry"
+              key={item.label}
+              onClick={item.open}
+            >
+              <Icon name={item.icon} size={34} />
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section aria-labelledby="dashboard-today-title">
+        <h2 id="dashboard-today-title">Offene Punkte</h2>
+        <ul className="open-points">
+          {open.map((item) => (
+            <li key={item.label}>
+              <button type="button" className="secondary" onClick={item.run}>
+                <Icon name={item.icon} size={28} />
+                <span>{item.label}</span>
+                <span className="open-action">{item.action}</span>
+                <Icon name="chevron" size={18} />
+              </button>
+            </li>
+          ))}
+          {!open.length && (
+            <li className="open-none">
+              <Icon name="check" size={24} /> Zurzeit nichts offen.
+            </li>
+          )}
+        </ul>
+      </section>
+      <details
+        className="dashboard-other"
+        open={snapshot && !snapshot.projects.length ? true : undefined}
       >
-        <h2 id="studio-task-start-title">
-          {snapshot?.projects.length
-            ? "Oder eine neue Aufgabe beginnen"
-            : "Eine Aufgabe beginnen"}
-        </h2>
+        <summary>Andere Aufgabe beschreiben</summary>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -127,7 +227,7 @@ export default function Dashboard({
           <label htmlFor="studio-task-input">Deine Aufgabe</label>
           <textarea
             id="studio-task-input"
-            rows={3}
+            rows={2}
             maxLength={2000}
             placeholder="Zum Beispiel: Ich möchte unser neues Angebot bekannt machen."
             value={task}
@@ -135,32 +235,13 @@ export default function Dashboard({
           />
           <button
             type="submit"
-            className={snapshot?.projects.length ? "secondary" : undefined}
+            className={snapshot && !snapshot.projects.length ? undefined : "secondary"}
             disabled={!task.trim()}
           >
             Aufgabe beginnen
           </button>
         </form>
-        <p className="muted">Oder wähle eine häufige Aufgabe:</p>
-        <div className="studio-quick-tasks">
-          {quickTasks.map((item) => (
-            <button
-              type="button"
-              className="secondary"
-              key={item.label}
-              onClick={() => {
-                setTask(item.prompt);
-                onStartTask(item.prompt, "auto");
-              }}
-            >
-              {item.label} <span aria-hidden="true">→</span>
-            </button>
-          ))}
-        </div>
-        <p className="muted">
-          Du prüfst das Ergebnis, bevor etwas versandt oder veröffentlicht wird.
-        </p>
-      </section>
+      </details>
       {error && (
         <div role="alert">
           <p>{error} Die Arbeitsbereiche kannst du weiterhin öffnen.</p>
@@ -192,7 +273,7 @@ export default function Dashboard({
             className="secondary"
             onClick={() => onOpen({ section: "Content-Studio" })}
           >
-            Neues Content-Projekt <span aria-hidden="true">＋</span>
+            Neues Content-Projekt
           </button>
         </div>
         <div className="dashboard-project-filters">
@@ -213,6 +294,8 @@ export default function Dashboard({
             >
               <option value="">Alle Bereiche</option>
               <option value="Content-Studio">Content-Projekte</option>
+              <option value="Newsletter">Newsletter</option>
+              <option value="Social Media">Social Media</option>
               <option value="Kampagnen">Kampagnen</option>
               <option value="Website">Websites</option>
             </select>
@@ -264,29 +347,6 @@ export default function Dashboard({
           Arbeitsbereich.
         </p>
       </details>
-      {(drafts > 0 || approvals > 0) && (
-        <section aria-labelledby="dashboard-today-title">
-          <h2 id="dashboard-today-title">Offene Aufgaben</h2>
-          <div className="simple-open-tasks">
-            {drafts > 0 && (
-              <button
-                className="secondary"
-                onClick={() => onOpen({ section: "E-Mail-Entwürfe" })}
-              >
-                {drafts} Mail-Entwürfe weiterbearbeiten →
-              </button>
-            )}
-            {approvals > 0 && (
-              <button
-                className="secondary"
-                onClick={() => onOpen({ section: "Freigaben" })}
-              >
-                {approvals} Mails prüfen →
-              </button>
-            )}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

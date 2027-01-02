@@ -1,3 +1,4 @@
+import { openMenu } from "./open-workspace";
 import { checkout } from "./mail-checkout-helper";
 import { openAcquisitionTools } from "./open-acquisition-tools";
 import { test, expect } from "@playwright/test";
@@ -157,6 +158,7 @@ test("50 selected contacts stay together through shared completion and review", 
     return route.fulfill({ json: [] });
   });
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   await openAcquisitionTools(page, "Mails");
   await page
@@ -401,6 +403,7 @@ test("partly prepared group reviews successful drafts without retrying or sendin
     return route.fulfill({ json: [] });
   });
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   await openAcquisitionTools(page, "Mails");
   await page
@@ -547,6 +550,7 @@ test("mixed contact group advances only verified unchanged records without sendi
     return route.fulfill({ json: [] });
   });
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   await openAcquisitionTools(page, "Mails");
   await page
@@ -687,6 +691,7 @@ test("bulk selection skips info@ addresses while retaining other valid contacts"
   });
 
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   await openAcquisitionTools(page, "Mails");
   await page
@@ -818,6 +823,7 @@ test("saved info@ drafts cannot enter bulk mail approval", async ({ page }) => {
     });
   });
   await page.goto("/");
+  await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
   await openAcquisitionTools(page, "Mails");
   await expect(

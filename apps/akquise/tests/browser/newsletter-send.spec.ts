@@ -20,7 +20,7 @@ async function signIn(page: Page) {
   await page.getByLabel("E-Mail", { exact: true }).fill(credential![1]);
   await page.getByLabel("Passwort", { exact: true }).fill(credential![2]);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
-  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeVisible();
 }
 
 for (const [device, width, height] of [["desktop", 1440, 900], ["ipad", 820, 1180]] as const) {
@@ -89,7 +89,7 @@ for (const [device, width, height] of [["desktop", 1440, 900], ["ipad", 820, 118
     await openWorkspace(page, "Newsletter");
     await page.locator(`article[data-content-id="${id}"]`).getByRole("button", { name: "Öffnen", exact: true }).click();
     const editor = page.getByRole("region", { name: "Newsletter bearbeiten" });
-    await editor.getByRole("button", { name: "3 Versenden" }).click();
+    await editor.getByRole("button", { name: "3 Mailchimp" }).click();
     const send = editor.getByRole("region", { name: "Newsletter versenden" });
 
     // 1: Mailchimp draft exists, sending locked until a test mail was sent.

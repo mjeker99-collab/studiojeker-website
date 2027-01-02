@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openMenu } from "./open-workspace";
 import AxeBuilder from "@axe-core/playwright";
 
 for (const [width, height] of [
@@ -85,6 +86,7 @@ for (const [width, height] of [
       name: "Hauptnavigation",
       exact: true,
     });
+    await openMenu(page);
     await expect(nav.getByRole("button")).toHaveText([
       "Übersicht",
       "Akquise",
@@ -93,9 +95,11 @@ for (const [width, height] of [
       "Bibliothek",
       "Kalender",
     ]);
+    const close = page.getByRole("button", { name: "Menü schliessen" });
+    if (await close.isVisible()) await close.click();
     await expect(
       page.getByRole("button", {
-        name: "Projekt weiterbearbeiten",
+        name: "Weiterarbeiten",
         exact: true,
       }),
     ).toBeVisible();
@@ -125,13 +129,14 @@ for (const [width, height] of [
     await expect(
       page.getByText("Keine Projekte für diese Auswahl gefunden."),
     ).toBeVisible();
+    await openMenu(page);
     await nav.getByRole("button", { name: "Inhalte", exact: true }).click();
     const contents = page.getByRole("navigation", {
       name: "Inhalte-Navigation",
       exact: true,
     });
     await expect(contents.getByRole("button")).toHaveText([
-      "Bilder, Videos & Texte",
+      "Content-Studio",
       "Newsletter",
       "Social Media",
       "Website",
@@ -142,19 +147,23 @@ for (const [width, height] of [
     await expect(
       page.getByRole("heading", { name: "Newsletter", level: 1, exact: true }),
     ).toBeVisible();
+    await openMenu(page);
     await nav.getByRole("button", { name: "Übersicht", exact: true }).click();
+    await openMenu(page);
     await nav.getByRole("button", { name: "Inhalte", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Newsletter", level: 1, exact: true }),
     ).toBeVisible();
+    await openMenu(page);
     await nav.getByRole("button", { name: "Projekte", exact: true }).click();
     await expect(
       page
         .getByRole("navigation", { name: "Projekte-Navigation", exact: true })
         .getByRole("button"),
     ).toHaveText(["Kampagnen", "Konzepte", "Kunden"]);
+    await openMenu(page);
     await nav.getByRole("button", { name: "Übersicht", exact: true }).click();
-    await page.getByRole("button", { name: /Neue Kunden gewinnen/ }).click();
+    await page.getByRole("button", { name: /Kunden gewinnen/ }).click();
     await expect(
       page.getByRole("heading", {
         name: "Mails vorbereiten",

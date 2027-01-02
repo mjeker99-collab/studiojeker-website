@@ -14,7 +14,7 @@ async function signIn(page: Page) {
   await page.getByLabel("E-Mail", { exact: true }).fill(credential[1]);
   await page.getByLabel("Passwort", { exact: true }).fill(credential[2]);
   await page.getByRole("button", { name: /Sicher anmelden/ }).click();
-  await expect(page.getByRole("navigation", { name: "Hauptnavigation" })).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeVisible();
 }
 
 const christmas = {
@@ -87,10 +87,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
     await editor.getByLabel("Betreff", { exact: true }).fill("");
     await editor.getByLabel("Betreff", { exact: true }).fill("MERRY-XMAS");
     await editor.getByLabel("Vorschautext", { exact: true }).fill("Mit Zuversicht ins neue Jahr!");
-    await editor.getByRole("button", { name: "Manuell bearbeiten" }).click();
-    // The first group (Kopfzeile) is open by default.
+    await editor.getByText("Kopfzeile", { exact: true }).click();
     await editor.getByLabel(/Kopfzeile · Text/).first().fill("STUDIOJEKER NEWSLETTER · MERRY X-MAS");
-    await expect(editor.locator(".newsletter-save")).toHaveText("Alle Änderungen gespeichert", { timeout: 15000 });
+    await expect(editor.locator(".newsletter-save")).toHaveText("Gespeichert", { timeout: 15000 });
 
     // Test 3 + 6: AI request; manual fields are locked while it works.
     const assistant = editor.getByRole("region", { name: "KI-Assistent" });
@@ -124,7 +123,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 820, height: 118
     await expect.poll(async () => (await preview.getAttribute("srcdoc")) || "").not.toContain("Frohe Weihnachten und danke");
 
     // Test 8: close, reopen, content is stored.
-    await editor.getByRole("button", { name: "← Alle Newsletter" }).click();
+    await editor.getByRole("button", { name: "Newsletter", exact: true }).click();
     const copy = page.locator(`article[data-content-id="${editedId}"]`);
     await copy.getByRole("button", { name: "Öffnen", exact: true }).click();
     await expect(editor.getByLabel("Betreff", { exact: true })).toHaveValue("MERRY-XMAS");
