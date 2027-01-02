@@ -65,7 +65,6 @@ import ContentStudio from "./studio/ContentStudio";
 import ContentWizard from "./studio/ContentWizard";
 
 /** Geführtes Content-Studio: in der Testvorschau per Build-Schalter, sonst mit ?assistent=1. */
-let favoriteSaves: Promise<unknown> = Promise.resolve();
 function wizardEnabled() {
   if (studioOneV1 || process.env.NEXT_PUBLIC_STUDIO_WIZARD === "true")
     return true;
@@ -708,16 +707,14 @@ export default function App() {
   function saveFavorites(ids: string[]) {
     const previous = favorites;
     setFavorites(ids);
-    // Nacheinander speichern, damit bei schnellem Umsortieren die letzte Reihenfolge gilt.
-    favoriteSaves = favoriteSaves
-      .catch(() => undefined)
-      .then(() =>
-        fetch("/api/me/preferences", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ favorites: ids }),
-        }),
-      )
+    // Sofort senden; «at» sorgt dafür, dass eine ältere Änderung keine neuere
+    // überschreibt. keepalive beendet das Speichern auch beim Neuladen.
+    fetch("/api/me/preferences", {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ favorites: ids, at: Date.now() }),
+    })
       .then(async (r) => {
         const json = await r.json().catch(() => ({}));
         if (!r.ok || !Array.isArray(json.favorites)) throw new Error();
