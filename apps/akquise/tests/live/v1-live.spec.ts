@@ -21,11 +21,13 @@ async function nav(page: Page) {
 function groupToggle(n: Locator, label: string) {
   return n.locator(".v1-nav-groups").getByRole("button", { name: label, exact: true });
 }
-async function go(page: Page, group: string, item: string | RegExp) {
+async function go(page: Page, group: string, item: string) {
   const n = await nav(page);
   const t = groupToggle(n, group);
   if ((await t.getAttribute("aria-expanded")) !== "true") await t.click();
-  await n.locator(".v1-nav-group[data-open] .v1-nav-sub").getByRole("button", { name: item, exact: typeof item === "string" }).click();
+  await n.locator(".v1-nav-group[data-open] .v1-nav-sub .v1-nav-row")
+    .filter({ has: page.locator(".v1-nav-text").getByText(item, { exact: true }) })
+    .locator(".v1-nav-link").click();
 }
 async function shot(page: Page, name: string, full = true) {
   if (test.info().project.name === "webkit") return;
@@ -33,7 +35,10 @@ async function shot(page: Page, name: string, full = true) {
   await page.screenshot({ path: `${shots}/${name}.jpg`, type: "jpeg", quality: 62, fullPage: full });
 }
 async function favoritesReset(page: Page) {
-  const r = await page.request.post("/api/me/preferences", { data: { favorites: ["akquise.mails", "pub.newsletter", "pub.website"] } });
+  const r = await page.request.post("/api/me/preferences", {
+    data: { favorites: ["akquise.mails", "pub.newsletter", "pub.website"] },
+    headers: { origin: new URL(page.url()).origin },
+  });
   expect(r.ok()).toBeTruthy();
 }
 const studios: [string, string][] = [
@@ -127,7 +132,7 @@ test("Live: Aufgaben und Favoriten führen direkt zum Ziel", async ({ page }) =>
   await expect.soft(page.getByRole("heading", { level: 1, name: "Wo und wann veröffentlichen wir?" })).toBeVisible();
   await expect.soft(page.locator(".newsletter-editor, .newsletter-write").first()).toBeVisible({ timeout: 20000 });
   await shot(page, "flow-newsletter", false);
-  await go(page, "Business", /^Rechnungen/);
+  await go(page, "Business", "Rechnungen");
   await expect.soft(page.getByRole("heading", { name: "Rechnungen ist in Vorbereitung" })).toBeVisible();
   await shot(page, "flow-vorbereitung", false);
 });
