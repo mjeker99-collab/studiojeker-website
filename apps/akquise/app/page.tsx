@@ -426,9 +426,12 @@ export default function App() {
       sessionStorage.setItem("studioone-v1:bereich", tab);
     } catch {}
   }, [tab, loaded]);
+  const signedInUser = data?.user?.id;
   useEffect(() => {
-    if (!studioOneV1 || !loaded) return;
+    if (!studioOneV1 || !loaded || !signedInUser) return;
     // Favoriten pro Benutzer aus der Datenbank; null = noch nie gespeichert.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- neu laden je Benutzer
+    setFavorites(null);
     const controller = new AbortController();
     fetch("/api/me/preferences", {
       cache: "no-store",
@@ -458,7 +461,7 @@ export default function App() {
       /* eslint-enable react-hooks/set-state-in-effect */
     } catch {}
     return () => controller.abort();
-  }, [loaded]);
+  }, [loaded, signedInUser]);
   useEffect(() => {
     if (!showContact && !draft) return;
     const previous = document.activeElement as HTMLElement | null;

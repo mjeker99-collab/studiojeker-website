@@ -51,10 +51,8 @@ async function go(page: Page, group: string, item: string) {
     .click();
 }
 async function activeLinks(page: Page) {
-  return page
-    .getByRole("navigation", { name: "Hauptnavigation", exact: true })
-    .locator('[aria-current="page"]')
-    .count();
+  // Auch bei geschlossenem Menü (iPad hoch, Smartphone) im DOM zählen.
+  return page.locator('.v1-sidenav [aria-current="page"]').count();
 }
 async function noOverflow(page: Page) {
   const overflow = await page.evaluate(
@@ -115,7 +113,10 @@ for (const [name, width, height] of sizes) {
     if (compact) {
       // iPad quer: schmale Leiste, ausklappbar
       await expect(page.locator(".sidebar[data-compact]")).toBeVisible();
-      await nav.getByRole("button", { name: "Navigation ausklappen" }).click();
+      // force: In der Entwicklungsumgebung liegt das Next.js-Symbol unten links darüber.
+      await nav
+        .getByRole("button", { name: "Navigation ausklappen" })
+        .click({ force: true });
       await expect(page.locator(".sidebar[data-compact]")).toHaveCount(0);
     }
     await expect(
