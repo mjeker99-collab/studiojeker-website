@@ -66,7 +66,7 @@ async function resetFavorites(page: Page, favorites: string[]) {
     const r = await fetch("/api/me/preferences", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ favorites: list }),
+      body: JSON.stringify({ favorites: list, at: Date.now() }),
     });
     return `${r.status} ${await r.text()}`;
   }, favorites);
