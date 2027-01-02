@@ -189,7 +189,13 @@ export default function ContentWizard({
       /* private mode: progress is kept only while the page is open */
     }
   }, [s, ready]);
+  const firstStep = useRef(true);
   useEffect(() => {
+    // Move focus only when the step changes, not when the page opens.
+    if (firstStep.current) {
+      firstStep.current = false;
+      return;
+    }
     heading.current?.focus({ preventScroll: false });
   }, [s.step]);
 

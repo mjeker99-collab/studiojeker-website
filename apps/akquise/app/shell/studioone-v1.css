@@ -106,7 +106,7 @@ html body .v1-bar-fill { display: block; height: 100%; border-radius: 8px; backg
 html body .v1-bar b { text-align: right; }
 
 /* Studio-Kopf */
-html body .v1-studio-head { display: grid; gap: 16px; margin: 0 0 24px; }
+html body .v1-studio-head { display: grid; gap: 16px; margin: 0 0 24px; height: auto; padding: 0; border: 0; background: none; font-size: inherit; letter-spacing: normal; justify-content: stretch; align-items: stretch; }
 html body .v1-studio-title { display: flex; align-items: center; gap: 16px; }
 html body .v1-studio-title .v1-tile-icon { width: 60px; height: 60px; }
 html body .v1-kicker { margin: 0 0 2px; color: #4f5b63; font-size: 14px; font-weight: 500; }
