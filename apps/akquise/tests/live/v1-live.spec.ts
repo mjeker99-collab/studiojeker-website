@@ -68,7 +68,7 @@ test("Live: Aufgaben führen direkt zum Ziel", async ({ page }) => {
   await enter(page);
   await page.getByRole("button", { name: /fällige Wiedervorlage/ }).click();
   await expect.soft(page.getByRole("heading", { level: 1, name: "Wie gewinnen und betreuen wir Kunden?" })).toBeVisible();
-  await expect.soft(page.locator("main").getByText("Muster Stiftung").filter({ hasNot: page.locator("option") }).locator("visible=true").first()).toBeVisible();
+  await expect.soft(page.locator("main :is(td, li, article, p, strong):visible", { hasText: "Muster Stiftung" }).first()).toBeVisible();
   await shot(page, "flow-wiedervorlage", false);
   await (await nav(page)).getByRole("button", { name: "Cockpit", exact: true }).click();
   await page.locator(".v1-recent li", { hasText: "Beispiel: Sichtbar ins neue Jahr" })
