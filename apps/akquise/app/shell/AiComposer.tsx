@@ -43,10 +43,11 @@ function readHistory(key: string): HistoryEntry[] {
 export default function AiComposer({
   historyKey,
   examples,
-  placeholder = "Was möchtest du heute erledigen?",
+  placeholder = "Beschreibe deine Idee, deine Aufgabe oder dein Ziel …",
   onSubmit,
   large = false,
   describeTarget,
+  allowFullscreen = true,
 }: {
   historyKey: string;
   examples: string[];
@@ -54,9 +55,12 @@ export default function AiComposer({
   onSubmit: (prompt: string) => void;
   large?: boolean;
   describeTarget: (prompt: string) => string;
+  /** Im AI-Panel übernimmt das Panel selbst das Vollbild. */
+  allowFullscreen?: boolean;
 }) {
   const [text, setText] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -185,9 +189,37 @@ export default function AiComposer({
     onSubmit(full);
   }
 
-  const rows = expanded ? 8 : large ? 2 : 4;
+  const rows = fullscreen ? 16 : expanded ? 8 : large ? 3 : 4;
   return (
-    <div className="v1-composer" data-large={large || undefined}>
+    <div
+      className="v1-composer"
+      data-large={large || undefined}
+      data-fullscreen={fullscreen || undefined}
+      role={fullscreen ? "dialog" : undefined}
+      aria-modal={fullscreen || undefined}
+      aria-label={fullscreen ? "StudioONE AI im Vollbild" : undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && fullscreen) {
+          e.stopPropagation();
+          setFullscreen(false);
+        }
+      }}
+    >
+      {fullscreen && (
+        <div className="v1-composer-fullhead">
+          <h2>
+            <Icon name="spark" /> StudioONE AI
+          </h2>
+          <button
+            type="button"
+            className="v1-icon-button"
+            onClick={() => setFullscreen(false)}
+            aria-label="Vollbild verlassen"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -298,9 +330,26 @@ export default function AiComposer({
             >
               <Icon name="history" />
             </button>
+            {allowFullscreen && !fullscreen && (
+              <button
+                type="button"
+                className="v1-icon-button"
+                onClick={() => setFullscreen(true)}
+                aria-label="Vollbild"
+                title="Vollbild"
+              >
+                <Icon name="fullscreen" />
+              </button>
+            )}
           </div>
-          <button type="submit" className="v1-primary" disabled={!text.trim()}>
-            Los
+          <button
+            type="submit"
+            className="v1-send"
+            disabled={!text.trim()}
+            aria-label="Auftrag starten"
+            title="Auftrag starten"
+          >
+            <Icon name="up" size={22} />
           </button>
         </div>
         <input
@@ -330,23 +379,31 @@ export default function AiComposer({
           }}
         />
       </form>
+      {text.trim() && (
+        <p className="v1-plan" aria-live="polite">
+          <Icon name="send" size={16} /> Wird übergeben an:{" "}
+          <strong>{describeTarget(text)}</strong>
+        </p>
+      )}
       {uploadState && (
         <p className="v1-small" role="status">
           {uploadState}
         </p>
       )}
-      <div className="v1-examples" aria-label="Vorschläge">
-        {examples.map((example) => (
-          <button
-            key={example}
-            type="button"
-            className="chip"
-            onClick={() => void submit(example)}
-          >
-            {example}
-          </button>
-        ))}
-      </div>
+      {examples.length > 0 && (
+        <div className="v1-examples" aria-label="Vorschläge">
+          {examples.map((example) => (
+            <button
+              key={example}
+              type="button"
+              className="chip"
+              onClick={() => void submit(example)}
+            >
+              {example}
+            </button>
+          ))}
+        </div>
+      )}
       {showHistory && (
         <section className="v1-history" aria-label="Verlauf deiner Aufträge">
           <h3>Verlauf</h3>

@@ -11,6 +11,7 @@ import {
 import { uploadMailImage } from "@/lib/mail-images";
 import { dashboardState } from "@/lib/dashboard";
 import { cockpitState } from "@/lib/cockpit";
+import { userRecent } from "@/lib/recent";
 import {
   saveUserPreferences,
   userPreferences,
@@ -247,6 +248,10 @@ async function handler(
         );
     }
 
+    if (route === "cockpit/recent" && req.method === "GET")
+      return NextResponse.json(await userRecent(user.id), {
+        headers: { "Cache-Control": "no-store, private" },
+      });
     if (route === "cockpit" && req.method === "GET") {
       return NextResponse.json(await cockpitState(), {
         headers: { "Cache-Control": "no-store, private" },

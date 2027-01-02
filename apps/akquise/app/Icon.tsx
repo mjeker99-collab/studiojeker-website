@@ -49,6 +49,7 @@ const paths = {
   down: "M12 5v14M6.5 13.5 12 19l5.5-5.5",
   grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
   panel: "M4 4.5h16v15H4zM9.5 4.5v15",
+  fullscreen: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
 } as const;
 export type IconName = keyof typeof paths;
 export default function Icon({ name, size = 22 }: { name: IconName; size?: number }) {

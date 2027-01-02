@@ -172,6 +172,17 @@ const kindIcons: Record<string, IconName> = {
   "Social Media": "megaphone",
   "Content-Studio": "spark",
   Website: "desktop",
+  Kunden: "people",
+  Bibliothek: "picture",
+};
+type RecentItem = {
+  id: string;
+  title: string;
+  kind: string;
+  section: string;
+  customer?: string;
+  projectId?: string;
+  date: string;
 };
 
 export default function Cockpit({
@@ -188,17 +199,19 @@ export default function Cockpit({
   onContacts: (filter: string) => void;
 }) {
   const { data, failed } = useCockpitData();
-  const [projects, setProjects] = useState<Projects | null>(null);
+  const [recent, setRecent] = useState<RecentItem[] | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/dashboard", { cache: "no-store", signal: controller.signal })
+    fetch("/api/cockpit/recent", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then(async (r) => {
         const json = await r.json();
-        if (r.ok && Array.isArray(json.projects)) setProjects(json.projects);
-        else setProjects([]);
+        setRecent(r.ok && Array.isArray(json.items) ? json.items : []);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setProjects([]);
+        if (!controller.signal.aborted) setRecent([]);
       });
     return () => controller.abort();
   }, []);
@@ -215,105 +228,49 @@ export default function Cockpit({
   const firstName = name.split(" ")[0] || name;
   const today = todayItems(counts, data, onOpen, onContacts);
   const studios = v1Groups.filter((g) => g.studio);
-  const contentProjects =
-    projects?.filter((p) => p.section === "Content-Studio").length ?? 0;
-  const status: Record<string, string> = {
-    marketing: data
-      ? data.figures.runningCampaigns === 1
-        ? "1 laufende Kampagne"
-        : `${data.figures.runningCampaigns} laufende Kampagnen`
-      : "Kampagnen und Konzepte",
-    content: projects
-      ? contentProjects
-        ? contentProjects === 1
-          ? "1 Content-Projekt zuletzt bearbeitet"
-          : `${contentProjects} Content-Projekte zuletzt bearbeitet`
-        : "Noch keine Content-Projekte"
-      : "Texte, Bilder und Grafiken",
-    publishing: data
-      ? data.scheduled.length
-        ? data.scheduled.length === 1
-          ? "1 Veröffentlichung in den nächsten 7 Tagen"
-          : `${data.scheduled.length} Veröffentlichungen in den nächsten 7 Tagen`
-        : "Keine Veröffentlichung in den nächsten 7 Tagen geplant"
-      : "Newsletter und Social Media",
-    sales:
-      `${counts.contacts.toLocaleString("de-CH")} Kontakte` +
-      (counts.followUps
-        ? counts.followUps === 1
-          ? " · 1 Wiedervorlage fällig"
-          : ` · ${counts.followUps} Wiedervorlagen fällig`
-        : ""),
-    business: "In Vorbereitung · noch nicht in V1",
-    analytics: "Akquise-Auswertung verfügbar",
-  };
-  const actions: Record<string, { label: string; target: DashboardTarget }> = {
-    marketing: { label: "Kampagne starten", target: { section: "Kampagnen" } },
-    content: {
-      label: "Inhalt erstellen",
-      target: { section: "Content-Studio" },
-    },
-    publishing: {
-      label: "Newsletter erstellen",
-      target: { section: "Newsletter" },
-    },
-    sales: { label: "Akquise starten", target: { section: "Mail-Studio" } },
-    business: { label: "Stand ansehen", target: { section: "Business" } },
-    analytics: {
-      label: "Auswertung ansehen",
-      target: { section: "Analytics" },
-    },
-  };
-  const figure = (value: number | undefined) =>
-    value === undefined ? "–" : value.toLocaleString("de-CH");
+  // Nur angebundene, nachvollziehbare Kennzahlen; Nullwerte ausblenden.
+  const figures = data
+    ? (
+        [
+          ["Neue Kundenkontakte (30 Tage)", data.figures.newLeads30],
+          ["Laufende Kampagnen", data.figures.runningCampaigns],
+          ["Veröffentlichte Beiträge (30 Tage)", data.figures.published30],
+        ] as [string, number][]
+      ).filter(([, value]) => value > 0)
+    : [];
   return (
     <div className="v1-cockpit">
       <section className="v1-hello">
-        <div>
-          <p className="v1-date">
-            {now.toLocaleDateString("de-CH", {
-              timeZone: "Europe/Zurich",
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
-          </p>
-          <h1>
-            {greeting}, {firstName}
-          </h1>
-        </div>
-        <div className="v1-who">
-          <span className="v1-chip-static">
-            <Icon name="home" size={18} /> Studiojeker GmbH
-          </span>
-          <span className="v1-chip-static">
-            <Icon name="person" size={18} /> {name}
-          </span>
-        </div>
+        <h1>
+          {greeting}, {firstName}
+        </h1>
+        <p className="v1-date">
+          {now.toLocaleDateString("de-CH", {
+            timeZone: "Europe/Zurich",
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}{" "}
+          · Studiojeker GmbH
+        </p>
       </section>
 
-      <section className="v1-card v1-ask" aria-labelledby="v1-ask-title">
-        <h2 id="v1-ask-title">Was möchtest du heute erledigen?</h2>
+      <section className="v1-ask" aria-labelledby="v1-ask-title">
+        <h2 id="v1-ask-title">Was möchtest du heute erreichen?</h2>
         <AiComposer
           large
           historyKey="studioone-v1:cockpit"
-          placeholder="Zum Beispiel: Erstelle einen Newsletter für bestehende Kunden"
+          placeholder="Beschreibe deine Idee, deine Aufgabe oder dein Ziel …"
           describeTarget={targetLabel}
           onSubmit={onTask}
           examples={[
-            "Erstelle einen Newsletter",
-            "Plane eine Marketingkampagne",
-            "Produziere drei Social-Media-Beiträge",
-            "Suche neue Kunden",
-            "Erstelle eine Offerte",
-            "Zeige meine offenen Aufgaben",
+            "Kampagne planen",
+            "Content erstellen",
+            "Kunden gewinnen",
+            "Newsletter erstellen",
           ]}
         />
-        <p className="v1-small">
-          StudioONE AI öffnet das passende Studio und übergibt deinen Auftrag.
-          Versand und Veröffentlichung erfolgen nur nach deiner Freigabe.
-        </p>
       </section>
 
       <div className="v1-two">
@@ -325,7 +282,7 @@ export default function Cockpit({
               className="v1-link"
               onClick={() => onOpen({ section: "Aufgaben" })}
             >
-              Alle Aufgaben
+              Alle anzeigen
             </button>
           </div>
           {!data && !failed ? (
@@ -333,32 +290,31 @@ export default function Cockpit({
               Wird geladen …
             </p>
           ) : (
-            <TodayList items={today.slice(0, 6)} />
+            <TodayList items={today.slice(0, 5)} />
           )}
           {failed && (
             <p className="v1-small">
               Freigaben und geplante Veröffentlichungen konnten gerade nicht
-              geladen werden. Akquise-Aufgaben sind aktuell.
+              geladen werden.
             </p>
           )}
-          <p className="v1-small">
-            Termine und eigene Aufgaben sind noch nicht angebunden.
-          </p>
         </section>
 
         <section className="v1-card" aria-labelledby="v1-recent-title">
           <div className="v1-card-head">
             <h2 id="v1-recent-title">Zuletzt bearbeitet</h2>
           </div>
-          {!projects ? (
+          {!recent ? (
             <p role="status" className="v1-small">
               Wird geladen …
             </p>
-          ) : projects.length === 0 ? (
-            <p className="v1-empty">Noch keine Arbeiten gespeichert.</p>
+          ) : recent.length === 0 ? (
+            <p className="v1-empty">
+              Sobald du etwas bearbeitest, findest du es hier wieder.
+            </p>
           ) : (
             <ul className="v1-recent">
-              {projects.slice(0, 5).map((p) => (
+              {recent.map((p) => (
                 <li key={`${p.section}-${p.id}`}>
                   <span className="v1-recent-icon">
                     <Icon name={kindIcons[p.section] || "file"} size={20} />
@@ -377,7 +333,11 @@ export default function Cockpit({
                     type="button"
                     className="v1-secondary"
                     onClick={() =>
-                      onOpen({ section: p.section, projectId: p.id })
+                      onOpen(
+                        p.projectId
+                          ? { section: p.section, projectId: p.projectId }
+                          : { section: p.section },
+                      )
                     }
                   >
                     Weiterarbeiten
@@ -397,69 +357,38 @@ export default function Cockpit({
           {studios.map((g) => {
             const id = g.studio!.id;
             return (
-              <article
+              <button
                 key={id}
+                type="button"
                 className="v1-tile"
                 style={{ "--accent": studioColors[id] } as React.CSSProperties}
+                aria-label={`${g.label} öffnen`}
+                onClick={() => onOpen({ section: g.sections[0].section })}
               >
-                <span className="v1-tile-nr">{g.studio!.nr}</span>
                 <span className="v1-tile-icon">
-                  <Icon name={studioIcons[id]} size={28} />
+                  <Icon name={studioIcons[id]} size={22} />
                 </span>
-                <h3>{g.label}</h3>
-                <p>{g.studio!.description}</p>
-                <p className="v1-tile-status">{status[id]}</p>
-                <div className="v1-tile-actions">
-                  <button
-                    type="button"
-                    className="v1-primary"
-                    onClick={() => onOpen(actions[id].target)}
-                  >
-                    {actions[id].label}
-                  </button>
-                  <button
-                    type="button"
-                    className="v1-secondary"
-                    onClick={() => onOpen({ section: g.sections[0].section })}
-                    aria-label={`${g.label} öffnen`}
-                  >
-                    Öffnen
-                  </button>
-                </div>
-              </article>
+                <span className="v1-tile-name">{g.label}</span>
+                <span className="v1-tile-desc">{g.studio!.description}</span>
+              </button>
             );
           })}
         </div>
       </section>
 
-      <section className="v1-card" aria-labelledby="v1-figures-title">
-        <h2 id="v1-figures-title">Kennzahlen</h2>
-        <dl className="v1-figures">
-          <div>
-            <dt>Neue Kontakte (30 Tage)</dt>
-            <dd>{figure(data?.figures.newLeads30)}</dd>
-          </div>
-          <div>
-            <dt>Laufende Kampagnen</dt>
-            <dd>{figure(data?.figures.runningCampaigns)}</dd>
-          </div>
-          <div>
-            <dt>Publizierte Beiträge (30 Tage)</dt>
-            <dd>{figure(data?.figures.published30)}</dd>
-          </div>
-          {["Offene Offerten", "Offene Rechnungen", "Umsatz"].map((label) => (
-            <div key={label} className="v1-unavailable">
-              <dt>{label}</dt>
-              <dd>Nicht verfügbar</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="v1-small">
-          Offerten, Rechnungen und Umsatz erscheinen, sobald das Business Studio
-          angebunden ist. Publizierte Beiträge zählen die als veröffentlicht
-          markierten Social-Media-Beiträge.
-        </p>
-      </section>
+      {figures.length > 0 && (
+        <section className="v1-card" aria-labelledby="v1-figures-title">
+          <h2 id="v1-figures-title">Kennzahlen</h2>
+          <dl className="v1-figures">
+            {figures.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value.toLocaleString("de-CH")}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
     </div>
   );
 }
