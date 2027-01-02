@@ -38,8 +38,21 @@ export default function SideNav({
     const close = (e: PointerEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
     };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenu(false);
+      menuRef.current
+        ?.querySelector<HTMLElement>("[aria-haspopup=menu]")
+        ?.focus();
+    };
     document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    // Tastatur: erster Menüpunkt erhält den Fokus.
+    menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", escape);
+    };
   }, [menu]);
 
   const link = (item: NavItem) => (
@@ -168,14 +181,7 @@ export default function SideNav({
             </button>
           )}
           {menu && (
-            <div
-              className="v1-user-menu"
-              role="menu"
-              aria-label="Benutzermenü"
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setMenu(false);
-              }}
-            >
+            <div className="v1-user-menu" role="menu" aria-label="Benutzermenü">
               <button
                 type="button"
                 role="menuitem"
