@@ -65,11 +65,13 @@ export default function SideNav({
     onFavorites(next);
     setDragged(null);
   }
-  const link = (item: NavItem, label = item.label, extraClass = "") => (
+  const link = (item: NavItem, label = item.label, favorite = false) => (
     <button
       type="button"
-      className={`v1-nav-link ${extraClass}`}
-      aria-current={activeId === item.id ? "page" : undefined}
+      className={favorite ? "v1-nav-link v1-nav-fav" : "v1-nav-link"}
+      // Favoriten spiegeln nur; markiert wird der Eintrag in seiner Gruppe.
+      aria-current={!favorite && activeId === item.id ? "page" : undefined}
+      data-active={(favorite && activeId === item.id) || undefined}
       disabled={busy}
       title={compact ? label : undefined}
       aria-label={compact ? label : undefined}
@@ -198,7 +200,7 @@ export default function SideNav({
                       <Icon name="grip" size={16} />
                     </span>
                   )}
-                  {link(item, item.favoriteLabel || item.label)}
+                  {link(item, item.favoriteLabel || item.label, true)}
                   {editing ? (
                     <span className="v1-fav-order">
                       <button

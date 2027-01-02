@@ -1161,3 +1161,5 @@ html body .v1-areas[data-compact] .v1-area-text :is(small, .v1-status) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+html body .shell .sidebar nav.v1-sidenav .v1-nav-fav[data-active] { color: #fff; }
+html body .v1-nav-fav[data-active] .icon { color: var(--cyan); }
