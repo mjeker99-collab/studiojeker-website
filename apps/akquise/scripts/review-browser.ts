@@ -28,6 +28,7 @@ const env = {
   STUDIO_LOCAL_ASSETS: "true",
   CONTENT_AI_ENABLED: "false",
   OPENAI_API_KEY: "",
+  FINANCE_MODULE_ENABLED: "true",
   E2E_EMAIL: "martin@example.test",
   E2E_PASSWORD: randomBytes(24).toString("base64url"),
 };

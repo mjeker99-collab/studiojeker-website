@@ -4,9 +4,11 @@ import ContactFilters from "./ContactFilters";
 import { suggestSalutation } from "../lib/salutation";
 import {
   workspaceGroups,
+  financeGroup,
   workspaceGroup,
   workspaceLabel,
 } from "../lib/workspace-navigation";
+import Finance from "./finance/Finance";
 import "./studioone-simple.css";
 import {
   matchesContactFilters,
@@ -72,6 +74,7 @@ type State = {
   mailMode: string;
   smtpPort: number | null;
   smtpSecure: boolean;
+  finance?: string | null;
 };
 const acquisitionTabs = [
   "Kontakte finden",
@@ -138,6 +141,7 @@ const groupIcons: Record<string, IconName> = {
   Projekte: "folder",
   Bibliothek: "picture",
   Kalender: "calendar",
+  "Aufträge & Finanzen": "receipt",
 };
 function AppLogo({ onOpen }: { onOpen?: () => void }) {
   const image = (
@@ -615,7 +619,10 @@ export default function App() {
           <Icon name={menuOpen ? "close" : "menu"} size={26} />
         </button>
         <nav aria-label="Hauptnavigation">
-          {workspaceGroups.map((group) => (
+          {(data.finance
+            ? [...workspaceGroups, financeGroup]
+            : workspaceGroups
+          ).map((group) => (
             <button
               key={group.label}
               aria-current={
@@ -694,7 +701,9 @@ export default function App() {
               <h1>
                 {tab === "Content-Studio"
                   ? "Was möchtest du erstellen?"
-                  : workspaceLabel(tab)}
+                  : tab === "Finanzübersicht"
+                    ? financeGroup.label
+                    : workspaceLabel(tab)}
               </h1>
             </div>
           )}
@@ -792,6 +801,17 @@ export default function App() {
           )}
           {tab === "Bibliothek" && <Library />}
           {tab === "Kunden" && <Customers />}
+          {data.finance && workspaceGroup(tab) === financeGroup && (
+            <Finance
+              section={tab}
+              target={
+                dashboardTarget?.section === tab
+                  ? dashboardTarget.projectId
+                  : undefined
+              }
+              onOpen={(section, id) => navigate({ section, projectId: id })}
+            />
+          )}
           {tab === "Strategie & Konzepte" && (
             <Concepts
               onDirtyChange={setConceptDirty}

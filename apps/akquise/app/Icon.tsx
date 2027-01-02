@@ -27,6 +27,7 @@ const paths = {
   phone: "M7.5 3.5h9v17h-9zM11 17.5h2",
   undo: "M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-4",
   redo: "m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h4",
+  receipt: "M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9 8.5h6M9 12.5h6",
   download: "M12 4v11M7.5 11 12 15.5l4.5-4.5M4.5 20h15",
 } as const;
 export type IconName = keyof typeof paths;

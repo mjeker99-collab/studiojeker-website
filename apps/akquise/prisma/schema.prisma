@@ -52,6 +52,7 @@ model User {
   sessions           Session[]
   approvals          Approval[]
   audits             Audit[]
+  financeAccess      FinanceAccess?
   plannedDrafts      Draft[]             @relation("DraftOwner")
   campaigns          Campaign[]          @relation("CampaignOwner")
   marketingContents  MarketingContent[]  @relation("ContentOwner")
@@ -424,6 +425,8 @@ model StudioOrganization {
   contents      MarketingContent[]
   customers     Customer[]
   leadResearchJobs LeadResearchJob[]
+  financeSettings  FinanceSettings?
+  financeAccess    FinanceAccess[]
 }
 
 // Internal customer record. Customers are never User accounts and cannot sign in.
@@ -443,7 +446,13 @@ model Customer {
   updatedAt      DateTime           @updatedAt
   campaigns      Campaign[]
   series         StudioSeries[]
+  billing        FinanceCustomer?
+  offers         FinanceOffer[]
+  orders         FinanceOrder[]
+  invoices       FinanceInvoice[]
+  recurring      FinanceRecurring[]
 
+  @@unique([organizationId, id])
   @@index([organizationId, name])
 }
 
@@ -751,4 +760,391 @@ model NewsletterVideoShare {
   revokedAt      DateTime?
 
   @@index([assetId])
+}
+
+// ---------------------------------------------------------------------------
+// Aufträge & Finanzen. Jede Tabelle führt die Firma (organizationId) mit; Verweise
+// zwischen den Tabellen enthalten sie ebenfalls und können deshalb nie auf eine
+// andere Firma zeigen. Beträge sind DECIMAL, nie Gleitkomma. docs/FINANZEN.md
+// ---------------------------------------------------------------------------
+enum FinanceRole {
+  VIEWER
+  EDITOR
+  MANAGER
+}
+
+enum FinanceOfferStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+}
+
+enum FinanceOrderStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum FinanceInvoiceStatus {
+  DRAFT
+  FINAL
+}
+
+enum FinanceInvoiceKind {
+  SINGLE
+  DEPOSIT
+  PARTIAL
+  CLOSING
+  CREDIT
+}
+
+enum FinanceLineKind {
+  ITEM
+  ADJUSTMENT
+}
+
+// Ohne Eintrag kein Zugriff auf Finanzdaten.
+model FinanceAccess {
+  userId         String             @id
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   StudioOrganization @relation(fields: [organizationId], references: [id])
+  role           FinanceRole
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([organizationId])
+}
+
+model FinanceSettings {
+  organizationId String             @id
+  organization   StudioOrganization @relation(fields: [organizationId], references: [id])
+  companyName    String             @default("")
+  street         String             @default("")
+  houseNumber    String             @default("")
+  zip            String             @default("")
+  city           String             @default("")
+  country        String             @default("CH")
+  vatNumber      String             @default("")
+  iban           String             @default("")
+  bankName       String             @default("")
+  email          String             @default("")
+  phone          String             @default("")
+  website        String             @default("")
+  paymentDays    Int                @default(30)
+  offerDays      Int                @default(30)
+  vatRates       String[]           @default(["8.1", "2.6", "3.8", "0"])
+  paymentTerms   String             @default("Zahlbar innert 30 Tagen netto.")
+  offerNote      String             @default("")
+  invoiceNote    String             @default("")
+  revision       Int                @default(1)
+  updatedAt      DateTime           @updatedAt
+}
+
+// Ergänzt den bestehenden Kunden um kaufmännische Angaben. Keine zweite Kundenliste.
+model FinanceCustomer {
+  customerId      String   @id
+  organizationId  String
+  customer        Customer @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  customerNumber  String   @default("")
+  billingName     String   @default("")
+  addition        String   @default("")
+  street          String   @default("")
+  houseNumber     String   @default("")
+  zip             String   @default("")
+  city            String   @default("")
+  country         String   @default("CH")
+  deliveryDiffers Boolean  @default(false)
+  deliveryName    String   @default("")
+  deliveryStreet  String   @default("")
+  deliveryHouse   String   @default("")
+  deliveryZip     String   @default("")
+  deliveryCity    String   @default("")
+  deliveryCountry String   @default("CH")
+  invoiceEmail    String   @default("")
+  vatNumber       String   @default("")
+  paymentDays     Int?
+  revision        Int      @default(1)
+  updatedAt       DateTime @updatedAt
+
+  @@unique([organizationId, customerId])
+}
+
+model FinanceItem {
+  id             String    @id @default(cuid())
+  organizationId String
+  number         String
+  name           String
+  description    String    @default("")
+  unit           String
+  price          Decimal   @db.Decimal(12, 2)
+  vatRate        Decimal   @db.Decimal(5, 2)
+  category       String
+  archivedAt     DateTime?
+  revision       Int       @default(1)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, number])
+}
+
+// Fortlaufende Nummern je Firma, Belegart und Jahr. Die Zeile wird in derselben
+// Transaktion erhöht, in der der Beleg entsteht.
+model FinanceSequence {
+  organizationId String
+  kind           String
+  year           Int
+  last           Int
+
+  @@id([organizationId, kind, year])
+}
+
+model FinanceOffer {
+  id             String             @id @default(cuid())
+  organizationId String
+  number         String
+  customerId     String
+  customer       Customer           @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  title          String
+  intro          String             @default("")
+  notes          String             @default("")
+  paymentTerms   String             @default("")
+  issuedOn       DateTime           @db.Date
+  validUntil     DateTime           @db.Date
+  discount       Decimal            @default(0) @db.Decimal(5, 2)
+  net            Decimal            @default(0) @db.Decimal(14, 2)
+  vat            Decimal            @default(0) @db.Decimal(14, 2)
+  total          Decimal            @default(0) @db.Decimal(14, 2)
+  status         FinanceOfferStatus @default(DRAFT)
+  version        Int                @default(1)
+  revision       Int                @default(1)
+  sentAt         DateTime?
+  decidedAt      DateTime?
+  createdBy      String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  lines          FinanceLine[]
+  order          FinanceOrder?
+
+  @@unique([organizationId, number])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+}
+
+model FinanceOrder {
+  id             String             @id @default(cuid())
+  organizationId String
+  number         String
+  customerId     String
+  customer       Customer           @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  // Eine Offerte ergibt höchstens einen Auftrag.
+  offerId        String?
+  offer          FinanceOffer?      @relation(fields: [organizationId, offerId], references: [organizationId, id], onDelete: Restrict)
+  // Bestehendes StudioONE-Projekt: CAMPAIGN (Kampagne) oder SERIES (Content-Projekt).
+  projectKind    String             @default("")
+  projectId      String             @default("")
+  title          String
+  notes          String             @default("")
+  paymentTerms   String             @default("")
+  responsibleId  String?
+  orderedOn      DateTime           @db.Date
+  startsOn       DateTime?          @db.Date
+  dueOn          DateTime?          @db.Date
+  discount       Decimal            @default(0) @db.Decimal(5, 2)
+  net            Decimal            @default(0) @db.Decimal(14, 2)
+  vat            Decimal            @default(0) @db.Decimal(14, 2)
+  total          Decimal            @default(0) @db.Decimal(14, 2)
+  status         FinanceOrderStatus @default(OPEN)
+  revision       Int                @default(1)
+  createdBy      String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  lines          FinanceLine[]
+  invoices       FinanceInvoice[]
+
+  @@unique([organizationId, number])
+  @@unique([organizationId, id])
+  @@unique([organizationId, offerId])
+  @@index([organizationId, status])
+}
+
+model FinanceInvoice {
+  id             String               @id @default(cuid())
+  organizationId String
+  // Erst beim Abschliessen vergeben, damit die Nummern lückenlos bleiben.
+  number         String?
+  kind           FinanceInvoiceKind   @default(SINGLE)
+  status         FinanceInvoiceStatus @default(DRAFT)
+  customerId     String
+  customer       Customer             @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  orderId        String?
+  order          FinanceOrder?        @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict)
+  // Gutschrift: die Rechnung, die sie korrigiert.
+  creditedId     String?
+  credited       FinanceInvoice?      @relation("Credits", fields: [organizationId, creditedId], references: [organizationId, id], onDelete: Restrict)
+  credits        FinanceInvoice[]     @relation("Credits")
+  recurringId    String?
+  recurring      FinanceRecurring?    @relation(fields: [organizationId, recurringId], references: [organizationId, id], onDelete: Restrict)
+  recurringOn    DateTime?            @db.Date
+  title          String
+  intro          String               @default("")
+  notes          String               @default("")
+  paymentTerms   String               @default("")
+  servicePeriod  String               @default("")
+  issuedOn       DateTime             @db.Date
+  dueOn          DateTime             @db.Date
+  discount       Decimal              @default(0) @db.Decimal(5, 2)
+  net            Decimal              @default(0) @db.Decimal(14, 2)
+  vat            Decimal              @default(0) @db.Decimal(14, 2)
+  total          Decimal              @default(0) @db.Decimal(14, 2)
+  // MWST je Satz: [{ rate, net, vat }], als Dezimalzeichenketten.
+  vatGroups      Json                 @default("[]")
+  reference      String               @default("")
+  reason         String               @default("")
+  finalizedAt    DateTime?
+  finalizedBy    String?
+  // Vollständig gutgeschrieben: zählt nicht mehr als verrechnet.
+  voidedAt       DateTime?
+  sentAt         DateTime?
+  revision       Int                  @default(1)
+  createdBy      String
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  lines          FinanceLine[]
+  payments       FinancePayment[]
+  reminders      FinanceReminder[]
+
+  @@unique([organizationId, number])
+  @@unique([organizationId, id])
+  @@unique([organizationId, recurringId, recurringOn])
+  @@index([organizationId, status, issuedOn])
+  @@index([organizationId, orderId])
+}
+
+// Position genau eines Belegs (Prüfregel in der Datenbank).
+model FinanceLine {
+  id             String            @id @default(cuid())
+  organizationId String
+  offerId        String?
+  offer          FinanceOffer?     @relation(fields: [organizationId, offerId], references: [organizationId, id], onDelete: Cascade)
+  orderId        String?
+  order          FinanceOrder?     @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+  invoiceId      String?
+  invoice        FinanceInvoice?   @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  recurringId    String?
+  recurring      FinanceRecurring? @relation(fields: [organizationId, recurringId], references: [organizationId, id], onDelete: Cascade)
+  // Rechnungsposition, die eine Auftragsposition (teilweise) abrechnet.
+  orderLineId    String?
+  position       Int
+  kind           FinanceLineKind   @default(ITEM)
+  itemNumber     String            @default("")
+  name           String
+  description    String            @default("")
+  quantity       Decimal           @db.Decimal(12, 3)
+  unit           String            @default("")
+  price          Decimal           @db.Decimal(12, 2)
+  discount       Decimal           @default(0) @db.Decimal(5, 2)
+  vatRate        Decimal           @db.Decimal(5, 2)
+  net            Decimal           @db.Decimal(14, 2)
+
+  @@index([organizationId, offerId])
+  @@index([organizationId, orderId])
+  @@index([organizationId, invoiceId])
+  @@index([organizationId, recurringId])
+}
+
+// Nie ändern oder löschen: Fehlerfassungen werden mit Begründung ungültig.
+model FinancePayment {
+  id             String         @id @default(cuid())
+  organizationId String
+  invoiceId      String
+  invoice        FinanceInvoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  paidOn         DateTime       @db.Date
+  amount         Decimal        @db.Decimal(14, 2)
+  note           String         @default("")
+  // Verhindert die doppelte Erfassung bei wiederholtem Absenden.
+  requestKey     String
+  createdBy      String
+  createdAt      DateTime       @default(now())
+  voidedAt       DateTime?
+  voidedBy       String?
+  voidReason     String         @default("")
+
+  @@unique([organizationId, requestKey])
+  @@index([organizationId, invoiceId])
+  @@index([organizationId, paidOn])
+}
+
+model FinanceReminder {
+  id             String         @id @default(cuid())
+  organizationId String
+  invoiceId      String
+  invoice        FinanceInvoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  level          Int
+  issuedOn       DateTime       @db.Date
+  payUntil       DateTime       @db.Date
+  openAmount     Decimal        @db.Decimal(14, 2)
+  createdBy      String
+  createdAt      DateTime       @default(now())
+
+  @@unique([organizationId, invoiceId, level])
+}
+
+model FinanceRecurring {
+  id             String           @id @default(cuid())
+  organizationId String
+  customerId     String
+  customer       Customer         @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  title          String
+  notes          String           @default("")
+  months         Int
+  // Ausgangstag für den Rhythmus, damit der 31. nicht auf den 28. abrutscht.
+  startsOn       DateTime         @db.Date
+  nextOn         DateTime         @db.Date
+  endsOn         DateTime?        @db.Date
+  active         Boolean          @default(true)
+  discount       Decimal          @default(0) @db.Decimal(5, 2)
+  net            Decimal          @default(0) @db.Decimal(14, 2)
+  revision       Int              @default(1)
+  createdBy      String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  lines          FinanceLine[]
+  invoices       FinanceInvoice[]
+
+  @@unique([organizationId, id])
+}
+
+// Unveränderlicher Stand eines versendeten oder abgeschlossenen Belegs samt PDF.
+model FinanceDocument {
+  id             String   @id @default(cuid())
+  organizationId String
+  kind           String
+  entityId       String
+  version        Int
+  number         String
+  snapshot       Json
+  sha256         String
+  pdf            Bytes
+  createdBy      String
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, kind, entityId, version])
+}
+
+// Eigenes Protokoll: Das allgemeine Protokoll ist für alle Angemeldeten lesbar.
+model FinanceAudit {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  userName       String
+  action         String
+  entity         String
+  entityId       String
+  detail         Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, entityId])
 }
