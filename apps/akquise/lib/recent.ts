@@ -7,16 +7,21 @@ import { ORG } from "./studio/input";
  * eigenen Einträgen im Änderungsprotokoll (Audit). Angezeigt werden nur
  * Objekte, die noch existieren und wieder geöffnet werden können.
  */
+/** Automatische Vorgänge (Import, Abgleich, Freigaben) gelten nicht als «bearbeitet». */
+const automatic =
+  /_IMPORTED$|RECONCILED|_SYNCED$|_EXPORTED|_REVOKED$|_GRANTED$|^LOCAL_SIMULATION$|^SEND_BLOCKED$/;
+
 export async function userRecent(userId: string, limit = 5) {
   const audits = await db.audit.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
     take: 600,
-    select: { entityId: true, createdAt: true },
+    select: { entityId: true, createdAt: true, action: true },
   });
   const touched = new Map<string, Date>();
   for (const a of audits)
-    if (!touched.has(a.entityId)) touched.set(a.entityId, a.createdAt);
+    if (!automatic.test(a.action) && !touched.has(a.entityId))
+      touched.set(a.entityId, a.createdAt);
   if (!touched.size) return { items: [] };
   const ids = [...touched.keys()];
   const [{ projects }, customers, media] = await Promise.all([
