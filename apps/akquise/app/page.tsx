@@ -823,7 +823,10 @@ export default function App() {
           {tab === "Content-Studio" &&
             wizardEnabled() &&
             !studioExpert &&
-            dashboardTarget?.section !== "Content-Studio" &&
+            !(
+              dashboardTarget?.section === "Content-Studio" &&
+              dashboardTarget.projectId
+            ) &&
             dashboardTask?.section !== "Content-Studio" && (
               <ContentWizard
                 onOpenNewsletter={() => navigate({ section: "Newsletter" })}
@@ -834,7 +837,10 @@ export default function App() {
             !(
               wizardEnabled() &&
               !studioExpert &&
-              dashboardTarget?.section !== "Content-Studio" &&
+              !(
+                dashboardTarget?.section === "Content-Studio" &&
+                dashboardTarget.projectId
+              ) &&
               dashboardTask?.section !== "Content-Studio"
             ) && (
               <ContentStudio
