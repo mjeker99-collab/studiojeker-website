@@ -135,11 +135,11 @@ const touched: [string, string, number][] = [
   ["CONTENT_SAVED", post.id, 2],
   ...(customer ? ([["CUSTOMER_UPDATED", customer.id, 3]] as [string, string, number][]) : []),
 ];
-for (const [action, entityId, hoursAgo] of touched)
+for (const [action, entityId, secondsAgo] of touched)
   await db.audit.create({
     data: {
       userId: user.id, action, entityId, detail: { vorschau: true },
-      createdAt: new Date(Date.now() - hoursAgo * 3600000),
+      createdAt: new Date(Date.now() - secondsAgo * 1000),
     },
   });
 console.log("Beispieldaten der Designvorschau bereit.");
