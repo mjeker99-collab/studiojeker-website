@@ -203,11 +203,11 @@ test("Drive picker browses, paginates, previews and confirms images on iPad and 
     .getByLabel("Deine Nachricht", { exact: true })
     .fill("Erstelle einen Social Post mit Nora.");
   await expect(
-    chat.getByRole("button", { name: "An Claude senden", exact: true }),
+    chat.getByRole("button", { name: "Erstellen", exact: true }),
   ).toBeDisabled();
   await consent.check();
   await chat
-    .getByRole("button", { name: "An Claude senden", exact: true })
+    .getByRole("button", { name: "Erstellen", exact: true })
     .click();
   await expect.poll(() => ran).toBe(true);
   expect(submitted?.driveReferenceIds).toEqual([

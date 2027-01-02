@@ -1,5 +1,6 @@
 "use client";
 import Icon, { type IconName } from "./Icon";
+import AiProviderSetting from "./settings/AiProviderSetting";
 import ContactFilters from "./ContactFilters";
 import { suggestSalutation } from "../lib/salutation";
 import {
@@ -38,6 +39,20 @@ import Image from "next/image";
 import Link from "next/link";
 import Library from "./library/Library";
 import ContentStudio from "./studio/ContentStudio";
+import ContentWizard from "./studio/ContentWizard";
+
+/** Geführtes Content-Studio: in der Testvorschau per Build-Schalter, sonst mit ?assistent=1. */
+function wizardEnabled() {
+  if (process.env.NEXT_PUBLIC_STUDIO_WIZARD === "true") return true;
+  if (typeof window === "undefined") return false;
+  try {
+    if (new URLSearchParams(window.location.search).has("assistent"))
+      sessionStorage.setItem("studioone-assistent", "1");
+    return sessionStorage.getItem("studioone-assistent") === "1";
+  } catch {
+    return new URLSearchParams(window.location.search).has("assistent");
+  }
+}
 import AssistantEntry from "./studio/AssistantEntry";
 import { routeMarketingTask, type TaskDestination } from "../lib/task-routing";
 import { useEffect, useState, type FormEvent } from "react";
@@ -173,6 +188,7 @@ function AppLogo({ onOpen }: { onOpen?: () => void }) {
 }
 export default function App() {
   const [contactFilters, setContactFilters] = useState(emptyContactFilters);
+  const [studioExpert, setStudioExpert] = useState(false);
   const [data, setData] = useState<State | null>(null),
     [loaded, setLoaded] = useState(false),
     [conceptDirty, setConceptDirty] = useState(false),
@@ -554,6 +570,43 @@ export default function App() {
           >
             Vorschau öffnen
           </button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              action(
+                () =>
+                  post("login", {
+                    email: f.get("email"),
+                    password: f.get("password"),
+                  }),
+                "Angemeldet.",
+              );
+            }}
+          >
+            <label>
+              E-Mail
+              <input
+                name="email"
+                type="email"
+                autoComplete="username"
+                required
+              />
+            </label>
+            <label>
+              Passwort
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                maxLength={256}
+                required
+              />
+            </label>
+            <button disabled={busy}>
+              Sicher anmelden <span>↗</span>
+            </button>
+          </form>
           {error && (
             <p role="alert" className="error">
               {error}
@@ -573,14 +626,19 @@ export default function App() {
         onKeyDown={(event) => {
           if (event.key === "Escape") setMenuOpen(false);
         }}
-        inert={showContact || !!draft}>
+        inert={showContact || !!draft}
+      >
         <AppLogo
           onOpen={() => {
-            if (!busy && tab !== "Übersicht") navigate({ section: "Übersicht" });
+            if (!busy && tab !== "Übersicht")
+              navigate({ section: "Übersicht" });
           }}
         />
         <span className="sidebar-current" aria-hidden="true">
-          <Icon name={groupIcons[workspaceGroup(tab)?.label || ""] || "settings"} size={18} />
+          <Icon
+            name={groupIcons[workspaceGroup(tab)?.label || ""] || "settings"}
+            size={18}
+          />
           {workspaceGroup(tab)?.label || workspaceLabel(tab)}
         </span>
         <button
@@ -713,16 +771,15 @@ export default function App() {
                   : undefined
               }
               initialTask={
-                dashboardTask?.section === "Newsletter" ? dashboardTask : undefined
+                dashboardTask?.section === "Newsletter"
+                  ? dashboardTask
+                  : undefined
               }
             />
           )}
-          {[
-            "Kampagnen",
-            "Social Media",
-            "Kalender",
-            "Einstellungen",
-          ].includes(tab) && (
+          {["Kampagnen", "Social Media", "Kalender", "Einstellungen"].includes(
+            tab,
+          ) && (
             <Hub
               key={tab}
               section={tab}
@@ -739,7 +796,7 @@ export default function App() {
                           ".assistant-entry .studio-chat",
                         ) &&
                         !window.confirm(
-                          "Kampagne im Claude-Arbeitsbereich wechseln? Ungesendete Eingaben werden verworfen. Gespeicherte Gespräche bleiben erhalten.",
+                          "Kampagne im KI-Arbeitsbereich wechseln? Ungesendete Eingaben werden verworfen. Gespeicherte Gespräche bleiben erhalten.",
                         )
                       )
                         return;
@@ -776,21 +833,37 @@ export default function App() {
               openCampaigns={() => setTab("Kampagnen")}
             />
           )}
-          {tab === "Content-Studio" && (
-            <ContentStudio
-              userId={data.user.id}
-              initialSeriesId={
-                dashboardTarget?.section === "Content-Studio"
-                  ? dashboardTarget.projectId
-                  : undefined
-              }
-              initialTask={
-                dashboardTask?.section === "Content-Studio"
-                  ? dashboardTask
-                  : undefined
-              }
-            />
-          )}
+          {tab === "Content-Studio" &&
+            wizardEnabled() &&
+            !studioExpert &&
+            dashboardTarget?.section !== "Content-Studio" &&
+            dashboardTask?.section !== "Content-Studio" && (
+              <ContentWizard
+                onOpenNewsletter={() => navigate({ section: "Newsletter" })}
+                onOpenExpert={() => setStudioExpert(true)}
+              />
+            )}
+          {tab === "Content-Studio" &&
+            !(
+              wizardEnabled() &&
+              !studioExpert &&
+              dashboardTarget?.section !== "Content-Studio" &&
+              dashboardTask?.section !== "Content-Studio"
+            ) && (
+              <ContentStudio
+                userId={data.user.id}
+                initialSeriesId={
+                  dashboardTarget?.section === "Content-Studio"
+                    ? dashboardTarget.projectId
+                    : undefined
+                }
+                initialTask={
+                  dashboardTask?.section === "Content-Studio"
+                    ? dashboardTask
+                    : undefined
+                }
+              />
+            )}
           {tab === "Übersicht" && (
             <Dashboard
               onStartTask={startDashboardTask}
@@ -1152,6 +1225,7 @@ export default function App() {
           {tab === "Einstellungen" && (
             <>
               <div className="settings-grid">
+                <AiProviderSetting />
                 <section className="panel padded">
                   <h2>Verbindungen & Sicherheit</h2>
                   <button

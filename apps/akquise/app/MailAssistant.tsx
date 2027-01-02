@@ -245,8 +245,8 @@ export default function MailAssistant({
       )}
       <p>
         {research
-          ? "Zielgruppe und Angebot beschreiben. Claude sucht passende Unternehmen und berufliche Ansprechpartner mit Quellen."
-          : "Ein Briefing für die ganze Auswahl. Claude formuliert jeden Entwurf anhand des jeweiligen Kontakts neu und speichert ihn für die gemeinsame Vorschau."}
+          ? "Zielgruppe und Angebot beschreiben. Die KI sucht passende Unternehmen und berufliche Ansprechpartner mit Quellen."
+          : "Ein Briefing für die ganze Auswahl. Die KI formuliert jeden Entwurf anhand des jeweiligen Kontakts neu und speichert ihn für die gemeinsame Vorschau."}
       </p>
       <label>
         {research
@@ -311,7 +311,7 @@ export default function MailAssistant({
         onClick={() => void run(generate)}
       >
         {working
-          ? "Claude arbeitet …"
+          ? "KI arbeitet …"
           : research
             ? "Kontakte recherchieren"
             : `${items.length} Mailtexte persönlich formulieren`}

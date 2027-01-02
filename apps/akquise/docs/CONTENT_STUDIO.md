@@ -20,7 +20,7 @@ Keine freigegebenen Social-Layoutvorlagen oder originalen Schriftdateien im Repo
 
 ## API und Aufträge
 
-Serverseitig OpenAI Responses API mit strengem JSON-Schema; Images generations/edits, 1024×1024 medium. Modelle über Environment konfigurierbar. gpt-4.1-mini / gpt-image-1.5 sind die dokumentierten Standardmodelle; neuere Image-Modelle können nach Prüfung von Kompatibilität und Preisen konfiguriert werden. Fest verdrahtete offizielle API-Hosts verhindern frei wählbare Proxy-/SSRF-Ziele.
+Serverseitig OpenAI Responses API mit strengem JSON-Schema; Images generations/edits, 1024×1024 medium. Modelle über Environment konfigurierbar. gpt-4.1-mini / gpt-image-2.6-sunburst sind die dokumentierten Standardmodelle (Bildmodell: siehe BILDMODELL.md); neuere Image-Modelle können nach Prüfung von Kompatibilität und Preisen konfiguriert werden. Fest verdrahtete offizielle API-Hosts verhindern frei wählbare Proxy-/SSRF-Ziele.
 
 Ohne OPENAI_API_KEY oder CONTENT_AI_ENABLED=true: Nicht verbunden, keine simulierten KI-Ergebnisse. Kostenpflichtiger Auftrag benötigt explizite Kostenbestätigung und Start. Textauftrag erstellt alle bestellten Kanalvarianten einer Serie; Bildauftrag erzeugt bewusst ein Motiv je Beitrag. Keine unbeaufsichtigte Bild-Massenproduktion. Referenzen werden nur beim Bildauftrag und nur nach Dateiauswahl, bestätigten Nutzungsrechten und bestätigter Übermittlung versandt. Textaufträge übertragen keine Bilder. Identität von Personen wird nicht garantiert.
 
@@ -58,7 +58,7 @@ Fehlend für reale KI: OpenAI API-Projekt/Key, ausdrücklich gesetztes Enable-Fl
 
 Bestehende Render-Empfehlung bleibt zunächst ein Webdienst Frankfurt (512 MB / USD 7), PostgreSQL Frankfurt (256 MB / USD 6), 1 GB DB-Speicher (USD 0.30) und Hobby-Workspace (USD 0): USD 13.30/Monat vor Steuern. Martin/Nora sind App-Konten, keine zwei kostenpflichtigen Render-Mitglieder. Native Bilder werden seriell verarbeitet, Sharp-Concurrency 1, begrenzter Cache, ZIP höchstens 96 MiB; Bildobjekte liegen nicht in PostgreSQL. 512 MB ist eine Einstiegskonfiguration, kein ungemessener Kapazitätsnachweis für sechs hochauflösende Motive. Render-RSS unter realistischen eigenen Bildern beobachten; bei Speicherengpässen Webdienst 2 GB / USD 25 → insgesamt USD 31.30. Kein Worker oder Tarifwechsel wurde angelegt.
 
-OpenAI-Standardtextmodell: USD 0.40 pro Mio. Eingabetokens, USD 1.60 pro Mio. Ausgabetokens. Beispiel 3000 Input + 6000 Output = ca. USD 0.0108 pro Textserie. Standardbildmodell gpt-image-1.5: 1024² medium ca. USD 0.034 Bildausgabe, zuzüglich prompt-/referenzabhängiger Eingabe; sechs Motive ab ca. USD 0.204. Reservierungen standardmässig USD 0.10/Textauftrag und USD 0.25/Bildauftrag sind ausdrücklich Planungswerte, keine Preisgarantie oder harte Rechnungslimits. Modellwechsel erfordert Aktualisierung der Schätzung.
+OpenAI-Standardtextmodell: USD 0.40 pro Mio. Eingabetokens, USD 1.60 pro Mio. Ausgabetokens. Beispiel 3000 Input + 6000 Output = ca. USD 0.0108 pro Textserie. Früheres Standardbildmodell gpt-image-1.5 (abgeschaltet am 1.12.2026, siehe BILDMODELL.md): 1024² medium ca. USD 0.034 Bildausgabe, zuzüglich prompt-/referenzabhängiger Eingabe; sechs Motive ab ca. USD 0.204. Reservierungen standardmässig USD 0.10/Textauftrag und USD 0.25/Bildauftrag sind ausdrücklich Planungswerte, keine Preisgarantie oder harte Rechnungslimits. Modellwechsel erfordert Aktualisierung der Schätzung.
 
 R2 Standard: USD 0.015/GB-Monat, Class A USD 4.50/Mio., Class B USD 0.36/Mio.; Standardfreimenge 10 GB-Monat / 1 Mio. A / 10 Mio. B, kein R2-Egress. Annahme 2 MB Motiv + 3×2 MB Export je Beitrag: 100 Sechser-Serien ≈ 4.8 GB ohne Backupkopien/zusätzliche Vorschauen. Innerhalb der Freimenge ggf. USD 0; sonst ca. USD 0.072/Monat reine Speicherung. Render-Ausgangsbandbreite bleibt separat, Backupkopien/Retention vermehren Speicher. Keine kostenpflichtigen Ressourcen angelegt.
 
@@ -69,7 +69,7 @@ Primärquellen:
 - https://developers.openai.com/api/docs/guides/image-generation
 - https://developers.openai.com/api/reference/resources/images/methods/edit
 - https://developers.openai.com/api/docs/models/gpt-4.1-mini
-- https://developers.openai.com/api/docs/models/gpt-image-1.5
+- https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
 - https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/
 - https://developers.cloudflare.com/r2/pricing/
 - https://render.com/pricing
