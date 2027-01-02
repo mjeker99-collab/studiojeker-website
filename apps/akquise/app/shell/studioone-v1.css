@@ -1164,3 +1164,34 @@ html body .v1-areas[data-compact] .v1-area-text :is(small, .v1-status) {
 }
 html body .shell .sidebar nav.v1-sidenav .v1-nav-fav[data-active] { color: #fff; }
 html body .v1-nav-fav[data-active] .icon { color: var(--cyan); }
+
+/* Feinschliff Navigation Variante B */
+html body .v1-sidenav .v1-nav-soon {
+  display: block;
+  margin-top: 1px;
+  padding: 0;
+  background: none;
+  color: #9fb0b8;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+html body .shell .sidebar nav.v1-sidenav .v1-nav-section-toggle {
+  gap: 6px;
+  padding: 4px 8px 4px 15px;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  justify-content: flex-start;
+}
+html body .shell .sidebar nav.v1-sidenav .v1-nav-edit {
+  flex: none;
+  padding: 0 8px;
+}
+html body .shell .sidebar nav.v1-sidenav .v1-nav-group-toggle {
+  width: 100%;
+}
+html body .shell .sidebar nav.v1-sidenav .v1-nav-group-toggle > .icon:last-child {
+  margin-left: auto;
+}
