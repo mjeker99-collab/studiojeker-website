@@ -76,9 +76,9 @@ test("Claude entry points preserve input and require an explicit confirmed reque
   await page.goto("/");
   for (const section of ["Kampagnen", "Social Media"]) {
     await openWorkspace(page, section);
-    const entry = page.getByRole("region", { name: `Claude für ${section}` });
+    const entry = page.getByRole("region", { name: `KI-Assistent für ${section}` });
     const button = entry.getByRole("button", {
-      name: "Claude beauftragen",
+      name: "KI beauftragen",
       exact: true,
     });
     await expect(button).toHaveAttribute("aria-expanded", "false");
@@ -96,12 +96,12 @@ test("Claude entry points preserve input and require an explicit confirmed reque
     );
     await message.fill(`Synthetischer Auftrag für ${section}`);
     await expect(
-      entry.getByRole("button", { name: "An Claude senden", exact: true }),
+      entry.getByRole("button", { name: "Erstellen", exact: true }),
     ).toBeDisabled();
-    await entry.getByRole("button", { name: "Claude-Dialog einklappen" }).click();
+    await entry.getByRole("button", { name: "KI-Dialog einklappen" }).click();
     await expect(message).not.toBeVisible();
     await entry
-      .getByRole("button", { name: "Claude beauftragen", exact: true })
+      .getByRole("button", { name: "KI beauftragen", exact: true })
       .click();
     await expect(message).toHaveValue(`Synthetischer Auftrag für ${section}`);
     for (const width of [1440, 1024, 390]) {
@@ -123,10 +123,10 @@ test("Claude entry points preserve input and require an explicit confirmed reque
     }
     await page.mouse.move(0, 0);
     await expect(
-      entry.getByRole("button", { name: "Claude-Dialog einklappen" }),
+      entry.getByRole("button", { name: "KI-Dialog einklappen" }),
     ).toHaveCSS("border-radius", "11px");
     await expect(
-      entry.getByRole("button", { name: "Claude-Dialog einklappen" }),
+      entry.getByRole("button", { name: "KI-Dialog einklappen" }),
     ).toHaveCSS("background-color", "rgb(0, 197, 232)");
   }
   expect(writes).toEqual([]);

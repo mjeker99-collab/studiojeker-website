@@ -16,7 +16,7 @@ test("Content tasks are directly available and preserve drafts when Claude and e
   const picker = page.getByRole("region", {
     name: "Aufgaben im Content-Studio",
   });
-  for (const label of ["Text", "Bild", "Video", "Grafik", "Export"]) {
+  for (const label of ["Text", "Bild", "Videoplan", "Grafik", "Export"]) {
     await expect(
       picker.getByRole("button", { name: label, exact: true }),
     ).toBeVisible();
@@ -32,7 +32,7 @@ test("Content tasks are directly available and preserve drafts when Claude and e
     /Social-Media-Beitrag/,
   );
   await picker
-    .getByRole("button", { name: "Video", exact: true })
+    .getByRole("button", { name: "Videoplan", exact: true })
     .click();
   await expect(page.getByLabel("Deine Nachricht", { exact: true })).toHaveValue(
     /Drehbuch/,
@@ -58,7 +58,7 @@ test("Content tasks are directly available and preserve drafts when Claude and e
     .getByRole("textbox", { name: "Serientitel", exact: true })
     .fill("Mein ungespeichertes Grafikbriefing");
   await page
-    .getByRole("button", { name: "Mit Claude arbeiten", exact: true })
+    .getByRole("button", { name: "Mit der KI arbeiten", exact: true })
     .click();
   await expect(page.getByLabel("Deine Nachricht", { exact: true })).toHaveValue(
     "Meine noch nicht gesendete Bildkorrektur",
@@ -100,7 +100,7 @@ test("Content tasks are directly available and preserve drafts when Claude and e
     });
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const gpt = page.getByRole("button", {
-      name: "Mit Claude arbeiten",
+      name: "Mit der KI arbeiten",
       exact: true,
     });
     await expect(gpt).toBeInViewport();

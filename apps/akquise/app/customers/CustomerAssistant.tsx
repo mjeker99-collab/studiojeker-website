@@ -73,18 +73,18 @@ export default function CustomerAssistant({
   return (
     <section
       className="panel padded"
-      aria-label="Claude-Unterstützung"
+      aria-label="KI-Unterstützung"
       aria-busy={busy}
     >
-      <h3>Unternehmensprofil mit Claude vorbereiten</h3>
+      <h3>Unternehmensprofil mit der KI vorbereiten</h3>
       <p>
-        Firma und Website eintragen. Claude recherchiert öffentliche Quellen und
+        Firma und Website eintragen. Die KI recherchiert öffentliche Quellen und
         erstellt Vorschläge für die Felder darunter. Du prüfst und übernimmst
         die Texte.
       </p>
       <p className="muted">
         Beim Start werden Firmenname, Website und die Wissensfelder an den
-        eingerichteten KI-Anbieter (Claude von Anthropic) übermittelt. Kontaktangaben und interne Notizen bleiben hier. Es gelten
+        eingerichteten KI-Anbieter übermittelt. Kontaktangaben und interne Notizen bleiben hier. Es gelten
         die eingerichteten KI-Tageslimits; Recherche verursacht zusätzliche
         Suchkosten.
       </p>
@@ -94,7 +94,7 @@ export default function CustomerAssistant({
           disabled={disabled || busy || !name.trim() || !website.trim()}
           onClick={() => generate("RESEARCH")}
         >
-          Mit Claude recherchieren &amp; ausfüllen
+          Mit der KI recherchieren &amp; ausfüllen
         </button>
         <button
           type="button"
@@ -111,14 +111,14 @@ export default function CustomerAssistant({
         </button>
       </div>
       {!name.trim() && (
-        <p>Für die Claude-Unterstützung oben den Firmennamen ergänzen.</p>
+        <p>Für die KI-Unterstützung oben den Firmennamen ergänzen.</p>
       )}
       {!website.trim() && (
         <p>Für die Recherche oben die Firmenwebsite ergänzen.</p>
       )}
       {busy && (
         <p role="status">
-          Claude erstellt Textvorschläge. Das kann bis zu zwei Minuten dauern …
+          Die KI erstellt Textvorschläge. Das kann bis zu zwei Minuten dauern …
         </p>
       )}
       {error && (

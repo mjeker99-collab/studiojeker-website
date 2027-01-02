@@ -16,7 +16,7 @@ test("Claude customer assistant previews sourced fields, preserves manual text a
   await openWorkspace(page, "Kunden");
   await page.getByRole("button", { name: /Kunde erfassen/ }).click();
   const research = page.getByRole("button", {
-    name: "Mit Claude recherchieren & ausfüllen",
+    name: "Mit der KI recherchieren & ausfüllen",
     exact: true,
   });
   await expect(research).toBeDisabled();
@@ -120,7 +120,7 @@ test("Claude customer assistant previews sourced fields, preserves manual text a
   );
   await research.click();
   await expect(
-    page.getByRole("region", { name: "Claude-Unterstützung" }).getByRole("alert"),
+    page.getByRole("region", { name: "KI-Unterstützung" }).getByRole("alert"),
   ).toHaveText("Claude ist nicht verbunden.");
   await expect(
     page.getByLabel("Unternehmen & Markt", { exact: true }),

@@ -93,14 +93,14 @@ test("customer master selection survives filtering and Claude is reachable from 
   expect(writes).toBe(1);
   await expect(panel).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Claude-Assistent", exact: true })
+    .getByRole("button", { name: "KI-Assistent", exact: true })
     .click();
   await expect(
-    page.getByRole("region", { name: "Claude-Unterstützung" }),
+    page.getByRole("region", { name: "KI-Unterstützung" }),
   ).toBeVisible();
   await page.getByLabel("Firma / Kundenname").fill("My draft");
   await page
-    .getByRole("button", { name: "Claude-Assistent", exact: true })
+    .getByRole("button", { name: "KI-Assistent", exact: true })
     .click();
   await expect(page.getByLabel("Firma / Kundenname")).toHaveValue("My draft");
 });

@@ -1,4 +1,9 @@
 import {
+  ensureProviderSetting,
+  providerSettingState,
+  saveProviderSetting,
+} from "@/lib/ai/provider-setting";
+import {
   assistMail,
   applyMailAssistant,
   mailAssistantHistory,
@@ -198,6 +203,13 @@ async function handler(
       return NextResponse.json({ ok: true });
     }
     const user = await requireUser();
+    await ensureProviderSetting();
+    if (route === "settings/ai" && req.method === "GET")
+      return NextResponse.json(await providerSettingState());
+    if (route === "settings/ai" && req.method === "POST")
+      return NextResponse.json(
+        await saveProviderSetting(user.id, await jsonBody(req)),
+      );
     if (path[0] === "project-drafts" && path.length <= 2) {
       if (req.method === "GET")
         return NextResponse.json(

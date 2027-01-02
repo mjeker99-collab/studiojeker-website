@@ -33,7 +33,7 @@ const tasks = [
   {
     id: "text",
     label: "Texte erstellen",
-    hint: "Beiträge, Headlines und Kanaltexte mit Claude entwickeln.",
+    hint: "Beiträge, Headlines und Kanaltexte mit der KI entwickeln.",
     prompt:
       "Hilf mir, Texte für einen Social-Media-Beitrag zu erstellen. Frage zuerst nach den noch fehlenden Angaben.",
     intent: "TEXT",
@@ -49,7 +49,7 @@ const tasks = [
   {
     id: "photo",
     label: "Bestehendes Bild bearbeiten",
-    hint: "Ein Bild auswählen und Claude die gewünschte Änderung beschreiben.",
+    hint: "Ein Bild auswählen und der KI die gewünschte Änderung beschreiben.",
     prompt: "",
     intent: "EDIT",
   },
@@ -64,7 +64,7 @@ const tasks = [
   {
     id: "film",
     label: "Video planen",
-    hint: "Drehbuch, Szenen und Schnittplan mit Claude vorbereiten.",
+    hint: "Drehbuch, Szenen und Schnittplan mit der KI vorbereiten. Ein fertiges Video entsteht hier noch nicht.",
     prompt:
       "Hilf mir, ein Video zu planen: Drehbuch, Sprechertext, Szenen und Schnittplan. Frage zuerst nach fehlenden Angaben zu Ziel, Kanal, Länge und Material. Es geht um Planung, nicht um Video-Rendering.",
     intent: "VIDEO",
@@ -83,7 +83,7 @@ type StudioTask = (typeof tasks)[number];
 const kinds: { label: string; icon: IconName; tasks: StudioTask["id"][] }[] = [
   { label: "Text", icon: "text", tasks: ["text"] },
   { label: "Bild", icon: "picture", tasks: ["photo", "image"] },
-  { label: "Video", icon: "video", tasks: ["film"] },
+  { label: "Videoplan", icon: "video", tasks: ["film"] },
   { label: "Grafik", icon: "graphic", tasks: ["graphics"] },
   { label: "Export", icon: "download", tasks: ["export"] },
 ];
@@ -414,7 +414,7 @@ export default function ContentStudio({
       className={
         editorOpen ? "studio-task-toolbar" : "studio-task-toolbar is-quiet"
       }
-      aria-label="Claude und Beiträge"
+      aria-label="KI und Beiträge"
       role="group"
     >
       <span>
@@ -447,7 +447,7 @@ export default function ContentStudio({
               )
             }
           >
-            Mit Claude arbeiten
+            Mit der KI arbeiten
           </button>
         )}
       </div>

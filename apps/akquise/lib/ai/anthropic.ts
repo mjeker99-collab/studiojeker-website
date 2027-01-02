@@ -1,3 +1,4 @@
+import { providerOverride } from "./provider-override";
 /**
  * Claude (Anthropic Messages API) als Textanbieter für StudioONE.
  *
@@ -17,7 +18,12 @@ export const ANTHROPIC_API_VERSION = "2023-06-01";
 /** Server-Tool für die Websuche (Abrechnung pro Suche durch Anthropic). */
 export const ANTHROPIC_WEB_SEARCH_TOOL = "web_search_20250305";
 
-export function textProvider(env: NodeJS.ProcessEnv = process.env): AiTextProvider {
+export function textProvider(
+  env: NodeJS.ProcessEnv = process.env,
+): AiTextProvider {
+  // Die Wahl in den Einstellungen gilt vor dem Serverstandard AI_TEXT_PROVIDER.
+  const chosen = env === process.env ? providerOverride() : null;
+  if (chosen) return chosen;
   return (env.AI_TEXT_PROVIDER || "").trim().toLowerCase() === "anthropic"
     ? "anthropic"
     : "openai";
@@ -55,13 +61,19 @@ export interface ResponsesBody {
 }
 
 type AnthropicBlock =
-  | { type: "text"; text: string; citations?: { type?: string; url?: string; title?: string }[] }
+  | {
+      type: "text";
+      text: string;
+      citations?: { type?: string; url?: string; title?: string }[];
+    }
   | { type: "thinking" | "redacted_thinking"; [key: string]: unknown }
   | { type: "server_tool_use"; id: string; name: string; input?: unknown }
   | {
       type: "web_search_tool_result";
       tool_use_id: string;
-      content: { type?: string; url?: string; title?: string; error_code?: string }[] | { type?: string; error_code?: string };
+      content:
+        | { type?: string; url?: string; title?: string; error_code?: string }[]
+        | { type?: string; error_code?: string };
     }
   | { type: string; [key: string]: unknown };
 
@@ -99,25 +111,43 @@ export function sanitizeSchema(schema: unknown): unknown {
   if (Array.isArray(schema)) return schema.map(sanitizeSchema);
   if (!schema || typeof schema !== "object") return schema;
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(
+    schema as Record<string, unknown>,
+  )) {
     if (UNSUPPORTED_SCHEMA_KEYS.has(key)) continue;
     if (key === "minItems" && typeof value === "number" && value > 1) continue;
-    if (key === "properties" && value && typeof value === "object" && !Array.isArray(value)) {
+    if (
+      key === "properties" &&
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value)
+    ) {
       out[key] = Object.fromEntries(
-        Object.entries(value as Record<string, unknown>).map(([name, sub]) => [name, sanitizeSchema(sub)]),
+        Object.entries(value as Record<string, unknown>).map(([name, sub]) => [
+          name,
+          sanitizeSchema(sub),
+        ]),
       );
       continue;
     }
     out[key] = sanitizeSchema(value);
   }
-  if (out.type === "object" && out.properties && out.additionalProperties === undefined)
+  if (
+    out.type === "object" &&
+    out.properties &&
+    out.additionalProperties === undefined
+  )
     out.additionalProperties = false;
   return out;
 }
 
 function dataUrlToImage(url: string) {
   const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/s.exec(url);
-  if (!match) throw new AnthropicFailure(false, "Bildreferenz hat ein nicht unterstütztes Format.");
+  if (!match)
+    throw new AnthropicFailure(
+      false,
+      "Bildreferenz hat ein nicht unterstütztes Format.",
+    );
   return {
     type: "image" as const,
     source: { type: "base64" as const, media_type: match[1], data: match[2] },
@@ -125,7 +155,8 @@ function dataUrlToImage(url: string) {
 }
 
 function toAnthropicContent(content: ResponsesMessage["content"]) {
-  if (typeof content === "string") return [{ type: "text" as const, text: content }];
+  if (typeof content === "string")
+    return [{ type: "text" as const, text: content }];
   return content.map((part) =>
     part.type === "input_image"
       ? dataUrlToImage(part.image_url)
@@ -136,7 +167,9 @@ function toAnthropicContent(content: ResponsesMessage["content"]) {
 type AnthropicMessage = { role: "user" | "assistant"; content: unknown[] };
 
 /** Claude verlangt abwechselnde Rollen, beginnend mit «user». */
-export function toAnthropicMessages(input: ResponsesBody["input"]): AnthropicMessage[] {
+export function toAnthropicMessages(
+  input: ResponsesBody["input"],
+): AnthropicMessage[] {
   const raw: ResponsesMessage[] =
     typeof input === "string" ? [{ role: "user", content: input }] : input;
   const merged: AnthropicMessage[] = [];
@@ -150,21 +183,31 @@ export function toAnthropicMessages(input: ResponsesBody["input"]): AnthropicMes
     else merged.push({ role: message.role, content: [...content] });
   }
   if (!merged.length || merged[0].role !== "user")
-    merged.unshift({ role: "user", content: [{ type: "text", text: "Bitte fortfahren." }] });
+    merged.unshift({
+      role: "user",
+      content: [{ type: "text", text: "Bitte fortfahren." }],
+    });
   if (merged[merged.length - 1].role !== "user")
-    merged.push({ role: "user", content: [{ type: "text", text: "Bitte antworte jetzt." }] });
+    merged.push({
+      role: "user",
+      content: [{ type: "text", text: "Bitte antworte jetzt." }],
+    });
   return merged;
 }
 
 export function wantsWebSearch(body: ResponsesBody) {
-  return !!body.tools?.some((t) => t.type === "web_search" || t.type === "web_search_preview");
+  return !!body.tools?.some(
+    (t) => t.type === "web_search" || t.type === "web_search_preview",
+  );
 }
 
 export function buildAnthropicRequest(body: ResponsesBody) {
   const webSearch = wantsWebSearch(body);
   const format = body.text?.format;
   const jsonSchema =
-    format?.type === "json_schema" && format.schema ? sanitizeSchema(format.schema) : null;
+    format?.type === "json_schema" && format.schema
+      ? sanitizeSchema(format.schema)
+      : null;
   let system = body.instructions || "";
   // Strukturierte Ausgabe und Websuche (mit Zitaten) werden nicht kombiniert:
   // bei Recherche steht das Schema im Systemtext und das JSON wird aus der Antwort gelesen.
@@ -189,7 +232,11 @@ export function buildAnthropicRequest(body: ResponsesBody) {
         }
       : {}),
     ...(jsonSchema && !webSearch
-      ? { output_config: { format: { type: "json_schema", schema: jsonSchema } } }
+      ? {
+          output_config: {
+            format: { type: "json_schema", schema: jsonSchema },
+          },
+        }
       : {}),
   };
 }
@@ -208,7 +255,11 @@ export function extractJsonObject(text: string): string {
     /* weiter unten suchen */
   }
   // Letztes vollständiges Objekt von hinten suchen.
-  for (let end = candidate.lastIndexOf("}"); end >= 0; end = candidate.lastIndexOf("}", end - 1)) {
+  for (
+    let end = candidate.lastIndexOf("}");
+    end >= 0;
+    end = candidate.lastIndexOf("}", end - 1)
+  ) {
     let depth = 0;
     let inString = false;
     for (let i = end; i >= 0; i--) {
@@ -235,7 +286,11 @@ export function toResponsesShape(
   options: { extractJson: boolean },
 ) {
   const output: Record<string, unknown>[] = [];
-  const parts: { type: "output_text"; text: string; annotations: { type: string; url: string; title?: string }[] }[] = [];
+  const parts: {
+    type: "output_text";
+    text: string;
+    annotations: { type: string; url: string; title?: string }[];
+  }[] = [];
   for (const block of message.content || []) {
     if (block.type === "web_search_tool_result") {
       const content = (block as { content: unknown }).content;
@@ -246,7 +301,10 @@ export function toResponsesShape(
         action: {
           sources: results
             .filter((r: { url?: string }) => typeof r.url === "string")
-            .map((r: { url?: string; title?: string }) => ({ url: r.url!, title: r.title })),
+            .map((r: { url?: string; title?: string }) => ({
+              url: r.url!,
+              title: r.title,
+            })),
         },
       });
     } else if (block.type === "text") {
@@ -263,14 +321,26 @@ export function toResponsesShape(
   if (options.extractJson && parts.length) {
     const joined = parts.map((p) => p.text).join("");
     const annotations = parts.flatMap((p) => p.annotations);
-    parts.splice(0, parts.length, { type: "output_text", text: extractJsonObject(joined), annotations });
+    parts.splice(0, parts.length, {
+      type: "output_text",
+      text: extractJsonObject(joined),
+      annotations,
+    });
   }
-  output.push({ type: "message", role: "assistant", status: "completed", content: parts });
+  output.push({
+    type: "message",
+    role: "assistant",
+    status: "completed",
+    content: parts,
+  });
   const stop = message.stop_reason;
   return {
     id: message.id,
     provider: "anthropic",
-    status: stop === "end_turn" || stop === "stop_sequence" ? "completed" : "incomplete",
+    status:
+      stop === "end_turn" || stop === "stop_sequence"
+        ? "completed"
+        : "incomplete",
     stop_reason: stop,
     output,
     usage: message.usage || {},
@@ -284,23 +354,23 @@ export function toResponsesShape(
  * Anbieters kann Kontoangaben enthalten und wird nie angezeigt oder gespeichert.
  */
 export function anthropicErrorMessage(status: number, body = "") {
+  // Für Anwenderinnen ohne Anbietername und ohne technische Codes; der Code
+  // bleibt als kurze Fehlernummer für die Betreuung am Schluss.
   const kept = "Es wurde nichts verändert.";
-  const code = `(Claude, HTTP ${status})`;
-  if (status === 401)
-    return `Claude hat den Zugang abgelehnt. ${kept} Der Schlüssel ANTHROPIC_API_KEY auf dem Server ist ungültig und muss von der Betreuung ersetzt werden. ${code}`;
+  const code = `(Fehlernummer T${status})`;
+  if (status === 401 || status === 403)
+    return `Die KI ist im Moment nicht verfügbar, weil ihr Zugang auf dem Server nicht stimmt. ${kept} Bitte die Betreuung informieren. ${code}`;
   if (status === 402 || (status === 400 && /credit balance/i.test(body)))
-    return `Das Guthaben beim KI-Anbieter ist aufgebraucht. ${kept} Die Betreuung muss es bei Anthropic aufladen. ${code}`;
-  if (status === 403)
-    return `Der Claude-Schlüssel hat keine Berechtigung für diese Anfrage. ${kept} Die Betreuung muss die Rechte bei Anthropic prüfen. ${code}`;
+    return `Das KI-Guthaben ist aufgebraucht. ${kept} Bitte die Betreuung informieren. ${code}`;
   if (status === 404)
-    return `Das eingestellte Claude-Modell ist nicht verfügbar. ${kept} Die Betreuung muss ANTHROPIC_TEXT_MODEL prüfen. ${code}`;
+    return `Die eingestellte KI ist nicht verfügbar. ${kept} Bitte die Betreuung informieren. ${code}`;
   if (status === 413)
-    return `Der Auftrag ist zu gross für Claude. ${kept} Bitte mit weniger Bildern oder kürzerem Text versuchen. ${code}`;
+    return `Der Auftrag ist zu gross. ${kept} Bitte mit weniger Bildern oder kürzerem Text versuchen. ${code}`;
   if (status === 429)
-    return `Claude nimmt gerade keine weiteren Anfragen an. ${kept} Bitte in einigen Minuten nochmals senden. ${code}`;
+    return `Die KI ist gerade ausgelastet. ${kept} Bitte in einigen Minuten nochmals versuchen. ${code}`;
   if (status >= 500)
-    return `Claude ist gerade nicht erreichbar. ${kept} Ergebnis und Kosten sind unklar; es wird nichts automatisch wiederholt. ${code}`;
-  return `Claude konnte die Anfrage nicht verarbeiten. ${kept} Es wird nichts automatisch wiederholt. ${code}`;
+    return `Die KI ist gerade nicht erreichbar. ${kept} Ob Kosten entstanden sind, ist unklar; es wird nichts automatisch wiederholt. ${code}`;
+  return `Die KI konnte den Auftrag nicht verarbeiten. ${kept} Es wird nichts automatisch wiederholt. ${code}`;
 }
 
 /* ---------- Aufruf ---------- */
@@ -312,10 +382,15 @@ export async function anthropicResponses(
   // Copied keys often carry a trailing space or line break, which Anthropic rejects with 401.
   const apiKey = options.apiKey.trim();
   if (!apiKey)
-    throw new AnthropicFailure(false, "Claude ist nicht verbunden: ANTHROPIC_API_KEY fehlt.");
+    throw new AnthropicFailure(
+      false,
+      "Claude ist nicht verbunden: ANTHROPIC_API_KEY fehlt.",
+    );
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
   const request = buildAnthropicRequest(body);
-  const extractJson = !!(body.text?.format?.type === "json_schema" && wantsWebSearch(body));
+  const extractJson = !!(
+    body.text?.format?.type === "json_schema" && wantsWebSearch(body)
+  );
   const deadline = Date.now() + (options.timeoutMs ?? 95_000);
   let requestId: string | null = null;
   const content: AnthropicBlock[] = [];
@@ -325,7 +400,10 @@ export async function anthropicResponses(
   for (let round = 0; round < 3; round++) {
     const remaining = deadline - Date.now();
     if (remaining <= 1000)
-      throw new AnthropicFailure(true, "KI-Verbindung: Zeitlimit erreicht. Ergebnis/Kosten unklar; keine automatische Wiederholung.");
+      throw new AnthropicFailure(
+        true,
+        "KI-Verbindung: Zeitlimit erreicht. Ergebnis/Kosten unklar; keine automatische Wiederholung.",
+      );
     let response: Response;
     try {
       response = await fetchImpl("https://api.anthropic.com/v1/messages", {
@@ -338,7 +416,10 @@ export async function anthropicResponses(
         body: JSON.stringify(
           round === 0
             ? request
-            : { ...request, messages: [...request.messages, { role: "assistant", content }] },
+            : {
+                ...request,
+                messages: [...request.messages, { role: "assistant", content }],
+              },
         ),
         signal: AbortSignal.timeout(remaining),
       });
@@ -352,7 +433,10 @@ export async function anthropicResponses(
     if (!response.ok)
       throw new AnthropicFailure(
         response.status >= 500,
-        anthropicErrorMessage(response.status, await response.text().catch(() => "")),
+        anthropicErrorMessage(
+          response.status,
+          await response.text().catch(() => ""),
+        ),
       );
     last = (await response.json()) as AnthropicMessageResponse;
     content.push(...(last.content || []));

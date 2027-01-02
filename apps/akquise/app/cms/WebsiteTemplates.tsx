@@ -18,7 +18,7 @@ export default function WebsiteTemplates({
     <section aria-label="Grundtemplates" className="website-templates">
       <h3>Mit einer Grundvorlage starten</h3>
       <p>
-        1. Vorlage auswählen · 2. Kunde und Ziel angeben · 3. Mit Claude
+        1. Vorlage auswählen · 2. Kunde und Ziel angeben · 3. Mit der KI
         personalisieren
       </p>
       <div className="website-template-grid">

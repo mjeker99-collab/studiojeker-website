@@ -415,6 +415,7 @@ model StudioOrganization {
   library       LibraryItem[]
   libraryFolders LibraryFolder[]
   brandRevision Int                @default(1)
+  aiTextProvider String?
   series        StudioSeries[]
   assets        StudioAsset[]
   jobs          StudioJob[]

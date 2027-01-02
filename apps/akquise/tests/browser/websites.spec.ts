@@ -234,7 +234,7 @@ test("Create, edit, Claude proposal preview/adoption, restore, reopen, responsiv
   await studio
     .getByRole("button", { name: "Neue Website", exact: true })
     .click();
-  const gpt = studio.getByRole("button", { name: "✦ Claude beauftragen" });
+  const gpt = studio.getByRole("button", { name: "✦ KI beauftragen" });
   await expect(gpt).toBeDisabled();
   await studio.getByLabel("Projektname", { exact: true }).fill("Testbetrieb");
   await studio
@@ -247,7 +247,7 @@ test("Create, edit, Claude proposal preview/adoption, restore, reopen, responsiv
     studio.getByText("Version 1 gespeichert", { exact: true }),
   ).toBeVisible();
   await studio
-    .getByLabel("Dein Auftrag an Claude")
+    .getByLabel("Dein Auftrag")
     .fill("Erstelle die beiden Seiten");
   await expect(gpt).toBeDisabled();
   await studio.getByRole("checkbox", { name: /Website, Kundenwissen/ }).check();
