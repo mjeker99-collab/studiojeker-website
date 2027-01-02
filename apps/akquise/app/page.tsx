@@ -53,6 +53,8 @@ function wizardEnabled() {
     return new URLSearchParams(window.location.search).has("assistent");
   }
 }
+// Den Schalter beim ersten Laden merken, auch wenn die Adresse später wechselt.
+wizardEnabled();
 import AssistantEntry from "./studio/AssistantEntry";
 import { routeMarketingTask, type TaskDestination } from "../lib/task-routing";
 import { useEffect, useState, type FormEvent } from "react";
@@ -836,7 +838,10 @@ export default function App() {
           {tab === "Content-Studio" &&
             wizardEnabled() &&
             !studioExpert &&
-            dashboardTarget?.section !== "Content-Studio" &&
+            !(
+              dashboardTarget?.section === "Content-Studio" &&
+              dashboardTarget.projectId
+            ) &&
             dashboardTask?.section !== "Content-Studio" && (
               <ContentWizard
                 onOpenNewsletter={() => navigate({ section: "Newsletter" })}
@@ -847,7 +852,10 @@ export default function App() {
             !(
               wizardEnabled() &&
               !studioExpert &&
-              dashboardTarget?.section !== "Content-Studio" &&
+              !(
+                dashboardTarget?.section === "Content-Studio" &&
+                dashboardTarget.projectId
+              ) &&
               dashboardTask?.section !== "Content-Studio"
             ) && (
               <ContentStudio
