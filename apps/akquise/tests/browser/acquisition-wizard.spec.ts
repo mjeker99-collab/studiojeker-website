@@ -382,7 +382,7 @@ test("quick selection, individual toggles, global addition and no empty checkout
   await page.goto("/");
   await openMenu(page);
   await page.getByRole("button", { name: /^Akquise$/ }).click();
-  for (const count of [10, 20, 50, 100]) {
+  for (const count of [10, 25, 50, 100]) {
     await page
       .getByRole("button", { name: String(count), exact: true })
       .click();
@@ -458,7 +458,7 @@ test.describe("Akquise auf dem Touchscreen", () => {
       await expect(first).toBeChecked();
       await page.locator("label.contact-choice").first().tap();
       await expect(first).not.toBeChecked();
-      for (const count of [10, 20, 50, 100]) {
+      for (const count of [10, 25, 50, 100]) {
         await page
           .getByRole("button", { name: String(count), exact: true })
           .tap();

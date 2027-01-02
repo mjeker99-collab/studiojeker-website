@@ -126,8 +126,13 @@ export default function ContentAreas({
   active?: ContentArea;
   onChoose: (area: ContentArea) => void;
 }) {
+  // Once an area is chosen the cards shrink, so the work itself stays in view.
   return (
-    <section className="v1-areas" aria-labelledby="v1-areas-title">
+    <section
+      className="v1-areas"
+      data-compact={active ? true : undefined}
+      aria-labelledby="v1-areas-title"
+    >
       <h2 id="v1-areas-title" className="sr-only">
         Was möchtest du erstellen?
       </h2>
