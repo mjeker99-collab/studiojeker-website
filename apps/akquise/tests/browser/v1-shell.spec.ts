@@ -63,10 +63,16 @@ async function noOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 async function resetFavorites(page: Page, favorites: string[]) {
-  const r = await page.request.post("/api/me/preferences", {
-    data: { favorites },
-  });
-  expect(r.ok(), `${r.status()} ${await r.text()}`).toBeTruthy();
+  // Im Browser senden, damit der Ursprung wie bei der Anwendung stimmt.
+  const result = await page.evaluate(async (list) => {
+    const r = await fetch("/api/me/preferences", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ favorites: list }),
+    });
+    return `${r.status} ${await r.text()}`;
+  }, favorites);
+  expect(result).toMatch(/^200 /);
 }
 
 const sizes = [
