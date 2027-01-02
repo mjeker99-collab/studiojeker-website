@@ -36,6 +36,11 @@ function groupToggle(nav: Locator, label: string) {
     .getByRole("button", { name: label, exact: true });
 }
 /** Öffnet eine Gruppe (falls zu) und wählt einen Eintrag. */
+/** Bezeichnung exakt, bei Statusseiten mit dem Zusatz «In Vorbereitung». */
+function label(item: string) {
+  const escaped = item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${escaped}\\s*(In Vorbereitung)?$`);
+}
 async function go(page: Page, group: string, item: string) {
   const nav = await openNav(page);
   const toggle = groupToggle(nav, group);
@@ -44,9 +49,7 @@ async function go(page: Page, group: string, item: string) {
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await nav
     .locator(".v1-nav-group[data-open] .v1-nav-sub .v1-nav-row")
-    .filter({
-      has: page.locator(".v1-nav-text").getByText(item, { exact: true }),
-    })
+    .filter({ has: page.locator(".v1-nav-text", { hasText: label(item) }) })
     .locator(".v1-nav-link")
     .click();
 }
