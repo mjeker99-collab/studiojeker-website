@@ -1507,3 +1507,10 @@ html body .v1-target select {
     font-size: 24px;
   }
 }
+/* Titel in «Zuletzt bearbeitet» vollständig zeigen statt abschneiden */
+html body .v1-cockpit .v1-recent-text strong {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
