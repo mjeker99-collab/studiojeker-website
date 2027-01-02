@@ -27,7 +27,10 @@ export default function AiProviderSetting() {
   useEffect(() => {
     fetch("/api/settings/ai")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(setState)
+      .then((r: State) => {
+        if (!r?.available || !r.choice) throw new Error();
+        setState(r);
+      })
       .catch(() => setError("Die Einstellung konnte nicht geladen werden."));
   }, []);
   async function choose(choice: Choice) {
@@ -42,7 +45,8 @@ export default function AiProviderSetting() {
         body: JSON.stringify({ choice }),
       });
       const result = await r.json();
-      if (!r.ok) throw new Error(result.error || "Speichern fehlgeschlagen.");
+      if (!r.ok || !result?.available)
+        throw new Error(result?.error || "Speichern fehlgeschlagen.");
       setState(result);
       setMessage(
         `Gespeichert. Alle Texte entstehen ab jetzt mit ${labels[choice].name}.`,

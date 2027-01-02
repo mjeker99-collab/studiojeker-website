@@ -122,13 +122,20 @@ async function simulate(page: Page) {
       return route.fulfill({ json: { id: pending.id } });
     }
     if (path.startsWith("run/")) return route.fulfill({ json: { ok: true } });
-    if (path === "state")
+    if (path === "state") {
+      // Nur Abfragen des Assistenten (mit Serie) nachbilden; alles andere bleibt echt.
+      if (!url.searchParams.get("seriesId")) return route.continue();
+      const response = await route.fetch();
+      const real = await response.json();
       return route.fulfill({
+        response,
         json: {
-          series: [series(url.searchParams.get("seriesId") || "s1")],
+          ...real,
+          series: [series(url.searchParams.get("seriesId")!)],
           jobs: pending ? [{ id: pending.id, status: "SUCCEEDED" }] : [],
         },
       });
+    }
     if (path.startsWith("apply/")) {
       if (pending?.kind === "TEXT" && pending.seriesId === "s1")
         contents.forEach((c, i) => {
@@ -162,7 +169,7 @@ async function simulate(page: Page) {
         },
       });
     }
-    return route.fulfill({ status: 404, json: { error: "nicht simuliert" } });
+    return route.continue();
   });
   await page.route("**/api/hub/contents/*", async (route) => {
     const id = route.request().url().split("/").pop()!;
