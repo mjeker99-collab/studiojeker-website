@@ -63,3 +63,12 @@ test("HTTP 200 needs an actual image content type", async () => {
     ) as typeof fetch),
   );
 });
+
+test("existing Studiojeker website images may move to another place, foreign Sanity projects not", async () => {
+  const ok = (async () => new Response(null, { status: 200, headers: { "content-type": "image/jpeg" } })) as typeof fetch;
+  await verifyNewsletterImageChanges(original, edited("https://cdn.sanity.io/images/tgx6e6jg/production/a-1140x620.jpg?w=680"), ok);
+  await assert.rejects(
+    () => verifyNewsletterImageChanges(original, edited("https://cdn.sanity.io/images/fremd/production/a.jpg"), ok),
+    /Bild konnte nicht nachgewiesen/,
+  );
+});
