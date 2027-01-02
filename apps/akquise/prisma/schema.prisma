@@ -44,6 +44,8 @@ model User {
   projectDrafts ProjectDraft[]
   studioContext      String              @default("")
   studioContextRevision Int               @default(1)
+  /// Persönliche Oberflächen-Einstellungen (V1: Favoriten). Null = noch nie gespeichert.
+  uiPreferences      Json?
   id                 String              @id @default(cuid())
   name               String
   email              String              @unique

@@ -11,6 +11,11 @@ import {
 import { uploadMailImage } from "@/lib/mail-images";
 import { dashboardState } from "@/lib/dashboard";
 import { cockpitState } from "@/lib/cockpit";
+import {
+  saveUserPreferences,
+  userPreferences,
+} from "@/lib/user-preferences";
+import { archivedProjects } from "@/lib/project-archive";
 import { projectDrafts, saveProjectDraft } from "@/lib/projects/service";
 import {
   websiteList,
@@ -205,6 +210,18 @@ async function handler(
     }
     const user = await requireUser();
     await ensureProviderSetting();
+    if (route === "me/preferences" && req.method === "GET")
+      return NextResponse.json(await userPreferences(user.id), {
+        headers: { "Cache-Control": "no-store, private" },
+      });
+    if (route === "me/preferences" && req.method === "POST")
+      return NextResponse.json(
+        await saveUserPreferences(user.id, await jsonBody(req)),
+      );
+    if (route === "projects/archive" && req.method === "GET")
+      return NextResponse.json(await archivedProjects(), {
+        headers: { "Cache-Control": "no-store, private" },
+      });
     if (route === "settings/ai" && req.method === "GET")
       return NextResponse.json(await providerSettingState());
     if (route === "settings/ai" && req.method === "POST")

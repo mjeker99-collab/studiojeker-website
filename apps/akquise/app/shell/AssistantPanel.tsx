@@ -53,7 +53,11 @@ export default function AssistantPanel({
   if (!open) return null;
   return (
     <div className="v1-assistant" data-full={full || undefined}>
-      <div className="v1-assistant-shade" onClick={onClose} aria-hidden="true" />
+      <div
+        className="v1-assistant-shade"
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <div
         ref={box}
         className="v1-assistant-box"
@@ -93,7 +97,9 @@ export default function AssistantPanel({
         <p className="v1-context" aria-label="Bezug deiner Anweisung">
           <span>Studiojeker GmbH</span>
           <span>{studio}</span>
-          <span>{projectId ? "Geöffnetes Projekt" : "Kein Projekt gewählt"}</span>
+          <span>
+            {projectId ? "Geöffnetes Projekt" : "Kein Projekt gewählt"}
+          </span>
         </p>
         <AiComposer
           historyKey={`studioone-v1:ai:${studio}:${projectId || "ohne"}`}

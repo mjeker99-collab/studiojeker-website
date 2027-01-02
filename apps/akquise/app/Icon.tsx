@@ -40,6 +40,15 @@ const paths = {
   expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
   history: "M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4.5l3 2",
   tasks: "M9 6.5h11M9 12h11M9 17.5h11M4 6.5l1 1 2-2M4 12l1 1 2-2M4 17.5l1 1 2-2",
+  list: "M8 6.5h12M8 12h12M8 17.5h12M4 6.5h.01M4 12h.01M4 17.5h.01",
+  box: "M12 3.5 20 8v8l-8 4.5L4 16V8zM4 8l8 4.5L20 8M12 12.5v8",
+  layout: "M4 4.5h16v15H4zM4 10h16M10 10v9.5",
+  search: "M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM15.5 15.5 20.5 20.5",
+  star: "m12 3.8 2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.7-5 2.7.9-5.6-4-3.9 5.6-.8z",
+  up: "M12 19V5M6.5 10.5 12 5l5.5 5.5",
+  down: "M12 5v14M6.5 13.5 12 19l5.5-5.5",
+  grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
+  panel: "M4 4.5h16v15H4zM9.5 4.5v15",
 } as const;
 export type IconName = keyof typeof paths;
 export default function Icon({ name, size = 22 }: { name: IconName; size?: number }) {

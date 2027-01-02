@@ -8,7 +8,6 @@ import {
   workspaceGroup,
   workspaceLabel,
   studioOneV1,
-  v1SharedLinks,
   studioColors,
 } from "../lib/workspace-navigation";
 import Cockpit from "./shell/Cockpit";
@@ -22,6 +21,15 @@ import {
 } from "./shell/StudioPages";
 import { routeV1Task } from "./shell/routing";
 import ContentAreas, { type ContentArea } from "./shell/ContentAreas";
+import SideNav from "./shell/SideNav";
+import { PrepPage, ProjectsPage, ProfilePage } from "./shell/StudioPages";
+import {
+  activeNavId,
+  defaultFavorites,
+  navGroupOf,
+  navItem,
+  type NavItem,
+} from "../lib/v1-navigation";
 import "./shell/studioone-v1.css";
 import "./studioone-simple.css";
 import {
@@ -73,7 +81,7 @@ function wizardEnabled() {
 wizardEnabled();
 import AssistantEntry from "./studio/AssistantEntry";
 import { routeMarketingTask, type TaskDestination } from "../lib/task-routing";
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type {
   Contact,
   Draft,
@@ -217,6 +225,29 @@ export default function App() {
   const [studioExpert, setStudioExpert] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [contentArea, setContentArea] = useState<ContentArea>();
+  const [activeNav, setActiveNav] = useState<string | null>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<string[] | null>(null);
+  const [favoritesOpen, setFavoritesOpen] = useState(true);
+  const [navCompact, setNavCompact] = useState(false);
+  const [prepId, setPrepId] = useState<string>();
+  const [libraryKind, setLibraryKind] = useState<{
+    kind: string;
+    request: number;
+  }>();
+  const [analyticsFocus, setAnalyticsFocus] = useState<
+    "marketing" | "akquise"
+  >();
+  const [projectsArchive, setProjectsArchive] = useState(false);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (!studioOneV1) return;
+    const query = window.matchMedia("(max-width: 1024px)");
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [wizardMedia, setWizardMedia] = useState<{
     media: "TEXT" | "TEXT_IMAGE";
     request: number;
@@ -300,6 +331,13 @@ export default function App() {
     const group = workspaceGroup(target.section);
     if (group)
       setLastWorkspace((previous) => ({ ...previous, [group.label]: target }));
+    if (studioOneV1 && target.section !== tab) {
+      // Neuer Arbeitsbereich: Unterauswahl des vorherigen Bereichs zurücksetzen.
+      setContentArea(undefined);
+      setLibraryKind(undefined);
+      setAnalyticsFocus(undefined);
+      setProjectsArchive(false);
+    }
     if (
       target.section === "Kontakte/Akquise" ||
       target.section === "Mail-Studio"
@@ -387,6 +425,39 @@ export default function App() {
       sessionStorage.setItem("studioone-v1:bereich", tab);
     } catch {}
   }, [tab, loaded]);
+  useEffect(() => {
+    if (!studioOneV1 || !loaded) return;
+    // Favoriten pro Benutzer aus der Datenbank; null = noch nie gespeichert.
+    const controller = new AbortController();
+    fetch("/api/me/preferences", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (r) => {
+        const json = await r.json();
+        if (!r.ok) throw new Error();
+        setFavorites(
+          Array.isArray(json.favorites) ? json.favorites : defaultFavorites,
+        );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFavorites(defaultFavorites);
+      });
+    try {
+      const stored = localStorage.getItem("studioone-v1:navigation-schmal");
+      /* eslint-disable react-hooks/set-state-in-effect -- Geräteeinstellung erst im Browser bekannt */
+      setNavCompact(
+        stored === null
+          ? window.innerWidth > 1024 && window.innerWidth <= 1280
+          : stored === "ja",
+      );
+      setFavoritesOpen(
+        localStorage.getItem("studioone-v1:favoriten-zu") !== "ja",
+      );
+      /* eslint-enable react-hooks/set-state-in-effect */
+    } catch {}
+    return () => controller.abort();
+  }, [loaded]);
   useEffect(() => {
     if (!showContact && !draft) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -580,6 +651,90 @@ export default function App() {
     setFilter(value);
     navigate({ section: "Kontakte" });
   }
+  function chooseContentArea(area: ContentArea, scroll: boolean) {
+    setContentArea(area);
+    if (area === "text" || area === "image") {
+      setStudioExpert(false);
+      setDashboardTarget({ section: "Content-Studio" });
+      setWizardMedia({
+        media: area === "text" ? "TEXT" : "TEXT_IMAGE",
+        request: Date.now(),
+      });
+    } else {
+      setStudioExpert(true);
+      setNotice(
+        area === "video"
+          ? "KI-Video ist noch nicht verfügbar. Im Bereich «Videoplan» entstehen Drehbuch und Storyboard."
+          : "Wähle unten «Grafik», um eine Grafik im Firmendesign zu gestalten.",
+      );
+    }
+    if (scroll)
+      requestAnimationFrame(() =>
+        document
+          .querySelector(".wizard, .studio-workspace")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      );
+  }
+  /** V1: ein Navigationsziel öffnen (Navigation, Favoriten). */
+  function openNavItem(item: NavItem) {
+    if (busy) return;
+    if (!item.target) {
+      navigate({ section: "Vorbereitung" });
+      setPrepId(item.id);
+      setActiveNav(item.id);
+      return;
+    }
+    const t = item.target;
+    navigate({ section: t.section });
+    setActiveNav(item.id);
+    if (t.area) chooseContentArea(t.area, false);
+    if (t.libraryKind)
+      setLibraryKind({ kind: t.libraryKind, request: Date.now() });
+    if (t.focus) setAnalyticsFocus(t.focus);
+    if (t.section === "Projekte") setProjectsArchive(!!t.archive);
+    if (t.scrollTo) {
+      const id = t.scrollTo;
+      setTimeout(() => {
+        const el = document.getElementById(id);
+        if (el instanceof HTMLDetailsElement) el.open = true;
+        el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 150);
+    }
+  }
+  function saveFavorites(ids: string[]) {
+    const previous = favorites;
+    setFavorites(ids);
+    fetch("/api/me/preferences", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ favorites: ids }),
+    })
+      .then(async (r) => {
+        const json = await r.json().catch(() => ({}));
+        if (!r.ok || !Array.isArray(json.favorites)) throw new Error();
+      })
+      .catch(() => {
+        setFavorites(previous);
+        setError(
+          "Die Favoriten konnten nicht gespeichert werden. Bitte versuche es nochmals.",
+        );
+      });
+  }
+  const v1ActiveId = studioOneV1
+    ? activeNavId(tab, activeNav, {
+        area: contentArea,
+        libraryKind: libraryKind?.kind,
+        focus: analyticsFocus,
+        archive: projectsArchive,
+        prep: prepId,
+      })
+    : null;
+  useEffect(() => {
+    // Die Gruppe des aktiven Eintrags öffnen (höchstens eine Gruppe offen).
+    const group = v1ActiveId ? navGroupOf(v1ActiveId) : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- folgt der Navigation
+    if (group) setOpenGroup(group.id);
+  }, [v1ActiveId]);
   async function saveContact(e: FormEvent) {
     e.preventDefault();
     await action(async () => {
@@ -680,6 +835,8 @@ export default function App() {
       <aside
         className="sidebar"
         data-menu={menuOpen ? "open" : "closed"}
+        data-v1={studioOneV1 || undefined}
+        data-compact={(studioOneV1 && navCompact && !narrow) || undefined}
         onKeyDown={(event) => {
           if (event.key === "Escape") setMenuOpen(false);
         }}
@@ -692,11 +849,22 @@ export default function App() {
           }}
         />
         <span className="sidebar-current" aria-hidden="true">
-          <Icon
-            name={groupIcons[workspaceGroup(tab)?.label || ""] || "settings"}
-            size={18}
-          />
-          {workspaceGroup(tab)?.label || workspaceLabel(tab)}
+          {studioOneV1 && v1ActiveId && navItem(v1ActiveId) ? (
+            <>
+              <Icon name={navItem(v1ActiveId)!.icon as IconName} size={18} />
+              {navItem(v1ActiveId)!.label}
+            </>
+          ) : (
+            <>
+              <Icon
+                name={
+                  groupIcons[workspaceGroup(tab)?.label || ""] || "settings"
+                }
+                size={18}
+              />
+              {workspaceGroup(tab)?.label || workspaceLabel(tab)}
+            </>
+          )}
         </span>
         <button
           type="button"
@@ -708,135 +876,100 @@ export default function App() {
           <Icon name={menuOpen ? "close" : "menu"} size={26} />
         </button>
         {studioOneV1 ? (
-          <nav aria-label="Hauptnavigation" className="v1-nav">
-            {workspaceGroups
-              .filter((group) => !group.shared)
-              .map((group, index) => (
-                <Fragment key={group.label}>
-                  {index === 1 && (
-                    <span className="v1-nav-label">Studios</span>
-                  )}
-                  <button
-                    aria-current={
-                      workspaceGroup(tab)?.label === group.label
-                        ? "page"
-                        : undefined
-                    }
-                    className={
-                      workspaceGroup(tab)?.label === group.label ? "active" : ""
-                    }
-                    style={
-                      group.studio
-                        ? ({
-                            "--accent": studioColors[group.studio.id],
-                          } as React.CSSProperties)
-                        : undefined
-                    }
-                    disabled={busy}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      if (workspaceGroup(tab)?.label !== group.label)
-                        navigate(
-                          lastWorkspace[group.label] || {
-                            section: group.sections[0].section,
-                          },
-                        );
-                      else
-                        document
-                          .querySelector<HTMLButtonElement>(".newsletter-back")
-                          ?.click();
-                    }}
-                  >
-                    <Icon name={groupIcons[group.label] || "folder"} />
-                    {group.label}
-                  </button>
-                </Fragment>
-              ))}
-            <details className="v1-shared">
-              <summary>
-                <Icon name="folder" />
-                Gemeinsame Bereiche
-              </summary>
-              {v1SharedLinks.map((link) => (
-                <button
-                  key={link.label}
-                  disabled={busy}
-                  aria-current={tab === link.section ? "page" : undefined}
-                  onClick={() => navigate({ section: link.section })}
-                >
-                  <Icon name={link.icon as IconName} size={20} />
-                  {link.label}
-                </button>
-              ))}
-            </details>
-          </nav>
+          <SideNav
+            activeId={v1ActiveId}
+            openGroup={openGroup}
+            onToggleGroup={(id) => setOpenGroup(openGroup === id ? null : id)}
+            onSelect={openNavItem}
+            onOpenAI={() => {
+              setMenuOpen(false);
+              setAssistantOpen(true);
+            }}
+            favorites={favorites}
+            onFavorites={saveFavorites}
+            favoritesOpen={favoritesOpen}
+            onFavoritesOpen={(open) => {
+              setFavoritesOpen(open);
+              try {
+                localStorage.setItem(
+                  "studioone-v1:favoriten-zu",
+                  open ? "nein" : "ja",
+                );
+              } catch {}
+            }}
+            compact={navCompact && !narrow}
+            onCompact={(compact) => {
+              setNavCompact(compact);
+              try {
+                localStorage.setItem(
+                  "studioone-v1:navigation-schmal",
+                  compact ? "ja" : "nein",
+                );
+              } catch {}
+            }}
+            busy={busy}
+            onLogout={() => action(() => post("logout", {}), "Abgemeldet.")}
+          />
         ) : (
-        <nav aria-label="Hauptnavigation">
-          {workspaceGroups.map((group) => (
-            <button
-              key={group.label}
-              aria-current={
-                workspaceGroup(tab)?.label === group.label ? "page" : undefined
-              }
-              className={
-                workspaceGroup(tab)?.label === group.label ? "active" : ""
-              }
-              disabled={busy}
-              onClick={() => {
-                setMenuOpen(false);
-                if (workspaceGroup(tab)?.label !== group.label)
-                  navigate(
-                    lastWorkspace[group.label] || {
-                      section: group.sections[0].section,
-                    },
-                  );
-                // Already here: leave an open newsletter the regular way (it saves first).
-                else
-                  document
-                    .querySelector<HTMLButtonElement>(".newsletter-back")
-                    ?.click();
-              }}
-            >
-              <Icon name={groupIcons[group.label]} />
-              {group.label}
-            </button>
-          ))}
-        </nav>
+          <nav aria-label="Hauptnavigation">
+            {workspaceGroups.map((group) => (
+              <button
+                key={group.label}
+                aria-current={
+                  workspaceGroup(tab)?.label === group.label
+                    ? "page"
+                    : undefined
+                }
+                className={
+                  workspaceGroup(tab)?.label === group.label ? "active" : ""
+                }
+                disabled={busy}
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (workspaceGroup(tab)?.label !== group.label)
+                    navigate(
+                      lastWorkspace[group.label] || {
+                        section: group.sections[0].section,
+                      },
+                    );
+                  // Already here: leave an open newsletter the regular way (it saves first).
+                  else
+                    document
+                      .querySelector<HTMLButtonElement>(".newsletter-back")
+                      ?.click();
+                }}
+              >
+                <Icon name={groupIcons[group.label]} />
+                {group.label}
+              </button>
+            ))}
+          </nav>
         )}
-        <div className="sidebar-bottom">
-          <p>
-            <span className="dot" /> {mailLabel}
-          </p>
-          <button
-            className="quiet"
-            disabled={busy}
-            aria-current={tab === "Einstellungen" ? "page" : undefined}
-            onClick={() => navigate({ section: "Einstellungen" })}
-          >
-            <Icon name="settings" />
-            Einstellungen
-          </button>
-          {studioOneV1 && (
+        {!studioOneV1 && (
+          <div className="sidebar-bottom">
+            <p>
+              <span className="dot" /> {mailLabel}
+            </p>
             <button
               className="quiet"
               disabled={busy}
-              aria-current={tab === "Hilfe" ? "page" : undefined}
-              onClick={() => navigate({ section: "Hilfe" })}
+              aria-current={tab === "Einstellungen" ? "page" : undefined}
+              onClick={() => navigate({ section: "Einstellungen" })}
             >
-              <Icon name="help" />
-              Hilfe
+              <Icon name="settings" />
+              Einstellungen
             </button>
-          )}
-          <button
-            className="quiet"
-            title={`Angemeldet als ${data.user.name}`}
-            onClick={() => action(() => post("logout", {}), "Abgemeldet.")}
-          >
-            <Icon name="logout" />
-            Abmelden
-          </button>
-          <p className="sidebar-user">{data.user.name}</p>
-        </div>
+            <button
+              className="quiet"
+              title={`Angemeldet als ${data.user.name}`}
+              onClick={() => action(() => post("logout", {}), "Abgemeldet.")}
+            >
+              <Icon name="logout" />
+              Abmelden
+            </button>
+            <p className="sidebar-user">{data.user.name}</p>
+          </div>
+        )}
       </aside>
       <div
         className="workspace"
@@ -878,6 +1011,14 @@ export default function App() {
           {studioOneV1 && tab !== "Übersicht" && (
             <StudioHeader
               group={
+                (tab === "Vorbereitung" && prepId
+                  ? {
+                      label: "StudioONE",
+                      sections: [
+                        { section: tab, label: navItem(prepId)?.label || tab },
+                      ],
+                    }
+                  : undefined) ||
                 workspaceGroup(tab) || {
                   label: workspaceLabel(tab),
                   sections: [{ section: tab, label: workspaceLabel(tab) }],
@@ -1006,7 +1147,7 @@ export default function App() {
               }
             />
           )}
-          {tab === "Bibliothek" && <Library />}
+          {tab === "Bibliothek" && <Library initialKind={libraryKind} />}
           {tab === "Kunden" && <Customers />}
           {tab === "Strategie & Konzepte" && (
             <Concepts
@@ -1018,27 +1159,8 @@ export default function App() {
             <ContentAreas
               active={contentArea}
               onChoose={(area) => {
-                setContentArea(area);
-                if (area === "text" || area === "image") {
-                  setStudioExpert(false);
-                  setDashboardTarget({ section: "Content-Studio" });
-                  setWizardMedia({
-                    media: area === "text" ? "TEXT" : "TEXT_IMAGE",
-                    request: Date.now(),
-                  });
-                } else {
-                  setStudioExpert(true);
-                  setNotice(
-                    area === "video"
-                      ? "KI-Video ist noch nicht verfügbar. Im Bereich «Videoplan» entstehen Drehbuch und Storyboard."
-                      : "Wähle unten «Grafik», um eine Grafik im Firmendesign zu gestalten.",
-                  );
-                }
-                requestAnimationFrame(() =>
-                  document
-                    .querySelector(".wizard, .studio-workspace")
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-                );
+                setActiveNav(null);
+                chooseContentArea(area, true);
               }}
             />
           )}
@@ -1092,6 +1214,7 @@ export default function App() {
           {studioOneV1 && tab === "Business" && <BusinessStudio />}
           {studioOneV1 && tab === "Analytics" && (
             <AnalyticsStudio
+              focus={analyticsFocus}
               contacts={data.contacts.filter((c) => !c.archivedAt).length}
               sent={data.deliveries.filter((d) => d.status === "SENT").length}
               replies={
@@ -1112,6 +1235,27 @@ export default function App() {
             />
           )}
           {studioOneV1 && tab === "Hilfe" && <HelpPage onOpen={navigate} />}
+          {studioOneV1 && tab === "Vorbereitung" && prepId && (
+            <PrepPage id={prepId} onOpen={navigate} />
+          )}
+          {studioOneV1 && tab === "Projekte" && (
+            <ProjectsPage
+              archive={projectsArchive}
+              onArchive={(archive) => {
+                setProjectsArchive(archive);
+                setActiveNav(archive ? "projekte.archiv" : "projekte.aktiv");
+              }}
+              onOpen={navigate}
+            />
+          )}
+          {studioOneV1 && tab === "Profil" && (
+            <ProfilePage
+              name={data.user.name}
+              favorites={favorites}
+              onResetFavorites={() => saveFavorites(defaultFavorites)}
+              onOpenSettings={() => navigate({ section: "Einstellungen" })}
+            />
+          )}
           {!studioOneV1 && tab === "Übersicht" && (
             <Dashboard
               onStartTask={startDashboardTask}
@@ -1195,7 +1339,7 @@ export default function App() {
           )}
           {tab === "Kontakte" && (
             <section className="panel">
-              <details className="contact-add-menu">
+              <details className="contact-add-menu" id="masterliste-werkzeuge">
                 <summary>Kontakte hinzufügen</summary>
                 <div className="actions">
                   <button

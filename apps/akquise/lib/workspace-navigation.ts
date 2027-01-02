@@ -137,22 +137,18 @@ export const v1Groups: WorkspaceGroup[] = [
     sections: [{ section: "Analytics", label: "Übersicht" }],
   },
   {
-    label: "Gemeinsame Bereiche",
+    // Bereiche ohne Studio (Kopf ohne Leitfrage). Die linke Navigation
+    // (lib/v1-navigation.ts) ordnet sie nach Aufgaben.
+    label: "StudioONE",
     shared: true,
     sections: [
       { section: "Aufgaben", label: "Aufgaben" },
+      { section: "Projekte", label: "Projekte" },
       { section: "Hilfe", label: "Hilfe" },
+      { section: "Profil", label: "Benutzerprofil" },
+      { section: "Vorbereitung", label: "In Vorbereitung" },
     ],
   },
-];
-
-/** Shortcuts in the collapsible «Gemeinsame Bereiche» group of the V1 sidebar. */
-export const v1SharedLinks: (Section & { icon: string })[] = [
-  { section: "Kunden", label: "Kunden und Kontakte", icon: "people" },
-  { section: "Kampagnen", label: "Projekte", icon: "folder" },
-  { section: "Bibliothek", label: "Medienbibliothek", icon: "picture" },
-  { section: "Kalender", label: "Kalender", icon: "calendar" },
-  { section: "Aufgaben", label: "Aufgaben", icon: "tasks" },
 ];
 
 export const studioColors: Record<string, string> = {

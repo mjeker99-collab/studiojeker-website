@@ -1,6 +1,7 @@
 "use client";
 
-export type ContentArea = "text" | "image" | "video" | "motion" | "audio" | "graphic";
+export type ContentArea =
+  "text" | "image" | "video" | "motion" | "audio" | "graphic";
 
 /** Drawn previews so each area is recognisable at a glance (no stock photos needed). */
 function Art({ area }: { area: ContentArea }) {
@@ -17,10 +18,24 @@ function Art({ area }: { area: ContentArea }) {
           <rect x="52" y="18" width="136" height="132" rx="10" fill="#fff" />
           <rect x="68" y="36" width="82" height="10" rx="5" fill="#11171b" />
           {[58, 70, 82, 98, 110, 122].map((y, i) => (
-            <rect key={y} x="68" y={y} width={i % 3 === 2 ? 64 : 104} height="6" rx="3" fill="#b9c8cf" />
+            <rect
+              key={y}
+              x="68"
+              y={y}
+              width={i % 3 === 2 ? 64 : 104}
+              height="6"
+              rx="3"
+              fill="#b9c8cf"
+            />
           ))}
           <rect x="150" y="30" width="28" height="28" rx="8" fill="#00c5e8" />
-          <path d="M158 44l4 4 8-9" stroke="#0f1519" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+          <path
+            d="M158 44l4 4 8-9"
+            stroke="#0f1519"
+            strokeWidth="2.5"
+            fill="none"
+            strokeLinecap="round"
+          />
         </svg>
       );
     case "image":
@@ -34,10 +49,31 @@ function Art({ area }: { area: ContentArea }) {
           </defs>
           <rect width="240" height="150" fill="url(#ca-sky)" />
           <circle cx="176" cy="44" r="16" fill="#ffd27a" />
-          <path d="M0 150l62-70 38 40 30-30 60 60z" fill="#0f1519" opacity=".85" />
+          <path
+            d="M0 150l62-70 38 40 30-30 60 60z"
+            fill="#0f1519"
+            opacity=".85"
+          />
           <path d="M90 150l60-64 90 64z" fill="#13303a" />
-          <rect x="16" y="14" width="56" height="20" rx="10" fill="#fff" opacity=".9" />
-          <text x="44" y="28" textAnchor="middle" fontSize="10" fontWeight="600" fill="#11171b">KI-Bild</text>
+          <rect
+            x="16"
+            y="14"
+            width="56"
+            height="20"
+            rx="10"
+            fill="#fff"
+            opacity=".9"
+          />
+          <text
+            x="44"
+            y="28"
+            textAnchor="middle"
+            fontSize="10"
+            fontWeight="600"
+            fill="#11171b"
+          >
+            KI-Bild
+          </text>
         </svg>
       );
     case "video":
@@ -53,12 +89,21 @@ function Art({ area }: { area: ContentArea }) {
       );
     case "motion":
       return (
-        <svg {...common} aria-label="Dreidimensionaler Würfel mit Bewegungsbahn">
+        <svg
+          {...common}
+          aria-label="Dreidimensionaler Würfel mit Bewegungsbahn"
+        >
           <rect width="240" height="150" fill="#f1f0fb" />
           <path d="M120 28l44 24v48l-44 24-44-24V52z" fill="#7267d9" />
           <path d="M120 28l44 24-44 24-44-24z" fill="#9b93ea" />
           <path d="M120 76v48l44-24V52z" fill="#574cc0" />
-          <path d="M40 120c30-40 130-40 160-90" stroke="#00c5e8" strokeWidth="3" strokeDasharray="6 6" fill="none" />
+          <path
+            d="M40 120c30-40 130-40 160-90"
+            stroke="#00c5e8"
+            strokeWidth="3"
+            strokeDasharray="6 6"
+            fill="none"
+          />
         </svg>
       );
     case "audio":
@@ -67,7 +112,17 @@ function Art({ area }: { area: ContentArea }) {
           <rect width="240" height="150" fill="#fdf3e3" />
           {Array.from({ length: 24 }, (_, i) => {
             const h = [20, 44, 66, 38, 80, 52, 30, 70][i % 8];
-            return <rect key={i} x={24 + i * 8} y={75 - h / 2} width="5" height={h} rx="2.5" fill={i < 10 ? "#e5a32b" : "#d9c3a0"} />;
+            return (
+              <rect
+                key={i}
+                x={24 + i * 8}
+                y={75 - h / 2}
+                width="5"
+                height={h}
+                rx="2.5"
+                fill={i < 10 ? "#e5a32b" : "#d9c3a0"}
+              />
+            );
           })}
         </svg>
       );
@@ -93,8 +148,18 @@ const areas: {
   available: boolean;
   note?: string;
 }[] = [
-  { id: "text", label: "Text", hint: "Beiträge, Werbetexte, Website-Texte", available: true },
-  { id: "image", label: "Foto & Bild", hint: "KI-Bilder, Bildbearbeitung", available: true },
+  {
+    id: "text",
+    label: "Text",
+    hint: "Beiträge, Werbetexte, Website-Texte",
+    available: true,
+  },
+  {
+    id: "image",
+    label: "Foto & Bild",
+    hint: "KI-Bilder, Bildbearbeitung",
+    available: true,
+  },
   {
     id: "video",
     label: "Video",
@@ -116,7 +181,12 @@ const areas: {
     available: false,
     note: "Noch nicht verfügbar",
   },
-  { id: "graphic", label: "Grafik & Design", hint: "Social-Media-Grafiken im Firmendesign", available: true },
+  {
+    id: "graphic",
+    label: "Grafik & Design",
+    hint: "Social-Media-Grafiken im Firmendesign",
+    available: true,
+  },
 ];
 
 export default function ContentAreas({
@@ -153,7 +223,13 @@ export default function ContentAreas({
               <strong>{a.label}</strong>
               <small>{a.hint}</small>
               {a.note && (
-                <span className={a.available ? "v1-status v1-status-draft" : "v1-status v1-status-plan"}>
+                <span
+                  className={
+                    a.available
+                      ? "v1-status v1-status-draft"
+                      : "v1-status v1-status-plan"
+                  }
+                >
                   {a.note}
                 </span>
               )}
