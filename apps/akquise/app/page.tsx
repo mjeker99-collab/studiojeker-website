@@ -613,8 +613,8 @@ export default function App() {
             Bewusste Freigaben.
           </h1>
           <p className="muted">
-            Designvorschau mit erfundenen Beispieldaten. Es ist kein Passwort
-            nötig.
+            StudioONE V1 Testversion mit erfundenen Beispieldaten. Es ist kein
+            Passwort nötig.
           </p>
           <button
             type="button"

@@ -93,5 +93,41 @@ await db.$transaction((tx) =>
     ...(source.versions[0].payload as object), title: "Beispiel: Sichtbar ins neue Jahr", ownerId: user.id,
   })),
 );
+// V1-Cockpit: laufende Kampagne, Kunde, Freigabe, geplanter Beitrag, Antwort und Wiedervorlage.
+const day = 86400000;
+const customer = await db.customer.create({
+  data: { name: "Beispiel Architektur AG", status: "ACTIVE" },
+}).catch(() => null);
+await db.campaign.create({
+  data: {
+    title: "Beispiel: Visibility Abo Winter", goal: "Neue Abo-Kunden gewinnen", audience: "Gewerbe und KMU",
+    startsAt: new Date(Date.now() - 7 * day), endsAt: new Date(Date.now() + 30 * day), ownerId: user.id,
+    ...(customer ? { customerId: customer.id } : {}),
+  },
+});
+await db.marketingContent.update({
+  where: { id: post.id },
+  data: { status: "IN_REVIEW", title: "Beispiel: Beitrag Wohnraum zur Freigabe" },
+});
+const social = await db.marketingContent.findFirst({
+  where: { studioSeriesId: series.id },
+});
+if (social)
+  await db.marketingContent.update({
+    where: { id: social.id },
+    data: { scheduledAt: new Date(Date.now() + 2 * day), title: "Beispiel: Einladung Tag der offenen Tür" },
+  });
+const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date());
+const [first, second] = await db.contact.findMany({
+  where: { firstName: { in: ["Eva", "Zoë"] } },
+  orderBy: { firstName: "asc" },
+});
+if (first)
+  await db.contact.update({ where: { id: first.id }, data: { status: "REPLIED" } });
+if (second)
+  await db.contact.update({
+    where: { id: second.id },
+    data: { status: "REPLIED", replyOutcome: "INTERESTED", followUpOn: today },
+  });
 console.log("Beispieldaten der Designvorschau bereit.");
 await db.$disconnect();

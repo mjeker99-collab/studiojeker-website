@@ -44,7 +44,7 @@ export default function RootLayout({
           role="note"
           style={{ margin: 0, padding: "8px 16px", background: "#fff6dd", color: "#5c4100", fontSize: 14, textAlign: "center" }}
         >
-          Designvorschau · erfundene Daten · KI und Versand simuliert. Beginnt bei jedem Neustart neu
+          StudioONE V1 Testversion · erfundene Daten · KI und Versand simuliert. Beginnt bei jedem Neustart neu
           {process.env.TEST_DATA_SINCE
             ? `, zuletzt ${new Date(process.env.TEST_DATA_SINCE).toLocaleString("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}`
             : ""}
