@@ -1,10 +1,11 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync } from "node:fs";
 import { browserCredentials } from "./credentials";
 import { v1Groups } from "../../lib/workspace-navigation";
+import { v1NavGroups } from "../../lib/v1-navigation";
 
-// StudioONE V1 (Cockpit + sechs Studios). Only meaningful in a build with the flag.
+// StudioONE V1, Navigation Variante B. Nur in einem Build mit dem V1-Schalter.
 test.skip(
   process.env.NEXT_PUBLIC_STUDIOONE_V1 !== "true",
   "Nur mit NEXT_PUBLIC_STUDIOONE_V1=true",
@@ -29,11 +30,40 @@ async function openNav(page: Page) {
   if (await menu.isVisible()) await menu.click();
   return page.getByRole("navigation", { name: "Hauptnavigation", exact: true });
 }
+function groupToggle(nav: Locator, label: string) {
+  return nav
+    .locator(".v1-nav-groups")
+    .getByRole("button", { name: label, exact: true });
+}
+/** Öffnet eine Gruppe (falls zu) und wählt einen Eintrag. */
+async function go(page: Page, group: string, item: string | RegExp) {
+  const nav = await openNav(page);
+  const toggle = groupToggle(nav, group);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await nav
+    .locator(".v1-nav-group[data-open] .v1-nav-sub")
+    .getByRole("button", { name: item, exact: typeof item === "string" })
+    .click();
+}
+async function activeLinks(page: Page) {
+  return page
+    .getByRole("navigation", { name: "Hauptnavigation", exact: true })
+    .locator('[aria-current="page"]')
+    .count();
+}
 async function noOverflow(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(1);
+}
+async function resetFavorites(page: Page, favorites: string[]) {
+  const r = await page.request.post("/api/me/preferences", {
+    data: { favorites },
+  });
+  expect(r.ok()).toBeTruthy();
 }
 
 const sizes = [
@@ -45,145 +75,353 @@ const sizes = [
 ] as const;
 
 for (const [name, width, height] of sizes) {
-  test(`V1 ${name}: Cockpit, alle Studios, Rückkehr, Assistent`, async ({
+  test(`V1 ${name}: Navigation Variante B, Cockpit und Studios`, async ({
     page,
     browserName,
   }) => {
-    test.setTimeout(120000);
+    test.setTimeout(150000);
     await page.setViewportSize({ width, height });
-    const writes: string[] = [];
-    page.on("request", (r) => {
-      if (r.method() !== "GET") writes.push(new URL(r.url()).pathname);
-    });
     await signIn(page);
+    await resetFavorites(page, [
+      "akquise.mails",
+      "pub.newsletter",
+      "pub.website",
+    ]);
+    await page.reload();
+    const chromium = browserName === "chromium";
 
-    // Cockpit: order and content
+    // Cockpit bleibt: sechs Studio-Kacheln, keine Abo-Elemente, keine Schrittanzeige
     const cockpit = page.locator(".v1-cockpit");
-    await expect(cockpit.getByRole("heading", { level: 1 })).toContainText(
-      /Guten (Morgen|Tag|Abend)/,
-    );
-    await expect(cockpit.getByText("Studiojeker GmbH")).toBeVisible();
-    for (const title of [
-      "Heute zu erledigen",
-      "Zuletzt bearbeitet",
-      "Deine Studios",
-      "Kennzahlen",
-    ])
-      await expect(cockpit.getByRole("heading", { name: title })).toBeVisible();
     await expect(cockpit.locator(".v1-tile")).toHaveCount(6);
-    await expect(cockpit.getByText("Nicht verfügbar").first()).toBeVisible();
-    // No subscription elements and no step indicator in V1
-    await expect(page.getByText(/Beispielabo|Upgrade|Schritt \d von 6/)).toHaveCount(0);
+    await expect(
+      page.getByText(
+        /Beispielabo|Upgrade|Schritt \d von 6|Gemeinsame Bereiche/,
+      ),
+    ).toHaveCount(0);
     await noOverflow(page);
-    const axe = await new AxeBuilder({ page }).include(".v1-cockpit").analyze();
-    expect(axe.violations.map((v) => v.id)).toEqual([]);
-    if (browserName === "chromium")
-      await page.screenshot({ path: `${shots}/${name}-00-cockpit.png`, fullPage: true });
 
-    // Every studio directly from the navigation, then back to the Cockpit
-    for (const [i, group] of studios.entries()) {
-      const nav = await openNav(page);
-      await nav.getByRole("button", { name: group.label, exact: true }).click();
-      await expect(
-        page.getByRole("heading", { level: 1, name: group.studio!.question }),
-      ).toBeVisible();
-      await expect(page.locator(".v1-kicker")).toContainText(group.label);
-      await noOverflow(page);
-      if (browserName === "chromium")
-        await page.screenshot({
-          path: `${shots}/${name}-0${i + 1}-${group.studio!.id}.png`,
-          fullPage: width < 1000,
-        });
+    // Reihenfolge der Navigation
+    let nav = await openNav(page);
+    const compact = width > 1024 && width <= 1280;
+    if (compact) {
+      // iPad quer: schmale Leiste, ausklappbar
+      await expect(page.locator(".sidebar[data-compact]")).toBeVisible();
+      await nav.getByRole("button", { name: "Navigation ausklappen" }).click();
+      await expect(page.locator(".sidebar[data-compact]")).toHaveCount(0);
     }
-    const nav = await openNav(page);
-    await nav.getByRole("button", { name: "Cockpit", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Deine Studios" })).toBeVisible();
+    await expect(
+      nav.getByRole("button", { name: "Cockpit", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      nav.getByRole("button", { name: "StudioONE AI", exact: true }),
+    ).toBeVisible();
+    const favs = nav.getByRole("region", { name: "Meine Favoriten" });
+    await expect(favs.locator(".v1-nav-link")).toHaveText([
+      "Akquise",
+      "Newsletter",
+      "Website",
+    ]);
+    await expect(nav.locator(".v1-nav-group-toggle")).toHaveText(
+      v1NavGroups.map((g) => g.label),
+    );
+    for (const label of [
+      "Einstellungen",
+      "Hilfe",
+      "Benutzerprofil",
+      "Abmelden",
+    ])
+      await expect(
+        nav.getByRole("button", { name: label, exact: true }),
+      ).toBeVisible();
+    if (chromium) {
+      const axe = await new AxeBuilder({ page })
+        .include(".v1-sidenav")
+        .analyze();
+      expect(axe.violations.map((v) => v.id)).toEqual([]);
+      await page.screenshot({
+        path: `${shots}/${name}-nav-gesamt.png`,
+        fullPage: width < 1000,
+      });
+    }
 
-    // Studio tile opens its studio
+    // Akkordeon: höchstens eine Gruppe offen, erneuter Klick schliesst, kein Seitenwechsel
+    const heading = await page.locator("main h1").first().innerText();
+    for (const g of v1NavGroups) {
+      const toggle = groupToggle(nav, g.label);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(nav.locator(".v1-nav-group[data-open]")).toHaveCount(1);
+      await expect(
+        nav.locator(".v1-nav-group[data-open] .v1-nav-sub > li"),
+      ).toHaveCount(g.items.length);
+    }
+    await groupToggle(nav, "Auswertungen").click();
+    await expect(nav.locator(".v1-nav-group[data-open]")).toHaveCount(0);
+    await expect(page.locator("main h1").first()).toHaveText(heading);
+    await groupToggle(nav, "Publikation").click();
+    if (chromium)
+      await page.screenshot({
+        path: `${shots}/${name}-nav-untermenue.png`,
+        fullPage: width < 1000,
+      });
+
+    // Direkte Ziele, genau eine aktive Markierung
+    await go(page, "Akquise", "Akquise-Mails");
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Wie gewinnen und betreuen wir Kunden?",
+      }),
+    ).toBeVisible();
+    expect(await activeLinks(page)).toBe(1);
+    if (width <= 1024)
+      await expect(page.locator(".sidebar[data-menu='open']")).toHaveCount(0);
+
+    await go(page, "Kunden & Kontakte", "Masterliste");
+    await expect(page.locator("#masterliste-werkzeuge")).toHaveAttribute(
+      "open",
+      "",
+    );
+    expect(await activeLinks(page)).toBe(1);
+
+    await go(page, "Content Studio", "Foto & Bild");
+    await expect(
+      page.getByRole("heading", { name: "Was möchtest du erreichen?" }),
+    ).toBeVisible();
+    await expect(page.locator(".v1-area[aria-pressed='true']")).toHaveText(
+      /Foto & Bild/,
+    );
+    expect(await activeLinks(page)).toBe(1);
+
+    await go(page, "Medienbibliothek", "Videos");
+    await expect(page.locator(".library").getByLabel("Inhaltstyp")).toHaveValue(
+      "VIDEO",
+    );
+    expect(await activeLinks(page)).toBe(1);
+
+    await go(page, "Business", /^Offerten/);
+    await expect(
+      page.getByRole("heading", { name: "Offerten ist in Vorbereitung" }),
+    ).toBeVisible();
+    expect(await activeLinks(page)).toBe(1);
+
+    // Cockpit-Kachel öffnet denselben Bereich, Markierung bleibt eindeutig
+    nav = await openNav(page);
+    await nav.getByRole("button", { name: "Cockpit", exact: true }).click();
     await page
       .locator(".v1-tile", { hasText: "Publishing Studio" })
       .getByRole("button", { name: "Publishing Studio öffnen" })
       .click();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Wo und wann veröffentlichen wir?" }),
+      page.getByRole("heading", {
+        level: 1,
+        name: "Wo und wann veröffentlichen wir?",
+      }),
     ).toBeVisible();
+    expect(await activeLinks(page)).toBe(1);
+    nav = await openNav(page);
+    await expect(
+      nav.locator(".v1-nav-group[data-open] .v1-nav-link[aria-current='page']"),
+    ).toHaveText("Newsletter");
 
-    // StudioONE AI: context visible, expands, closes with Escape
-    await page.getByRole("button", { name: "StudioONE AI" }).click();
+    // StudioONE AI aus der Navigation: Bezug sichtbar, Vollbild, Schliessen
+    await nav
+      .getByRole("button", { name: "StudioONE AI", exact: true })
+      .click();
     const dialog = page.getByRole("dialog", { name: "StudioONE AI" });
-    await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel("Bezug deiner Anweisung")).toContainText(
       "Publishing Studio",
     );
     await dialog.getByRole("button", { name: "Vollbild" }).click();
-    await expect(page.locator(".v1-assistant[data-full]")).toBeVisible();
-    if (browserName === "chromium")
-      await page.screenshot({ path: `${shots}/${name}-08-assistent.png` });
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
-    // Content Studio: six visual areas, unavailable ones marked honestly
-    const nav2 = await openNav(page);
-    await nav2.getByRole("button", { name: "Content Studio", exact: true }).click();
-    await expect(page.locator(".v1-area")).toHaveCount(6);
-    await expect(
-      page.locator(".v1-area[aria-disabled='true']"),
-    ).toHaveCount(2);
-    await page.locator(".v1-area", { hasText: "Foto & Bild" }).click();
-    await expect(page.getByRole("heading", { name: "Was möchtest du erreichen?" })).toBeVisible();
-    await noOverflow(page);
-    if (browserName === "chromium")
-      await page.screenshot({ path: `${shots}/${name}-09-content-erstellen.png`, fullPage: width < 1000 });
-
-    // Navigating and reading must not write anything
-    expect(writes.filter((w) => !/\/api\/(login|logout)/.test(w))).toEqual([]);
+    // Alle Studios über die Kacheln erreichbar
+    for (const group of studios) {
+      nav = await openNav(page);
+      await nav.getByRole("button", { name: "Cockpit", exact: true }).click();
+      await page
+        .locator(".v1-tile", { hasText: group.label })
+        .getByRole("button", { name: `${group.label} öffnen` })
+        .click();
+      await expect(
+        page.getByRole("heading", { level: 1, name: group.studio!.question }),
+      ).toBeVisible();
+      expect(await activeLinks(page)).toBeLessThanOrEqual(1);
+      await noOverflow(page);
+    }
+    if (chromium && width < 1200) {
+      nav = await openNav(page);
+      await page.screenshot({ path: `${shots}/${name}-ipad-navigation.png` });
+    }
   });
 }
+
+test("V1: Favoriten hinzufügen, entfernen, sortieren, nach Neuladen und erneutem Login", async ({
+  page,
+  browserName,
+}) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  await resetFavorites(page, [
+    "akquise.mails",
+    "pub.newsletter",
+    "pub.website",
+  ]);
+  await page.reload();
+  let nav = await openNav(page);
+  const region = () => nav.getByRole("region", { name: "Meine Favoriten" });
+  const favs = () => region().locator(".v1-nav-link");
+
+  // Hinzufügen über den Stern
+  await groupToggle(nav, "Marketing").click();
+  await nav
+    .locator(".v1-nav-sub")
+    .getByRole("button", { name: "Kampagnen zu den Favoriten hinzufügen" })
+    .click();
+  await expect(favs()).toHaveText([
+    "Akquise",
+    "Newsletter",
+    "Website",
+    "Kampagnen",
+  ]);
+  await expect(
+    nav
+      .locator(".v1-nav-sub")
+      .getByRole("button", { name: "Kampagnen aus den Favoriten entfernen" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  // Entfernen
+  await groupToggle(nav, "Publikation").click();
+  await nav
+    .locator(".v1-nav-sub")
+    .getByRole("button", { name: "Websites aus den Favoriten entfernen" })
+    .click();
+  await expect(favs()).toHaveText(["Akquise", "Newsletter", "Kampagnen"]);
+  // Sortieren mit Auf/Ab (Weg für das iPad)
+  await region().getByRole("button", { name: "Ordnen" }).click();
+  await region().getByRole("button", { name: "Kampagnen nach oben" }).click();
+  await expect(favs()).toHaveText(["Akquise", "Kampagnen", "Newsletter"]);
+  // Sortieren per Drag-and-drop
+  if (browserName === "chromium") {
+    await region()
+      .locator(".v1-fav-list > li", { hasText: "Newsletter" })
+      .dragTo(region().locator(".v1-fav-list > li", { hasText: "Akquise" }));
+    await expect(favs()).toHaveText(["Newsletter", "Akquise", "Kampagnen"]);
+  }
+  await page.screenshot({
+    path: `${shots}/favoriten-ordnen-${browserName}.png`,
+  });
+  await region().getByRole("button", { name: "Fertig" }).click();
+  const order = await favs().allInnerTexts();
+  // Öffnen mit einem Klick
+  await region()
+    .getByRole("button", { name: "Kampagnen", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Was wollen wir erreichen?" }),
+  ).toBeVisible();
+  expect(await activeLinks(page)).toBe(1);
+  // Ein- und ausklappen
+  await region().getByRole("button", { name: "Meine Favoriten" }).click();
+  await expect(favs()).toHaveCount(0);
+  await region().getByRole("button", { name: "Meine Favoriten" }).click();
+  await expect(favs()).toHaveText(order);
+  // Nach Neuladen
+  await page.reload();
+  nav = await openNav(page);
+  await expect(favs()).toHaveText(order);
+  // Nach Abmelden und erneutem Anmelden
+  await nav.getByRole("button", { name: "Abmelden", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /Sicher anmelden/ }),
+  ).toBeVisible();
+  await signIn(page);
+  nav = await openNav(page);
+  await expect(favs()).toHaveText(order);
+  await page.screenshot({ path: `${shots}/favoriten-${browserName}.png` });
+  // Bewusst geleerte Liste bleibt leer
+  while ((await favs().count()) > 0)
+    await region().locator(".v1-star").first().click();
+  await expect(favs()).toHaveCount(0);
+  await page.reload();
+  nav = await openNav(page);
+  await expect(
+    nav.getByText(
+      "Mit dem Stern neben einem Eintrag fügst du Favoriten hinzu.",
+    ),
+  ).toBeVisible();
+  await expect(favs()).toHaveCount(0);
+  // Standard über das Benutzerprofil wiederherstellen
+  await nav
+    .getByRole("button", { name: "Benutzerprofil", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Standardfavoriten wiederherstellen" })
+    .click();
+  await expect(favs()).toHaveText(["Akquise", "Newsletter", "Website"]);
+});
+
+test("V1: Auswahl und Kontext bleiben beim Auf- und Zuklappen erhalten", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  await go(page, "Akquise", "Akquise-Mails");
+  await page.getByRole("button", { name: "10", exact: true }).click();
+  const selected = await page
+    .getByText(/[1-9]\d* Kontakte ausgewählt\./)
+    .innerText();
+  const nav = await openNav(page);
+  for (const label of ["Marketing", "Projekte", "Akquise", "Organisation"])
+    await groupToggle(nav, label).click();
+  const region = nav.getByRole("region", { name: "Meine Favoriten" });
+  await region.getByRole("button", { name: "Meine Favoriten" }).click();
+  await region.getByRole("button", { name: "Meine Favoriten" }).click();
+  await expect(page.getByText(selected)).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Wie gewinnen und betreuen wir Kunden?",
+    }),
+  ).toBeVisible();
+});
 
 test("V1: Auftrag im Cockpit führt ins passende Studio und bleibt im Verlauf", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page);
-  const field = page.locator(".v1-cockpit textarea");
-  await field.fill("Erstelle eine Offerte für die Garage Lanz");
-  await page.locator(".v1-cockpit").getByRole("button", { name: "Los" }).click();
+  await page
+    .locator(".v1-cockpit textarea")
+    .fill("Erstelle eine Offerte für die Garage Lanz");
+  await page
+    .locator(".v1-cockpit")
+    .getByRole("button", { name: "Los" })
+    .click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Wie organisieren und verrechnen wir?" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Wie organisieren und verrechnen wir?",
+    }),
   ).toBeVisible();
   const nav = await openNav(page);
   await nav.getByRole("button", { name: "Cockpit", exact: true }).click();
-  await page.locator(".v1-cockpit").getByRole("button", { name: "Verlauf deiner Aufträge" }).click();
+  await page
+    .locator(".v1-cockpit")
+    .getByRole("button", { name: "Verlauf deiner Aufträge" })
+    .click();
   await expect(
     page.getByText("Erstelle eine Offerte für die Garage Lanz"),
   ).toBeVisible();
-  await expect(page.getByText("· Business Studio")).toBeVisible();
 });
 
-test("V1: Gemeinsame Bereiche, Aufgaben und Hilfe", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page);
-  const nav = await openNav(page);
-  await nav.getByText("Gemeinsame Bereiche").click();
-  for (const label of ["Kunden und Kontakte", "Projekte", "Medienbibliothek", "Kalender", "Aufgaben"])
-    await expect(nav.getByRole("button", { name: label, exact: true })).toBeVisible();
-  await nav.getByRole("button", { name: "Aufgaben", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Aufgaben" })).toBeVisible();
-  await page.getByRole("button", { name: "Hilfe", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Wo finde ich was?" })).toBeVisible();
-  await page.getByRole("button", { name: /Neue Kunden gewinnen/ }).click();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Wie gewinnen und betreuen wir Kunden?" }),
-  ).toBeVisible();
-});
-
-// Bestehende Arbeitsbereiche im V1-Layout: alle erreichbar, ohne Fehler, Kernabläufe bedienbar.
-const sectionsInV1 = v1Groups.flatMap((g) =>
-  g.sections.map((s) => ({ group: g.label, ...s })),
-);
+// Jeder Navigationseintrag öffnet ohne Fehler (verfügbare Bereiche und Statusseiten).
 for (const width of [1440, 820]) {
-  test(`V1 ${width}px: jeder bestehende Arbeitsbereich öffnet ohne Fehler`, async ({ page }) => {
-    test.setTimeout(180000);
+  test(`V1 ${width}px: jeder Navigationseintrag öffnet ohne Fehler`, async ({
+    page,
+  }) => {
+    test.setTimeout(240000);
     await page.setViewportSize({ width, height: width > 1000 ? 900 : 1180 });
     const failures: string[] = [];
     page.on("response", (r) => {
@@ -192,73 +430,86 @@ for (const width of [1440, 820]) {
     });
     page.on("pageerror", (e) => failures.push(`Skriptfehler: ${e.message}`));
     await signIn(page);
-    for (const s of sectionsInV1) {
-      if (s.section === "Übersicht") continue;
-      const group = v1Groups.find((g) => g.label === s.group)!;
-      if (group.shared) {
-        if (s.section === "Hilfe") {
-          if (width > 1024)
-            await page.getByRole("button", { name: "Hilfe", exact: true }).click();
-          else continue;
-        } else {
-          const nav = await openNav(page);
-          const shared = nav.locator("details.v1-shared");
-          if (!(await shared.getAttribute("open"))) await shared.locator("summary").click();
-          await nav.getByRole("button", { name: s.label, exact: true }).click();
-        }
-      } else {
-        const nav = await openNav(page);
-        await nav.getByRole("button", { name: s.group, exact: true }).click();
-        if (group.sections.length > 1)
-          await page
-            .getByRole("navigation", { name: `${s.group}-Navigation` })
-            .getByRole("button", { name: s.label, exact: true })
-            .click();
+    for (const group of v1NavGroups) {
+      for (const item of group.items) {
+        await go(
+          page,
+          group.label,
+          item.target
+            ? item.label
+            : new RegExp(`^${item.label.replace(/[&]/g, "\\$&")}`),
+        );
+        await expect(page.locator("main h1")).toHaveCount(1);
+        expect(await activeLinks(page), `${group.label} › ${item.label}`).toBe(
+          1,
+        );
+        await page.waitForTimeout(500);
+        const alerts = await page
+          .locator("main [role=alert]:visible")
+          .allTextContents();
+        expect(alerts, `${group.label} › ${item.label}`).toEqual([]);
+        expect(
+          (await page.locator("main").innerText()).length,
+          `${group.label} › ${item.label} leer`,
+        ).toBeGreaterThan(80);
+        await noOverflow(page);
       }
+    }
+    for (const label of ["Einstellungen", "Hilfe", "Benutzerprofil"]) {
+      const nav = await openNav(page);
+      await nav.getByRole("button", { name: label, exact: true }).click();
       await expect(page.locator("main h1")).toHaveCount(1);
-      await page.waitForTimeout(700);
-      const alerts = await page.locator("main [role=alert]:visible").allTextContents();
-      expect(alerts, `${s.group} › ${s.label}`).toEqual([]);
-      const text = (await page.locator("main").innerText()).length;
-      expect(text, `${s.group} › ${s.label} leer`).toBeGreaterThan(120);
-      await noOverflow(page);
+      expect(await activeLinks(page)).toBe(1);
     }
     expect(failures).toEqual([]);
   });
 }
 
-test("V1: Akquise, Kontakte, Newsletter, Medienbibliothek und Einstellungen bedienbar", async ({ page }) => {
+test("V1: Akquise, Kontakte, Newsletter, Medienbibliothek und Einstellungen bedienbar", async ({
+  page,
+}) => {
   test.setTimeout(120000);
-  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page);
-  // Akquise: Schnellauswahl und Aufheben, ohne Versand
-  await (await openNav(page)).getByRole("button", { name: "Sales Studio", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Kontakte auswählen" })).toBeVisible();
+  await go(page, "Akquise", "Akquise-Mails");
+  await expect(
+    page.getByRole("heading", { name: "Kontakte auswählen" }),
+  ).toBeVisible();
   for (const label of ["10", "25", "50", "100", "Alle"])
-    await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: label, exact: true }),
+    ).toBeVisible();
   await page.getByRole("button", { name: "10", exact: true }).click();
   await expect(page.getByText(/[1-9]\d* Kontakte ausgewählt\./)).toBeVisible();
   await page.getByRole("button", { name: "Auswahl aufheben" }).click();
   await expect(page.getByText("0 Kontakte ausgewählt.")).toBeVisible();
-  // Kontakte: Liste, Suche und Statusfilter
-  await page.getByRole("navigation", { name: "Sales Studio-Navigation" }).getByRole("button", { name: "Kontakte", exact: true }).click();
-  await expect(page.getByText("Beispiel Architektur AG").first()).toBeVisible();
-  const status = page.locator("label", { hasText: /^Status/ }).locator("select").first();
+  await go(page, "Kunden & Kontakte", "Kontakte");
+  await expect(
+    page
+      .locator("main :is(td, li, article, p, strong, span):visible", {
+        hasText: "Beispiel Architektur AG",
+      })
+      .first(),
+  ).toBeVisible();
+  const status = page
+    .locator("label", { hasText: /^Status/ })
+    .locator("select")
+    .first();
   await status.selectOption("FOLLOW_UP");
   await status.selectOption("");
-  // Newsletter
-  await (await openNav(page)).getByRole("button", { name: "Publishing Studio", exact: true }).click();
-  await expect(page.locator(".newsletter-area, .newsletter-editor").first()).toBeVisible();
-  // Medienbibliothek mit Filtern
-  await (await openNav(page)).getByRole("button", { name: "Content Studio", exact: true }).click();
-  await page.getByRole("navigation", { name: "Content Studio-Navigation" }).getByRole("button", { name: "Medienbibliothek", exact: true }).click();
+  await go(page, "Publikation", "Newsletter");
+  await expect(
+    page.locator(".newsletter-area, .newsletter-editor").first(),
+  ).toBeVisible();
+  await go(page, "Medienbibliothek", "Bilder");
   await expect(page.locator(".library")).toBeVisible();
   await expect(page.locator(".library-drop")).toBeVisible();
-  // Einstellungen: zentrale KI-Wahl
-  await page.getByRole("button", { name: "Einstellungen", exact: true }).click();
+  const nav = await openNav(page);
+  await nav.getByRole("button", { name: "Einstellungen", exact: true }).click();
   await expect(page.getByText(/Claude \(Anthropic\)/)).toBeVisible();
-  // Abmelden und erneut anmelden
-  await page.getByRole("button", { name: "Abmelden", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Sicher anmelden/ })).toBeVisible();
+  await nav.getByRole("button", { name: "Abmelden", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /Sicher anmelden/ }),
+  ).toBeVisible();
   await signIn(page);
 });

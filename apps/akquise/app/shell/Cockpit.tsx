@@ -76,7 +76,11 @@ export function todayItems(
       ? [
           {
             icon: "mail" as IconName,
-            label: n(counts.mailApprovals, "1 Akquise-Mail freigeben", "Akquise-Mails freigeben"),
+            label: n(
+              counts.mailApprovals,
+              "1 Akquise-Mail freigeben",
+              "Akquise-Mails freigeben",
+            ),
             open: () => onOpen({ section: "Freigaben" }),
           },
         ]
@@ -97,7 +101,11 @@ export function todayItems(
       ? [
           {
             icon: "people" as IconName,
-            label: n(counts.replies, "1 Antwort auf eine Akquise-Mail", "Antworten auf Akquise-Mails"),
+            label: n(
+              counts.replies,
+              "1 Antwort auf eine Akquise-Mail",
+              "Antworten auf Akquise-Mails",
+            ),
             detail: "Offene Kundenanfragen",
             open: () => onContacts("REPLIED"),
           },
@@ -107,7 +115,11 @@ export function todayItems(
       ? [
           {
             icon: "history" as IconName,
-            label: n(counts.followUps, "1 fällige Wiedervorlage", "fällige Wiedervorlagen"),
+            label: n(
+              counts.followUps,
+              "1 fällige Wiedervorlage",
+              "fällige Wiedervorlagen",
+            ),
             open: () => onContacts("FOLLOW_UP"),
           },
         ]
@@ -116,7 +128,11 @@ export function todayItems(
       ? [
           {
             icon: "pen" as IconName,
-            label: n(counts.mailDrafts, "1 Akquise-Mail fertigstellen", "Akquise-Mails fertigstellen"),
+            label: n(
+              counts.mailDrafts,
+              "1 Akquise-Mail fertigstellen",
+              "Akquise-Mails fertigstellen",
+            ),
             open: () => onOpen({ section: "Mail-Studio" }),
           },
         ]
@@ -128,8 +144,8 @@ export function TodayList({ items }: { items: TodayItem[] }) {
   if (!items.length)
     return (
       <p className="v1-empty">
-        Heute ist nichts offen. Neue Freigaben, geplante Veröffentlichungen
-        und Wiedervorlagen erscheinen hier.
+        Heute ist nichts offen. Neue Freigaben, geplante Veröffentlichungen und
+        Wiedervorlagen erscheinen hier.
       </p>
     );
   return (
@@ -233,11 +249,20 @@ export default function Cockpit({
   };
   const actions: Record<string, { label: string; target: DashboardTarget }> = {
     marketing: { label: "Kampagne starten", target: { section: "Kampagnen" } },
-    content: { label: "Inhalt erstellen", target: { section: "Content-Studio" } },
-    publishing: { label: "Newsletter erstellen", target: { section: "Newsletter" } },
+    content: {
+      label: "Inhalt erstellen",
+      target: { section: "Content-Studio" },
+    },
+    publishing: {
+      label: "Newsletter erstellen",
+      target: { section: "Newsletter" },
+    },
     sales: { label: "Akquise starten", target: { section: "Mail-Studio" } },
     business: { label: "Stand ansehen", target: { section: "Business" } },
-    analytics: { label: "Auswertung ansehen", target: { section: "Analytics" } },
+    analytics: {
+      label: "Auswertung ansehen",
+      target: { section: "Analytics" },
+    },
   };
   const figure = (value: number | undefined) =>
     value === undefined ? "–" : value.toLocaleString("de-CH");
@@ -430,9 +455,9 @@ export default function Cockpit({
           ))}
         </dl>
         <p className="v1-small">
-          Offerten, Rechnungen und Umsatz erscheinen, sobald das Business
-          Studio angebunden ist. Publizierte Beiträge zählen die als
-          veröffentlicht markierten Social-Media-Beiträge.
+          Offerten, Rechnungen und Umsatz erscheinen, sobald das Business Studio
+          angebunden ist. Publizierte Beiträge zählen die als veröffentlicht
+          markierten Social-Media-Beiträge.
         </p>
       </section>
     </div>

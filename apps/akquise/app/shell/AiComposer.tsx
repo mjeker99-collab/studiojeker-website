@@ -215,7 +215,10 @@ export default function AiComposer({
             <ul>
               {files.map((f) => (
                 <li key={f.name}>
-                  <Icon name={/^image\//.test(f.type) ? "picture" : "file"} size={18} />
+                  <Icon
+                    name={/^image\//.test(f.type) ? "picture" : "file"}
+                    size={18}
+                  />
                   {f.name}
                   <button
                     type="button"
@@ -265,7 +268,9 @@ export default function AiComposer({
                 className="v1-icon-button"
                 aria-pressed={listening}
                 onClick={toggleSpeech}
-                aria-label={listening ? "Spracheingabe beenden" : "Spracheingabe"}
+                aria-label={
+                  listening ? "Spracheingabe beenden" : "Spracheingabe"
+                }
                 title="Spracheingabe"
               >
                 <Icon name="mic" />
@@ -276,7 +281,9 @@ export default function AiComposer({
               className="v1-icon-button"
               aria-pressed={expanded}
               onClick={() => setExpanded(!expanded)}
-              aria-label={expanded ? "Eingabefeld verkleinern" : "Eingabefeld vergrössern"}
+              aria-label={
+                expanded ? "Eingabefeld verkleinern" : "Eingabefeld vergrössern"
+              }
               title="Eingabefeld vergrössern"
             >
               <Icon name="expand" />
@@ -303,7 +310,9 @@ export default function AiComposer({
           multiple
           accept=".pdf,.txt,.jpg,.jpeg,.png,.webp"
           onChange={(e) => {
-            setFiles([...files, ...Array.from(e.target.files || [])].slice(0, 8));
+            setFiles(
+              [...files, ...Array.from(e.target.files || [])].slice(0, 8),
+            );
             e.target.value = "";
           }}
         />
@@ -314,7 +323,9 @@ export default function AiComposer({
           multiple
           accept="image/*"
           onChange={(e) => {
-            setFiles([...files, ...Array.from(e.target.files || [])].slice(0, 8));
+            setFiles(
+              [...files, ...Array.from(e.target.files || [])].slice(0, 8),
+            );
             e.target.value = "";
           }}
         />
