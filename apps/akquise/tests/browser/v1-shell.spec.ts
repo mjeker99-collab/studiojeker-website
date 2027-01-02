@@ -66,7 +66,7 @@ async function resetFavorites(page: Page, favorites: string[]) {
   const r = await page.request.post("/api/me/preferences", {
     data: { favorites },
   });
-  expect(r.ok()).toBeTruthy();
+  expect(r.ok(), `${r.status()} ${await r.text()}`).toBeTruthy();
 }
 
 const sizes = [
