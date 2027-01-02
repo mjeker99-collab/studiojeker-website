@@ -115,6 +115,7 @@ test("Live: Favoriten ordnen und behalten", async ({ page }) => {
   n = await nav(page);
   await expect.soft(region().locator(".v1-nav-link")).toHaveText(["Akquise", "Newsletter", "Kontakte", "Website"]);
   await n.getByRole("button", { name: "Abmelden", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Vorschau öffnen" })).toBeVisible({ timeout: 30000 });
   await enter(page);
   n = await nav(page);
   await expect.soft(region().locator(".v1-nav-link")).toHaveText(["Akquise", "Newsletter", "Kontakte", "Website"]);
