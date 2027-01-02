@@ -43,7 +43,7 @@
 /* Geführtes Content-Studio */
 .wizard { display: grid; gap: 20px; max-width: 1180px; }
 .wizard-steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0; flex-wrap: wrap; }
-.wizard-steps li { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 15px; }
+.wizard-steps li { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--surface); color: #48545c; font-size: 15px; }
 .wizard-steps li span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff; font-weight: 600; font-size: 13px; }
 .wizard-steps li[aria-current="step"] { background: var(--ink); color: #fff; }
 .wizard-steps li[aria-current="step"] span { background: var(--cyan); color: var(--ink); }
@@ -87,5 +87,6 @@
 .wizard-quick button:disabled { opacity: .5; cursor: not-allowed; }
 .wizard-texts { display: grid; gap: 12px; align-content: start; }
 .wizard-use { display: flex; gap: 12px; flex-wrap: wrap; }
-.wizard-expert { color: var(--muted); }
+.wizard-expert { color: #48545c; }
 .wizard-expert summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.wizard .muted { color: #4f5b63; }
