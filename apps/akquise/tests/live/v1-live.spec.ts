@@ -26,7 +26,7 @@ async function go(page: Page, group: string, item: string) {
   const t = groupToggle(n, group);
   if ((await t.getAttribute("aria-expanded")) !== "true") await t.click();
   await n.locator(".v1-nav-group[data-open] .v1-nav-sub .v1-nav-row")
-    .filter({ has: page.locator(".v1-nav-text").getByText(item, { exact: true }) })
+    .filter({ has: page.locator(".v1-nav-text", { hasText: new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*(In Vorbereitung)?$`) }) })
     .locator(".v1-nav-link").click();
 }
 async function shot(page: Page, name: string, full = true) {
