@@ -78,8 +78,10 @@ export default function SideNav({
       onClick={() => onSelect(item)}
     >
       <Icon name={item.icon as IconName} size={20} />
-      <span className="v1-nav-text">{label}</span>
-      {!item.target && <span className="v1-nav-soon">In Vorbereitung</span>}
+      <span className="v1-nav-text">
+        {label}
+        {!item.target && <small className="v1-nav-soon">In Vorbereitung</small>}
+      </span>
     </button>
   );
   const star = (item: NavItem) => (
