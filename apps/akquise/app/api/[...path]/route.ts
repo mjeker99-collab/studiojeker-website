@@ -1,10 +1,22 @@
 import {
+  ensureProviderSetting,
+  providerSettingState,
+  saveProviderSetting,
+} from "@/lib/ai/provider-setting";
+import {
   assistMail,
   applyMailAssistant,
   mailAssistantHistory,
 } from "@/lib/mail-assistant/service";
 import { uploadMailImage } from "@/lib/mail-images";
 import { dashboardState } from "@/lib/dashboard";
+import { cockpitState } from "@/lib/cockpit";
+import { userRecent } from "@/lib/recent";
+import {
+  saveUserPreferences,
+  userPreferences,
+} from "@/lib/user-preferences";
+import { archivedProjects } from "@/lib/project-archive";
 import { projectDrafts, saveProjectDraft } from "@/lib/projects/service";
 import {
   websiteList,
@@ -198,6 +210,25 @@ async function handler(
       return NextResponse.json({ ok: true });
     }
     const user = await requireUser();
+    await ensureProviderSetting();
+    if (route === "me/preferences" && req.method === "GET")
+      return NextResponse.json(await userPreferences(user.id), {
+        headers: { "Cache-Control": "no-store, private" },
+      });
+    if (route === "me/preferences" && req.method === "POST")
+      return NextResponse.json(
+        await saveUserPreferences(user.id, await jsonBody(req)),
+      );
+    if (route === "projects/archive" && req.method === "GET")
+      return NextResponse.json(await archivedProjects(), {
+        headers: { "Cache-Control": "no-store, private" },
+      });
+    if (route === "settings/ai" && req.method === "GET")
+      return NextResponse.json(await providerSettingState());
+    if (route === "settings/ai" && req.method === "POST")
+      return NextResponse.json(
+        await saveProviderSetting(user.id, await jsonBody(req)),
+      );
     if (path[0] === "project-drafts" && path.length <= 2) {
       if (req.method === "GET")
         return NextResponse.json(
@@ -217,6 +248,15 @@ async function handler(
         );
     }
 
+    if (route === "cockpit/recent" && req.method === "GET")
+      return NextResponse.json(await userRecent(user.id), {
+        headers: { "Cache-Control": "no-store, private" },
+      });
+    if (route === "cockpit" && req.method === "GET") {
+      return NextResponse.json(await cockpitState(), {
+        headers: { "Cache-Control": "no-store, private" },
+      });
+    }
     if (route === "dashboard" && req.method === "GET") {
       return NextResponse.json(await dashboardState(), {
         headers: { "Cache-Control": "no-store, private" },

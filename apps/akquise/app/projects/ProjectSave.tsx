@@ -219,7 +219,7 @@ export default function ProjectSave<T extends object>({
       </p>
       <p className="muted">
         Sichert deinen Arbeitsstand inklusive offener Eingaben. Startet keinen
-        Claude-Auftrag und veröffentlicht nichts.
+        KI-Auftrag und veröffentlicht nichts.
       </p>
       {error && <p role="alert">{error}</p>}
     </section>

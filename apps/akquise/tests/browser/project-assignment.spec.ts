@@ -102,17 +102,17 @@ test("find an unassigned campaign project, reopen its Claude history and save it
   await page.goto("/");
   await openWorkspace(page, "Kampagnen");
   await page
-    .getByRole("button", { name: "Mit Claude weiterarbeiten", exact: true })
+    .getByRole("button", { name: "Mit der KI weiterarbeiten", exact: true })
     .click();
-  const entry = page.getByRole("region", { name: "Claude für Kampagnen" });
-  await expect(entry.getByLabel("Kampagne für Claude")).toHaveValue("campaign");
+  const entry = page.getByRole("region", { name: "KI-Assistent für Kampagnen" });
+  await expect(entry.getByLabel("Kampagne für die KI")).toHaveValue("campaign");
   await entry.getByLabel("Gespeichertes Projekt suchen").fill("Visibility");
-  await expect(entry.getByLabel("Gespeichertes Claude-Projekt")).toContainText(
+  await expect(entry.getByLabel("Gespeichertes KI-Projekt")).toContainText(
     "Noch ohne Kampagne",
   );
-  await entry.getByLabel("Gespeichertes Claude-Projekt").selectOption("series");
+  await entry.getByLabel("Gespeichertes KI-Projekt").selectOption("series");
   await entry
-    .getByRole("button", { name: "Projekt und Claude-Verlauf öffnen" })
+    .getByRole("button", { name: "Projekt und KI-Verlauf öffnen" })
     .click();
   await expect(entry.getByRole("log")).toContainText(savedJob.result.reply);
   await expect(
@@ -154,10 +154,10 @@ test("find an unassigned campaign project, reopen its Claude history and save it
   }
   await page.reload();
   await openWorkspace(page, "Kampagnen");
-  await page.getByRole("button", { name: "Mit Claude weiterarbeiten", exact: true }).click();
-  await expect(entry.getByLabel("Gespeichertes Claude-Projekt")).toHaveValue("series");
+  await page.getByRole("button", { name: "Mit der KI weiterarbeiten", exact: true }).click();
+  await expect(entry.getByLabel("Gespeichertes KI-Projekt")).toHaveValue("series");
   await entry
-    .getByRole("button", { name: "Projekt und Claude-Verlauf öffnen" })
+    .getByRole("button", { name: "Projekt und KI-Verlauf öffnen" })
     .click();
   await expect(entry.getByRole("log")).toContainText(savedJob.result.reply);
   await expect(entry.locator(".studio-chat-controls")).toContainText(

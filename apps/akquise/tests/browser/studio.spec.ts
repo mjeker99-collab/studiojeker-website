@@ -251,7 +251,7 @@ test("StudioONE Desktop: eigener Beitrag, Wiederladen, Freigabe, Export und Entw
     { times: 1 },
   );
   await page
-    .getByRole("button", { name: "Mit Claude arbeiten", exact: true })
+    .getByRole("button", { name: "Mit der KI arbeiten", exact: true })
     .click();
   await openProjects(page);
   await page

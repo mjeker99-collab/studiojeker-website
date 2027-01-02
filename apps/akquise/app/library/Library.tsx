@@ -113,7 +113,9 @@ function LibraryGrid({
   busy = false,
   onMove,
   onRestore,
+  initialKind = "",
 }: {
+  initialKind?: string;
   state: LibraryState;
   onSelect: (item: LibraryEntry) => void;
   imagesOnly?: boolean;
@@ -129,7 +131,7 @@ function LibraryGrid({
   const folderId =
     controlledFolder === undefined ? localFolder : controlledFolder;
   const [query, setQuery] = useState(""),
-    [kind, setKind] = useState(""),
+    [kind, setKind] = useState(initialKind),
     [campaign, setCampaign] = useState(""),
     [tag, setTag] = useState(""),
     [customer, setCustomer] = useState(""),
@@ -397,7 +399,12 @@ const emptyItem = {
   url: "",
   thumbnailAssetId: null as string | null,
 };
-export default function Library() {
+export default function Library({
+  initialKind,
+}: {
+  /** V1-Navigation: Inhaltstyp vorauswählen (Bilder, Videos, Dokumente). */
+  initialKind?: { kind: string; request: number };
+} = {}) {
   const [folderId, setFolderId] = useState<string | null>(null);
   const [trash, setTrash] = useState(false);
   const [state, setState] = useState<LibraryState | null>(null),
@@ -412,6 +419,7 @@ export default function Library() {
     [brand, setBrand] = useState<BrandProfile | null>(null),
     [rights, setRights] = useState(false),
     [uploads, setUploads] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
   const reload = async () => {
     const s = (await libraryApi("state")) as LibraryState;
     setState(s);
@@ -739,13 +747,36 @@ export default function Library() {
             }}
           />
           {!trash && (
-            <section className="panel">
+            <section
+              className="panel library-drop"
+              data-dragging={dragging || undefined}
+              onDragOver={(e) => {
+                if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                if (!e.dataTransfer.files.length) return;
+                e.preventDefault();
+                setDragging(false);
+                if (!rights) {
+                  setError(
+                    "Bitte zuerst bestätigen, dass du die Dateien verwenden darfst.",
+                  );
+                  return;
+                }
+                if (busy || state.config.storage === "DISCONNECTED") return;
+                void upload(e.dataTransfer.files);
+              }}
+            >
               <h2>Inhalte hinzufügen</h2>
               <p>Ablageort: {folderLabel(state.folders, folderId)}</p>
               <p>
                 Bilder (JPEG, PNG, WebP), PDF, TXT und TTF/OTF bis 8 MB; Videos
                 (MP4, M4V, MOV) bis 64 MB. Höchstens 8 Dateien je Auswahl.
-                Originale bleiben unverändert.
+                Originale bleiben unverändert. Dateien lassen sich auch hierher
+                ziehen.
               </p>
               {state.config.storage === "DISCONNECTED" && (
                 <p role="status">
@@ -1062,7 +1093,8 @@ export default function Library() {
             </form>
           ) : null}
           <LibraryGrid
-            key={`${folderId}-${trash}`}
+            key={`${folderId}-${trash}-${initialKind?.request ?? 0}`}
+            initialKind={initialKind?.kind}
             state={state}
             folderId={folderId}
             trash={trash}
