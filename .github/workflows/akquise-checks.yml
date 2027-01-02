@@ -101,10 +101,6 @@ jobs:
     if: startsWith(github.head_ref, 'claude/studioone-v1')
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [v1-shell, regression]
     defaults:
       run:
         working-directory: apps/akquise
@@ -139,7 +135,7 @@ jobs:
       - run: npm run db:generate
       - name: Browsers and synthetic fixtures
         run: |
-          npx playwright install --with-deps chromium ${{ matrix.suite == 'v1-shell' && 'webkit' || '' }}
+          npx playwright install --with-deps chromium webkit
           npm run db:migrate
           ALLOW_SYNTHETIC_SEED=true npm run db:seed
       - name: V1 browser checks (no SMTP)
@@ -151,17 +147,13 @@ jobs:
             if curl -fsS http://localhost:3100/api/health/ready >/dev/null; then break; fi
             sleep 1
           done
-          if [ "${{ matrix.suite }}" = "v1-shell" ]; then
-            npx playwright test tests/browser/v1-shell.spec.ts --browser=chromium
-            npx playwright test tests/browser/v1-shell.spec.ts --browser=webkit
-          else
-            npx playwright test --grep-invert "V1 "
-          fi
+          npx playwright test tests/browser/v1-shell.spec.ts --browser=chromium
+          npx playwright test tests/browser/v1-shell.spec.ts --browser=webkit
       - name: Save V1 screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: studioone-v1-${{ matrix.suite }}
+          name: studioone-v1
           path: |
             apps/akquise/.local/concept-screenshots/
             /tmp/akquise-dev.log

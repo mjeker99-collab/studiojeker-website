@@ -176,3 +176,89 @@ test("V1: Gemeinsame Bereiche, Aufgaben und Hilfe", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Wie gewinnen und betreuen wir Kunden?" }),
   ).toBeVisible();
 });
+
+// Bestehende Arbeitsbereiche im V1-Layout: alle erreichbar, ohne Fehler, Kernabläufe bedienbar.
+const sectionsInV1 = v1Groups.flatMap((g) =>
+  g.sections.map((s) => ({ group: g.label, ...s })),
+);
+for (const width of [1440, 820]) {
+  test(`V1 ${width}px: jeder bestehende Arbeitsbereich öffnet ohne Fehler`, async ({ page }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize({ width, height: width > 1000 ? 900 : 1180 });
+    const failures: string[] = [];
+    page.on("response", (r) => {
+      if (r.url().includes("/api/") && r.status() >= 500)
+        failures.push(`${r.status()} ${new URL(r.url()).pathname}`);
+    });
+    page.on("pageerror", (e) => failures.push(`Skriptfehler: ${e.message}`));
+    await signIn(page);
+    for (const s of sectionsInV1) {
+      if (s.section === "Übersicht") continue;
+      const group = v1Groups.find((g) => g.label === s.group)!;
+      if (group.shared) {
+        if (s.section === "Hilfe") {
+          if (width > 1024)
+            await page.getByRole("button", { name: "Hilfe", exact: true }).click();
+          else continue;
+        } else {
+          const nav = await openNav(page);
+          const shared = nav.locator("details.v1-shared");
+          if (!(await shared.getAttribute("open"))) await shared.locator("summary").click();
+          await nav.getByRole("button", { name: s.label, exact: true }).click();
+        }
+      } else {
+        const nav = await openNav(page);
+        await nav.getByRole("button", { name: s.group, exact: true }).click();
+        if (group.sections.length > 1)
+          await page
+            .getByRole("navigation", { name: `${s.group}-Navigation` })
+            .getByRole("button", { name: s.label, exact: true })
+            .click();
+      }
+      await expect(page.locator("main h1")).toHaveCount(1);
+      await page.waitForTimeout(700);
+      const alerts = await page.locator("main [role=alert]:visible").allTextContents();
+      expect(alerts, `${s.group} › ${s.label}`).toEqual([]);
+      const text = (await page.locator("main").innerText()).length;
+      expect(text, `${s.group} › ${s.label} leer`).toBeGreaterThan(120);
+      await noOverflow(page);
+    }
+    expect(failures).toEqual([]);
+  });
+}
+
+test("V1: Akquise, Kontakte, Newsletter, Medienbibliothek und Einstellungen bedienbar", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await signIn(page);
+  // Akquise: Schnellauswahl und Aufheben, ohne Versand
+  await (await openNav(page)).getByRole("button", { name: "Sales Studio", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Kontakte auswählen" })).toBeVisible();
+  for (const label of ["10", "25", "50", "100", "Alle"])
+    await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "10", exact: true }).click();
+  await expect(page.getByText(/[1-9]\d* Kontakte ausgewählt\./)).toBeVisible();
+  await page.getByRole("button", { name: "Auswahl aufheben" }).click();
+  await expect(page.getByText("0 Kontakte ausgewählt.")).toBeVisible();
+  // Kontakte: Liste, Suche und Statusfilter
+  await page.getByRole("navigation", { name: "Sales Studio-Navigation" }).getByRole("button", { name: "Kontakte", exact: true }).click();
+  await expect(page.getByText("Beispiel Architektur AG").first()).toBeVisible();
+  const status = page.locator("label", { hasText: /^Status/ }).locator("select").first();
+  await status.selectOption("FOLLOW_UP");
+  await status.selectOption("");
+  // Newsletter
+  await (await openNav(page)).getByRole("button", { name: "Publishing Studio", exact: true }).click();
+  await expect(page.locator(".newsletter-area, .newsletter-editor").first()).toBeVisible();
+  // Medienbibliothek mit Filtern
+  await (await openNav(page)).getByRole("button", { name: "Content Studio", exact: true }).click();
+  await page.getByRole("navigation", { name: "Content Studio-Navigation" }).getByRole("button", { name: "Medienbibliothek", exact: true }).click();
+  await expect(page.locator(".library")).toBeVisible();
+  await expect(page.locator(".library-drop")).toBeVisible();
+  // Einstellungen: zentrale KI-Wahl
+  await page.getByRole("button", { name: "Einstellungen", exact: true }).click();
+  await expect(page.getByText(/Claude \(Anthropic\)/)).toBeVisible();
+  // Abmelden und erneut anmelden
+  await page.getByRole("button", { name: "Abmelden", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Sicher anmelden/ })).toBeVisible();
+  await signIn(page);
+});
