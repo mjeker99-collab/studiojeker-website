@@ -982,6 +982,7 @@ html body .v1-context span {
     position: static;
     padding: 8px 24px;
   }
+  html body .shell .sidebar[data-v1] nav.v1-sidenav { display: none; }
   html body .shell .sidebar[data-v1][data-menu="open"] nav.v1-sidenav {
     display: flex;
     grid-column: 1 / -1;
